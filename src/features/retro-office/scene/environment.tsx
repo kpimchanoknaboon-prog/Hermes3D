@@ -748,13 +748,15 @@ const loftTrace = (step: string) => {
 /** The islands, fish and work island (no bridges yet), from the loaded model. */
 /**
  * The work island and its one bridge from loft-work.glb (made in Blender, in
- * scene units, so added as is). The island wears the hills' own material; the
- * bridge casts no shadow; an invisible strip on the planks is what agents walk.
+ * scene units, so added as is). The island wears the hills' own material and
+ * the bridge (block steps, two ropes sunk into the ground) the cloud station
+ * bridge's; the bridge casts no shadow; an invisible strip on the planks is what agents walk.
  */
 function addWorkPieces(
   root: THREE.Group,
   scene: THREE.Object3D,
   hillMaterial: THREE.Material | THREE.Material[] | undefined,
+  bridgeMaterial: THREE.Material | undefined,
 ): { mesh: THREE.Mesh; bottomY: number; flatRadius: number; bridgeAngle: number | null } | null {
   const pieces = scene.clone(true);
   const found: { island?: THREE.Mesh; walk?: THREE.Mesh } = {};
@@ -773,6 +775,8 @@ function addWorkPieces(
       mesh.userData.walkable = true;
       mesh.userData.railed = true;
     } else {
+      // Steps and ropes: the cloud station bridge's own material (its atlas).
+      if (bridgeMaterial) mesh.material = bridgeMaterial;
       mesh.castShadow = false;
       mesh.receiveShadow = false;
       mesh.userData.passUnder = true; // the walk strip above the planks is the ground
@@ -844,7 +848,12 @@ function buildLoftWorld(scene: THREE.Object3D, workScene: THREE.Object3D) {
     // The work island (top at y = 0) and its bridge, from the Blender file.
     const [deckX, deckZ] = LOFT_DECK_CENTER;
     const template = hills["2"] ?? Object.values(hills)[0];
-    const work = addWorkPieces(root, workScene, template?.material);
+    let bridgeMaterial: THREE.Material | undefined;
+    islands.traverse((child) => {
+      const material = (child as THREE.Mesh).material as THREE.Material | undefined;
+      if (!bridgeMaterial && material?.name === "hill_2_4_MAT") bridgeMaterial = material;
+    });
+    const work = addWorkPieces(root, workScene, template?.material, bridgeMaterial);
     if (work) {
       const clouds = makeStarryClouds(work.bottomY * 0.82, LOFT_DECK_RADIUS * 0.32);
       clouds.position.set(deckX, 0, deckZ);
