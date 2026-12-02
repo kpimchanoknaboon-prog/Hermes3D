@@ -1,9 +1,10 @@
 "use client";
 
 import { IS_LOFT_STYLE, IS_PACK_STYLE, OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
-import { useGLTF } from "@react-three/drei";
+import { useAnimations, useGLTF } from "@react-three/drei";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { useFrame } from "@react-three/fiber";
-import { memo, Suspense, useMemo, useRef, type ReactNode } from "react";
+import { memo, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type * as THREE from "three";
 import {
   CANVAS_H,
@@ -291,21 +292,14 @@ function LoftShell() {
   const shell = useMemo(() => {
     const clone = scene.clone(true);
     clone.traverse((child) => {
-      const mesh = child as { isMesh?: boolean; castShadow?: boolean; receiveShadow?: boolean };
+      const mesh = child as { isMesh?: boolean; visible?: boolean; castShadow?: boolean; receiveShadow?: boolean };
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      // The dome glass (alpha 0.36 in the model) fogs the whole office when the
-      // camera looks down through it: keep it faint and out of the depth buffer.
+      // AO dropped the glass dome (2 Dec 2026, with the cloud-station sky):
+      // hide it, keep the floor and the half-ball underneath.
       const glass = (child as unknown as { material?: THREE.MeshStandardMaterial }).material;
-      if (glass?.transparent) {
-        const faint = glass.clone();
-        faint.opacity = 0.16;
-        faint.color.set("#8a7482"); // mauve-grey hex glass, as in the original model
-        faint.depthWrite = false;
-        (child as unknown as { material: THREE.MeshStandardMaterial }).material = faint;
-        mesh.castShadow = false;
-      }
+      if (glass?.transparent) mesh.visible = false;
     });
     return clone;
   }, [scene]);
@@ -315,11 +309,13 @@ function LoftShell() {
 /**
  * Loft style backdrop: the snow shell from the "office sphere" model, turning
  * slowly, inside the dreamy lavender sky of the "cloud station" model (AO's
- * pick, 2 Dec 2026; sky only, no islands or fish). The sky sphere is cut out
- * of that model in Blender and blown up round the whole scene.
+ * pick, 2 Dec 2026). The sky sphere is cut out of that model in Blender and
+ * blown up round the whole scene; its floating islands, windmill and swimming
+ * space fish hang outside the dome.
  */
 const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
 const LOFT_SKY_URL = "/office-assets/models/loft/cloud-sky.glb";
+const LOFT_CLOUD_STATION_URL = "/office-assets/models/loft/cloud-station.glb";
 
 // Cloud station sky sphere: radius ~6.3, centred at (0.08, 0.12, -1.5) in the model.
 const SKY_SCALE = 30;
@@ -361,6 +357,38 @@ function LoftCloudSky() {
   );
 }
 
+type IslandMesh = { isMesh?: boolean; visible: boolean; frustumCulled: boolean; material?: { name?: string } };
+
+/** The cloud station's islands and fish (its own sky hidden), animated. */
+function LoftCloudIslands() {
+  const gltf = useGLTF(LOFT_CLOUD_STATION_URL);
+  const islands = useMemo(() => {
+    const copy = cloneSkinned(gltf.scene);
+    copy.traverse((child) => {
+      const mesh = child as unknown as IslandMesh;
+      if (!mesh.isMesh) return;
+      if (mesh.material?.name === "sky_MAT") mesh.visible = false;
+      mesh.frustumCulled = false; // skinned fish swim out of their rest bounds
+    });
+    return copy;
+  }, [gltf.scene]);
+  const { actions } = useAnimations(gltf.animations, islands);
+  useEffect(() => {
+    Object.values(actions).forEach((action) => action?.reset().play());
+  }, [actions]);
+  return (
+    <primitive
+      object={islands}
+      position={[LOFT_ISLANDS_POS[0], LOFT_ISLANDS_POS[1], LOFT_ISLANDS_POS[2]]}
+      rotation={[0, LOFT_ISLANDS_ROT, 0]}
+      scale={LOFT_ISLANDS_SCALE}
+    />
+  );
+}
+const LOFT_ISLANDS_SCALE = 3.4;
+const LOFT_ISLANDS_ROT = 0.6;
+const LOFT_ISLANDS_POS: [number, number, number] = [LOFT_OFFICE_CENTER_X - 34, -14, LOFT_OFFICE_CENTER_Z - 4];
+
 function LoftBackdrop() {
   const snow = useGLTF(LOFT_SNOW_URL).scene;
   const spin = useRef<THREE.Group>(null);
@@ -377,6 +405,7 @@ function LoftBackdrop() {
       </group>
       <Suspense fallback={null}>
         <LoftCloudSky />
+        <LoftCloudIslands />
       </Suspense>
     </group>
   );
