@@ -276,15 +276,15 @@ function PlanterFoliage({
 }
 
 /**
- * Loft style: the pastry-shop room (walls, windows, door, floors) from one GLB.
- * Scaled and placed in Blender so its inner floor covers the local office
- * (world x -16.2..16.2, z -16.2..-3.24) with the floor at y = 0 and walls
- * about 1.8 high; the low cut-away wall faces the default camera (+z).
+ * Loft style: the "office sphere" island from one GLB: its dark plank floor
+ * with the half-ball underneath, and its glass dome cut to a 2.2-high ring
+ * (no roof). Stretched in Blender to an ellipse (x radius 23, z radius 11)
+ * centred on the local office (x 0, z -9.72), floor at y = 0.01.
  */
-const PASTRY_SHELL_URL = "/office-assets/models/pastry-shell.glb";
+const LOFT_SHELL_URL = "/office-assets/models/loft/sphere-shell.glb";
 
-function PastryShell() {
-  const { scene } = useGLTF(PASTRY_SHELL_URL);
+function LoftShell() {
+  const { scene } = useGLTF(LOFT_SHELL_URL);
   const shell = useMemo(() => {
     const clone = scene.clone(true);
     clone.traverse((child) => {
@@ -295,9 +295,7 @@ function PastryShell() {
     });
     return clone;
   }, [scene]);
-  // Its floors sit at y = -0.026 in the file; lift them just above the
-  // district ground (y = -0.012) so the ground does not cover them.
-  return <primitive object={shell} position={[0, 0.035, 0]} />;
+  return <primitive object={shell} />;
 }
 
 /**
@@ -321,11 +319,11 @@ function LoftBackdrop() {
   return (
     <group>
       <group position={[0, 0, LOFT_OFFICE_CENTER_Z]}>
-        <group ref={spin}>
+        <group ref={spin} scale={1.4}>
           <primitive object={snowShell} position={[0, 0, -LOFT_OFFICE_CENTER_Z]} />
         </group>
       </group>
-      <primitive object={planetBody} position={[-30, 16, -42]} scale={10} />
+      <primitive object={planetBody} position={[-22, 7, -44]} scale={8} />
     </group>
   );
 }
@@ -393,9 +391,13 @@ export const FloorAndWalls = memo(function FloorAndWalls({
   const pathConcrete = useMemo(() => withRepeat(getConcreteTextures(), 8, 1), []);
   const gymRubber = useMemo(() => withRepeat(getCarpetTextures(), 6, 4), []);
 
+  // Loft: the office is a floating island, so no district ground under it.
+  const showDistrictGround = !IS_LOFT_STYLE || showRemoteOffice;
+
   return (
-    <group>
+    <group visible>
       <mesh
+        visible={showDistrictGround}
         position={[groundCenterX, -0.015, groundCenterZ]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
@@ -413,6 +415,7 @@ export const FloorAndWalls = memo(function FloorAndWalls({
       </mesh>
 
       <mesh
+        visible={showDistrictGround}
         position={[groundCenterX, -0.012, groundCenterZ]}
         rotation={[-Math.PI / 2, 0, 0]}
         receiveShadow
@@ -431,7 +434,7 @@ export const FloorAndWalls = memo(function FloorAndWalls({
 
       {IS_LOFT_STYLE ? (
         <Suspense fallback={null}>
-          <PastryShell />
+          <LoftShell />
           <LoftBackdrop />
         </Suspense>
       ) : (
