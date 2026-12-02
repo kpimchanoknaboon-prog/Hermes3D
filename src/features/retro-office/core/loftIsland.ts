@@ -26,8 +26,8 @@ let heights: Float32Array | null = null; // raw ray heights, NaN = no hill
 let walkable: Uint8Array | null = null; // 1 = agent may stand here
 let areaOf: Int32Array | null = null; // area id per cell, -1 = none
 let areas: number[][] = []; // cell indices per area, largest first
+let hillCellsOfArea: number[][] = []; // the hill-top cells of each area (not deck)
 let version = 0;
-let nextSpawnArea = 0;
 
 const cellIndex = (column: number, row: number) => row * ISLAND_COLS + column;
 const cellCenter = (index: number) => ({
@@ -45,7 +45,11 @@ const NEIGHBOURS: Array<[number, number]> = [
   [0, -1],
 ];
 
-export function setLoftIslandGround(rawHeights: Float32Array) {
+/**
+ * rawHeights: ground height per nav cell (NaN = none).
+ * kinds: 1 = hill top, 2 = work deck or bridge.
+ */
+export function setLoftIslandGround(rawHeights: Float32Array, kinds?: Uint8Array) {
   const total = ISLAND_COLS * ISLAND_ROWS;
   const mask = new Uint8Array(total);
   // A cell is walkable when it and its 4 neighbours are hill top at about the
@@ -108,6 +112,9 @@ export function setLoftIslandGround(rawHeights: Float32Array) {
   walkable = finalMask;
   areaOf = finalIds;
   areas = kept;
+  hillCellsOfArea = kept.map((cells) =>
+    cells.filter((index) => !kinds || kinds[index] === 1),
+  );
   version += 1;
 }
 
@@ -184,18 +191,24 @@ const randomCellOf = (cells: number[]) => {
   };
 };
 
-/** A random spot on the same hill as (x, y), so A* can always reach it. */
+/**
+ * A random spot reachable from (x, y): on a hill top when the area has one
+ * (free time is spent on the hills), so A* can always get there.
+ */
 export function pickLoftRoamPoint(x: number, y: number): { x: number; y: number } | null {
   if (!areaOf || areas.length === 0) return null;
   const index = nearestWalkableIndex(x, y);
-  const area = index === -1 ? -1 : areaOf[index];
-  return randomCellOf(areas[area >= 0 ? area : 0]);
+  const area = index === -1 || areaOf[index] < 0 ? 0 : areaOf[index];
+  const hills = hillCellsOfArea[area];
+  return randomCellOf(hills.length > 0 ? hills : areas[area]);
 }
 
-/** Spawn spots go round the hills in turn, so every hill gets agents. */
+/**
+ * Spawn spots: on the largest area (the deck and the hills joined to it by
+ * bridges), so every agent can reach the desks.
+ */
 export function pickLoftSpawnPoint(): { x: number; y: number } | null {
   if (areas.length === 0) return null;
-  const area = nextSpawnArea % areas.length;
-  nextSpawnArea += 1;
-  return randomCellOf(areas[area]);
+  const hills = hillCellsOfArea[0];
+  return randomCellOf(hills.length > 0 ? hills : areas[0]);
 }

@@ -19,11 +19,19 @@ import {
 import { toWorld } from "@/features/retro-office/core/geometry";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { LOFT_AGENT_SCALE } from "@/features/retro-office/core/loftDeck";
 import type {
   JanitorActor,
   RenderAgent,
 } from "@/features/retro-office/core/types";
 import { AgentModelProps } from "@/features/retro-office/objects/types";
+
+/** Loft agents are drawn bigger to match the real-size desks on the deck. */
+const LOFT_SCALED_AGENT: [number, number, number] = [
+  AGENT_SCALE * LOFT_AGENT_SCALE,
+  AGENT_SCALE * LOFT_AGENT_SCALE,
+  AGENT_SCALE * LOFT_AGENT_SCALE,
+];
 
 const MAX_NAMEPLATE_TEXT_LENGTH = 10;
 const MAX_SUBTITLE_TEXT_LENGTH = 20;
@@ -805,7 +813,7 @@ export const AgentModel = memo(function AgentModel({
   return (
     <group
       ref={groupRef}
-      scale={[AGENT_SCALE, AGENT_SCALE, AGENT_SCALE]}
+      scale={IS_LOFT_STYLE ? LOFT_SCALED_AGENT : [AGENT_SCALE, AGENT_SCALE, AGENT_SCALE]}
       onPointerOver={(event) => {
         event.stopPropagation();
         onHover?.(agentId);

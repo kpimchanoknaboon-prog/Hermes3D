@@ -237,7 +237,7 @@ export function astar(
   if (!startFree || !endFree) return [];
   // Loft: a target off the islands is replaced by the island cell found for
   // it, so the agent stops on the ground instead of stepping into the air.
-  if (IS_LOFT_STYLE && (endFree.c !== ec || endFree.r !== er)) {
+  if (IS_LOFT_STYLE && !isLoftIslandCellWalkable(ec, er)) {
     ex = cellCx(endFree.c);
     ey = cellCy(endFree.r);
   }

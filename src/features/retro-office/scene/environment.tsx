@@ -6,7 +6,29 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type * as THREE from "three";
-import { Box3, Raycaster, Vector3 } from "three";
+import {
+  Box3,
+  BoxGeometry,
+  ConeGeometry,
+  CylinderGeometry,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  Raycaster,
+  TorusGeometry,
+  Vector3,
+} from "three";
+import {
+  LOFT_CAMERA_XZ,
+  LOFT_DECK_CENTER,
+  LOFT_DECK_PROPS,
+  LOFT_DECK_RADIUS,
+  LOFT_DESK_MODEL,
+  LOFT_DESK_SEATS,
+  LOFT_ISLANDS_CENTER,
+  LOFT_ISLANDS_WIDTH,
+  type LoftDeckProp,
+} from "@/features/retro-office/core/loftDeck";
 import {
   ISLAND_CELL,
   ISLAND_COLS,
@@ -295,10 +317,12 @@ const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
 const LOFT_SKY_URL = "/office-assets/models/loft/cloud-sky.glb";
 const LOFT_CLOUD_STATION_URL = "/office-assets/models/loft/cloud-station.glb";
 
-/** Width (world units) the islands are scaled to: the nav grid spans ±16.2. */
-const LOFT_ISLANDS_WIDTH = 29;
-/** Where the camera looks: the middle of the hill tops. */
-export const LOFT_ISLAND_CAMERA_TARGET: [number, number, number] = [0, 0, 0];
+/** Where the camera looks: between the islands and the work deck. */
+export const LOFT_ISLAND_CAMERA_TARGET: [number, number, number] = [
+  LOFT_CAMERA_XZ[0],
+  1,
+  LOFT_CAMERA_XZ[1],
+];
 
 // Cloud station sky sphere: radius ~6.3, centred at (0.08, 0.12, -1.5) in the model.
 const SKY_SCALE = 30;
@@ -349,9 +373,10 @@ const isLooseMesh = (mesh: THREE.Mesh) => {
 
 /**
  * Rays every nav cell from above. A cell is ground when the first solid thing
- * hit is a hill top facing up; houses, the windmill and the cage block it.
+ * hit is a hill top facing up (kind 1) or the work deck or a bridge (kind 2);
+ * houses, the windmill and the cage block it.
  */
-function measureIslandGround(root: THREE.Object3D): Float32Array {
+function measureIslandGround(root: THREE.Object3D): { heights: Float32Array; kinds: Uint8Array } {
   root.updateWorldMatrix(true, true);
   const targets: THREE.Object3D[] = [];
   root.traverse((child) => {
@@ -360,6 +385,7 @@ function measureIslandGround(root: THREE.Object3D): Float32Array {
     targets.push(mesh);
   });
   const heights = new Float32Array(ISLAND_COLS * ISLAND_ROWS).fill(Number.NaN);
+  const kinds = new Uint8Array(ISLAND_COLS * ISLAND_ROWS);
   const raycaster = new Raycaster();
   const origin = new Vector3();
   const down = new Vector3(0, -1, 0);
@@ -373,31 +399,95 @@ function measureIslandGround(root: THREE.Object3D): Float32Array {
       origin.set(wx, 200, wz);
       raycaster.set(origin, down);
       const hit = raycaster.intersectObjects(targets, false)[0];
-      if (!hit || !hit.face || !isHillMesh(hit.object as THREE.Mesh)) continue;
-      normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+      if (!hit || !hit.face) continue;
+      const object = hit.object as THREE.Mesh;
+      const isDeck = Boolean(object.userData.walkable);
+      if (!isDeck && !isHillMesh(object)) continue;
+      normal.copy(hit.face.normal).transformDirection(object.matrixWorld);
       if (normal.y < 0.7) continue;
-      heights[row * ISLAND_COLS + column] = hit.point.y;
+      const index = row * ISLAND_COLS + column;
+      heights[index] = hit.point.y;
+      kinds[index] = isDeck ? 2 : 1;
     }
   }
-  return heights;
+  return { heights, kinds };
 }
 
-/** The cloud station's islands and fish (its own sky hidden), animated. */
+/**
+ * The flat edge of a hill top on the side facing (towardX, towardZ): walks
+ * out from the hill's middle while rays still land on its top, then steps
+ * back a little. Returns the spot and its height.
+ */
+function findHillLanding(
+  hill: THREE.Mesh,
+  towardX: number,
+  towardZ: number,
+): { x: number; z: number; y: number } | null {
+  const box = new Box3().setFromObject(hill);
+  const center = box.getCenter(new Vector3());
+  const size = box.getSize(new Vector3());
+  const direction = new Vector3(towardX - center.x, 0, towardZ - center.z).normalize();
+  const reach = Math.hypot(size.x, size.z) / 2;
+  const raycaster = new Raycaster();
+  const down = new Vector3(0, -1, 0);
+  const normal = new Vector3();
+  const found: Array<{ x: number; z: number; y: number }> = [];
+  for (let step = 0; step <= 40; step += 1) {
+    const distance = (step / 40) * reach;
+    const x = center.x + direction.x * distance;
+    const z = center.z + direction.z * distance;
+    raycaster.set(new Vector3(x, box.max.y + 5, z), down);
+    const hit = raycaster.intersectObject(hill, false)[0];
+    if (!hit || !hit.face) break;
+    normal.copy(hit.face.normal).transformDirection(hill.matrixWorld);
+    if (normal.y < 0.75) break;
+    found.push({ x, z, y: hit.point.y });
+  }
+  if (found.length === 0) return null;
+  // A couple of steps in from the edge, so the bridge end is on firm ground.
+  return found[Math.max(0, found.length - 4)];
+}
+
+const DECK_TOP_COLOR = "#2a2233";
+const DECK_GLOW_COLOR = "#ff9fe0";
+
+/** A flat plank bridge from a to b (world points, top surface), 2.2 wide. */
+function makeBridge(a: Vector3, b: Vector3): THREE.Mesh {
+  const length = a.distanceTo(b);
+  const geometry = new BoxGeometry(2.2, 0.16, length);
+  const mesh = new Mesh(
+    geometry,
+    new MeshStandardMaterial({ color: "#7a5a8e", roughness: 0.75, metalness: 0.05 }),
+  );
+  mesh.position.copy(a).add(b).multiplyScalar(0.5);
+  mesh.position.y -= 0.08;
+  mesh.lookAt(new Vector3(b.x, b.y - 0.08, b.z));
+  mesh.userData.walkable = true;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * The cloud station's islands and fish (its own sky hidden), animated, with
+ * the round work deck beside them joined to the two nearest hills by
+ * bridges. The islands are moved so the front hill's landing is at y = 0,
+ * which is the deck's floor.
+ */
 function LoftCloudIslands() {
   const gltf = useGLTF(LOFT_CLOUD_STATION_URL);
-  const islands = useMemo(() => {
-    const copy = cloneSkinned(gltf.scene);
-    copy.traverse((child) => {
+  const world = useMemo(() => {
+    const root = new Group();
+    const islands = cloneSkinned(gltf.scene);
+    islands.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       if (isSkyMesh(mesh)) mesh.visible = false;
       mesh.frustumCulled = false; // skinned fish swim out of their rest bounds
     });
-    // Fit the islands (not the sky or the fish) to the walking grid, centred
-    // on the scene origin.
-    copy.updateWorldMatrix(true, true);
+    islands.updateWorldMatrix(true, true);
     const box = new Box3();
-    copy.traverse((child) => {
+    islands.traverse((child) => {
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh || isSkyMesh(mesh) || isLooseMesh(mesh)) return;
       box.expandByObject(mesh);
@@ -405,18 +495,143 @@ function LoftCloudIslands() {
     const size = box.getSize(new Vector3());
     const center = box.getCenter(new Vector3());
     const scale = LOFT_ISLANDS_WIDTH / Math.max(size.x, size.z);
-    copy.scale.setScalar(scale);
-    copy.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
-    return copy;
+    islands.scale.setScalar(scale);
+    islands.position.set(
+      LOFT_ISLANDS_CENTER[0] - center.x * scale,
+      -center.y * scale,
+      LOFT_ISLANDS_CENTER[1] - center.z * scale,
+    );
+    root.add(islands);
+    root.updateWorldMatrix(true, true);
+
+    const hills: Record<string, THREE.Mesh> = {};
+    islands.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || !isHillMesh(mesh)) return;
+      const match = /hill_(\d)/.exec(`${mesh.name} ${mesh.parent?.name ?? ""}`);
+      if (match) hills[match[1]] = mesh;
+    });
+    const [deckX, deckZ] = LOFT_DECK_CENTER;
+    const front = hills["1"] ? findHillLanding(hills["1"], deckX, deckZ) : null;
+    if (front) {
+      islands.position.y -= front.y;
+      root.updateWorldMatrix(true, true);
+    }
+
+    // The deck: a flat round floor (top at y = 0) with a glowing rim and a
+    // rocky cone underneath, like the islands.
+    const deck = new Mesh(
+      new CylinderGeometry(LOFT_DECK_RADIUS, LOFT_DECK_RADIUS * 0.96, 0.4, 72),
+      new MeshStandardMaterial({ color: DECK_TOP_COLOR, roughness: 0.55, metalness: 0.15 }),
+    );
+    deck.position.set(deckX, -0.2, deckZ);
+    deck.userData.walkable = true;
+    deck.receiveShadow = true;
+    root.add(deck);
+    const rim = new Mesh(
+      new TorusGeometry(LOFT_DECK_RADIUS - 0.05, 0.07, 8, 96),
+      new MeshStandardMaterial({
+        color: DECK_GLOW_COLOR,
+        emissive: DECK_GLOW_COLOR,
+        emissiveIntensity: 1.4,
+        toneMapped: false,
+      }),
+    );
+    rim.rotation.x = Math.PI / 2;
+    rim.position.set(deckX, 0.02, deckZ);
+    root.add(rim);
+    const underside = new Mesh(
+      new ConeGeometry(LOFT_DECK_RADIUS * 0.94, 5.5, 48),
+      new MeshStandardMaterial({ color: "#4a2c63", roughness: 0.9 }),
+    );
+    underside.rotation.x = Math.PI;
+    underside.position.set(deckX, -0.4 - 2.75, deckZ);
+    root.add(underside);
+
+    // Bridges to the front hill (level) and the middle hill (a gentle ramp).
+    const bridgeTo = (landing: { x: number; z: number; y: number } | null) => {
+      if (!landing) return;
+      const out = new Vector3(landing.x - deckX, 0, landing.z - deckZ).normalize();
+      const start = new Vector3(
+        deckX + out.x * (LOFT_DECK_RADIUS - 0.6),
+        0,
+        deckZ + out.z * (LOFT_DECK_RADIUS - 0.6),
+      );
+      root.add(makeBridge(start, new Vector3(landing.x, landing.y, landing.z)));
+    };
+    bridgeTo(front ? { ...front, y: 0 } : null);
+    bridgeTo(hills["2"] ? findHillLanding(hills["2"], deckX, deckZ) : null);
+    return { root, islands };
   }, [gltf.scene]);
   useEffect(() => {
-    setLoftIslandGround(measureIslandGround(islands));
-  }, [islands]);
-  const { actions } = useAnimations(gltf.animations, islands);
+    const { heights, kinds } = measureIslandGround(world.root);
+    setLoftIslandGround(heights, kinds);
+  }, [world]);
+  const { actions } = useAnimations(gltf.animations, world.islands);
   useEffect(() => {
     Object.values(actions).forEach((action) => action?.reset().play());
   }, [actions]);
-  return <primitive object={islands} />;
+  return <primitive object={world.root} />;
+}
+
+/** One gamer desk (desk, chair, monitors, PC) per seat on the deck. */
+function LoftDeckDesks() {
+  const { scene } = useGLTF(LOFT_DESK_MODEL.url);
+  const desks = useMemo(
+    () =>
+      LOFT_DESK_SEATS.map(([seatX, seatZ]) => {
+        const desk = scene.clone(true);
+        desk.traverse((child) => {
+          const mesh = child as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.castShadow = true;
+          mesh.receiveShadow = true;
+        });
+        // Turned half round, the chair (at +chair in the model) goes north.
+        desk.rotation.y = Math.PI;
+        desk.position.set(
+          seatX + LOFT_DESK_MODEL.chair[0],
+          0,
+          seatZ + LOFT_DESK_MODEL.chair[1],
+        );
+        return desk;
+      }),
+    [scene],
+  );
+  return (
+    <>
+      {desks.map((desk, index) => (
+        <primitive key={index} object={desk} />
+      ))}
+    </>
+  );
+}
+
+/** A decor model fitted to its size and stood on the deck. */
+function LoftDeckProp({ prop }: { prop: LoftDeckProp }) {
+  const { scene } = useGLTF(prop.url);
+  const model = useMemo(() => {
+    const inner = scene.clone(true);
+    inner.updateWorldMatrix(true, true);
+    const box = new Box3().setFromObject(inner);
+    const size = box.getSize(new Vector3());
+    const center = box.getCenter(new Vector3());
+    const scale = prop.width / Math.max(size.x, size.z);
+    inner.scale.setScalar(scale);
+    inner.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+    inner.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    const holder = new Group();
+    holder.add(inner);
+    holder.position.set(prop.at[0], 0, prop.at[1]);
+    holder.rotation.y = prop.turn;
+    return holder;
+  }, [scene, prop]);
+  return <primitive object={model} />;
 }
 
 function LoftBackdrop() {
@@ -435,6 +650,12 @@ function LoftBackdrop() {
       <Suspense fallback={null}>
         <LoftCloudSky />
         <LoftCloudIslands />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LoftDeckDesks />
+        {LOFT_DECK_PROPS.map((prop) => (
+          <LoftDeckProp key={prop.key} prop={prop} />
+        ))}
       </Suspense>
     </group>
   );

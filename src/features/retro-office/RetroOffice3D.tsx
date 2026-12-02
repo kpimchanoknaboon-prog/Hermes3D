@@ -172,6 +172,7 @@ import {
   setOfficeStyle,
 } from "@/features/retro-office/core/officeStyle";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
+import { buildLoftDeckFurniture } from "@/features/retro-office/core/loftDeck";
 import {
   getLoftGroundY,
   getLoftIslandVersion,
@@ -2463,6 +2464,8 @@ function useAgentTick(
               nf = agent.facing;
             } else if (agent.interactionTarget === "meeting_room") {
               nf = agent.facing;
+            } else if (IS_LOFT_STYLE && ns === "sitting") {
+              nf = 0; // loft desks: the chair faces south to the monitors
             }
           } else if (agent.status === "error") {
             ns = "standing";
@@ -3295,7 +3298,7 @@ export function RetroOffice3D({
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
   // Loft pulls back a little so the whole round island and its dome are in view.
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 19 : 56;
+  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 27 : 56;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3463,11 +3466,24 @@ export function RetroOffice3D({
     [agents, janitorActors],
   );
 
-  const deskItems = useMemo(
-    () => furniture.filter((item) => item.type === "desk_cubicle"),
+  // Loft draws no office furniture; its agents' logic sees the work deck's
+  // desks instead (reusing the saved desks' ids, so assignments carry over).
+  const logicFurniture = useMemo(
+    () =>
+      IS_LOFT_STYLE
+        ? buildLoftDeckFurniture(
+            loftHiddenFurnitureRef.current
+              .filter((item) => item.type === "desk_cubicle")
+              .map((item) => item._uid),
+          )
+        : furniture,
     [furniture],
   );
-  const deskLocations = useMemo(() => getDeskLocations(furniture), [furniture]);
+  const deskItems = useMemo(
+    () => logicFurniture.filter((item) => item.type === "desk_cubicle"),
+    [logicFurniture],
+  );
+  const deskLocations = useMemo(() => getDeskLocations(logicFurniture), [logicFurniture]);
   const assignedDeskIndexByAgentId = useMemo(() => {
     const next: Record<string, number> = {};
     deskItems.forEach((item, index) => {
@@ -3475,8 +3491,21 @@ export function RetroOffice3D({
       if (!agentId) return;
       next[agentId] = index;
     });
+    // Loft: every agent without an assigned desk gets the next free one on
+    // the work deck, so they sit down to work instead of standing about.
+    if (IS_LOFT_STYLE) {
+      const taken = new Set(Object.values(next));
+      let free = 0;
+      for (const agent of agents) {
+        if (next[agent.id] !== undefined) continue;
+        while (taken.has(free) && free < deskItems.length) free += 1;
+        if (free >= deskItems.length) break;
+        next[agent.id] = free;
+        taken.add(free);
+      }
+    }
     return next;
-  }, [deskAssignmentByDeskUid, deskItems]);
+  }, [agents, deskAssignmentByDeskUid, deskItems]);
   const janitorCleaningStops = useMemo(
     () => getJanitorCleaningStops(furniture),
     [furniture],
@@ -3493,10 +3522,10 @@ export function RetroOffice3D({
 
   // Keep a stable ref to furniture so the tick callback can read it without
   // being recreated every time furniture changes.
-  const furnitureRef = useRef<FurnitureItem[]>(furniture);
+  const furnitureRef = useRef<FurnitureItem[]>(logicFurniture);
   useEffect(() => {
-    furnitureRef.current = furniture;
-  }, [furniture]);
+    furnitureRef.current = logicFurniture;
+  }, [logicFurniture]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
