@@ -162,17 +162,23 @@ import {
 } from "@/features/retro-office/core/speechTurns";
 import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
 import {
-  IS_LOFT_STYLE,
+  IS_ISLAND_STYLE,
   IS_PACK_STYLE,
+  IS_SKY_STYLE,
   LOFT_ONLY_DECOR_TYPES,
-  NEXT_OFFICE_STYLE,
   OFFICE_STYLE,
   OFFICE_STYLE_LABEL,
+  OFFICE_STYLES,
   PACK_ONLY_DECOR_TYPES,
   setOfficeStyle,
 } from "@/features/retro-office/core/officeStyle";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
 import { buildLoftDeckFurniture } from "@/features/retro-office/core/loftDeck";
+import {
+  buildSkyDeskFurniture,
+  SKY_CAMERA_TARGET,
+  SKY_OVERVIEW_ZOOM,
+} from "@/features/retro-office/core/skyStation";
 import {
   getLoftIslandVersion,
   isLoftIslandReady,
@@ -1013,7 +1019,7 @@ function useAgentTick(
     [getNavGrid],
   );
   const pickRoamPoint = useCallback((agentId: string, fromX = 0, fromY = 0) => {
-    if (IS_LOFT_STYLE) {
+    if (IS_ISLAND_STYLE) {
       const point = pickLoftRoamPoint(fromX, fromY);
       if (point) return point;
     }
@@ -1025,7 +1031,7 @@ function useAgentTick(
     return ROAM_POINTS[Math.floor(Math.random() * ROAM_POINTS.length)];
   }, []);
   const pickSpawnPoint = useCallback((agentId: string) => {
-    if (IS_LOFT_STYLE) {
+    if (IS_ISLAND_STYLE) {
       const point = pickLoftSpawnPoint();
       if (point) return point;
     }
@@ -1206,10 +1212,10 @@ function useAgentTick(
       }
       const explicitDeskHold = Boolean(deskHoldByAgentId[agent.id]);
       // Loft has no gym or QA lab (compact office), so those trips are skipped there.
-      const explicitGymHold = !IS_LOFT_STYLE && Boolean(gymHoldByAgentId[agent.id]);
+      const explicitGymHold = !IS_ISLAND_STYLE && Boolean(gymHoldByAgentId[agent.id]);
       const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]);
       const explicitPhoneBoothHold = Boolean(phoneBoothHoldByAgentId[agent.id]);
-      const explicitQaHold = !IS_LOFT_STYLE && Boolean(qaHoldByAgentId[agent.id]);
+      const explicitQaHold = !IS_ISLAND_STYLE && Boolean(qaHoldByAgentId[agent.id]);
       const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]);
       if (
         explicitGymHold &&
@@ -2026,7 +2032,7 @@ function useAgentTick(
     const now = Date.now();
     // Loft: agents placed before the island model loaded stand in the air;
     // once it is measured, move each onto the nearest hill top and re-plan.
-    if (IS_LOFT_STYLE && isLoftIslandReady()) {
+    if (IS_ISLAND_STYLE && isLoftIslandReady()) {
       const islandVersion = getLoftIslandVersion();
       if (islandSnapVersionRef.current !== islandVersion) {
         islandSnapVersionRef.current = islandVersion;
@@ -2472,7 +2478,7 @@ function useAgentTick(
               nf = agent.facing;
             } else if (agent.interactionTarget === "meeting_room") {
               nf = agent.facing;
-            } else if (IS_LOFT_STYLE && ns === "sitting") {
+            } else if (IS_ISLAND_STYLE && ns === "sitting") {
               nf = 0; // loft desks: the chair faces south to the monitors
             }
           } else if (agent.status === "error") {
@@ -2596,7 +2602,7 @@ function useAgentTick(
       partyRef: minionPartyRef,
     });
     // Loft: free agents on the hill tops gather in small chat circles.
-    const huddled = IS_LOFT_STYLE
+    const huddled = IS_ISLAND_STYLE
       ? applyLoftHuddle({ agents: partied, now, grid, huddleRef: loftHuddleRef })
       : partied;
     const movedWithCollisions = applyAgentCollisionBumps({ agents: huddled, now });
@@ -2661,7 +2667,7 @@ const splitLoftHiddenFurniture = (
   items: FurnitureItem[],
   hiddenRef: { current: FurnitureItem[] },
 ): FurnitureItem[] => {
-  if (!IS_LOFT_STYLE) {
+  if (!IS_ISLAND_STYLE) {
     hiddenRef.current = [];
     return items;
   }
@@ -3301,7 +3307,9 @@ export function RetroOffice3D({
   } | null>(null);
   const LOCAL_CAMERA_TARGET = useMemo<[number, number, number]>(
     () =>
-      IS_LOFT_STYLE
+      IS_SKY_STYLE
+        ? SKY_CAMERA_TARGET
+        : IS_ISLAND_STYLE
         ? LOFT_ISLAND_CAMERA_TARGET
         : toWorld(LOCAL_OFFICE_CANVAS_WIDTH / 2, LOCAL_OFFICE_CANVAS_HEIGHT / 2),
     [],
@@ -3310,7 +3318,13 @@ export function RetroOffice3D({
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
   // Loft pulls back a little so the whole round island and its dome are in view.
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? LOFT_OVERVIEW_ZOOM : 56;
+  const cameraZoom = remoteOfficeEnabled
+    ? DISTRICT_CAMERA_ZOOM
+    : IS_SKY_STYLE
+      ? SKY_OVERVIEW_ZOOM
+      : IS_ISLAND_STYLE
+        ? LOFT_OVERVIEW_ZOOM
+        : 56;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3482,8 +3496,8 @@ export function RetroOffice3D({
   // desks instead (reusing the saved desks' ids, so assignments carry over).
   const logicFurniture = useMemo(
     () =>
-      IS_LOFT_STYLE
-        ? buildLoftDeckFurniture(
+      IS_ISLAND_STYLE
+        ? (IS_SKY_STYLE ? buildSkyDeskFurniture : buildLoftDeckFurniture)(
             loftHiddenFurnitureRef.current
               .filter((item) => item.type === "desk_cubicle")
               .map((item) => item._uid),
@@ -3505,7 +3519,7 @@ export function RetroOffice3D({
     });
     // Loft: every agent without an assigned desk gets the next free one on
     // the work deck, so they sit down to work instead of standing about.
-    if (IS_LOFT_STYLE) {
+    if (IS_ISLAND_STYLE) {
       const taken = new Set(Object.values(next));
       let free = 0;
       for (const agent of agents) {
@@ -3568,7 +3582,7 @@ export function RetroOffice3D({
       seenCleaningCueIdsRef.current.delete(oldestCueId);
     }
     // Loft has no office floor to clean.
-    const spawnedActors = IS_LOFT_STYLE
+    const spawnedActors = IS_ISLAND_STYLE
       ? []
       : unseenCues.flatMap((cue) =>
           buildJanitorActorsForCue(cue, janitorCleaningStops),
@@ -3697,7 +3711,7 @@ export function RetroOffice3D({
     (agentId: string) => {
       const agent = renderAgentLookupRef.current.get(agentId);
       if (!agent || !orbitRef.current) return;
-      if (IS_LOFT_STYLE) {
+      if (IS_ISLAND_STYLE) {
         // Loft: ease the camera onto the agent and keep it in view as it walks.
         setLoftShot("agent", agentId);
       } else {
@@ -6061,7 +6075,7 @@ export function RetroOffice3D({
               focusPointRef={followFocusPointRef}
             />
 
-            {IS_LOFT_STYLE ? (
+            {IS_ISLAND_STYLE ? (
               <>
                 <LoftCameraDirector
                   orbitRef={orbitRef}
@@ -6104,7 +6118,8 @@ export function RetroOffice3D({
               {!editMode ? (
                 <PrimitiveInstancedWallSegmentsModel items={wallItems} />
               ) : null}
-              {!editMode ? (
+              {/* Sky Station's desks are part of its model. */}
+              {!editMode && !IS_SKY_STYLE ? (
                 <InstancedFurnitureItemsModel
                   itemType="desk_cubicle"
                   items={deskItems}
@@ -6672,7 +6687,7 @@ export function RetroOffice3D({
       </div>
 
       {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
-      {IS_LOFT_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
+      {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
 
       {/* New Idea 2: Camera preset buttons — top left. */}
       {!readOnly && !immersiveOverlayActive ? (
@@ -6796,7 +6811,7 @@ export function RetroOffice3D({
                     onMouseLeave={handleAgentUnhover}
                     onClick={() => {
                       setSpotlightAgentId(agent.id);
-                      if (IS_LOFT_STYLE) setLoftShot("agent", agent.id);
+                      if (IS_ISLAND_STYLE) setLoftShot("agent", agent.id);
                       if (!isRemoteAgent) {
                         onAgentEdit?.(agent.id);
                       }
@@ -7842,14 +7857,26 @@ export function RetroOffice3D({
             </button>
           ) : null}
           {!readOnly ? (
-            <button
-              onClick={() => setOfficeStyle(NEXT_OFFICE_STYLE[OFFICE_STYLE])}
-              title={`Switch to the ${OFFICE_STYLE_LABEL[NEXT_OFFICE_STYLE[OFFICE_STYLE]]} look`}
+            <div
               suppressHydrationWarning
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
+              className="flex h-7 items-center gap-0.5 rounded-md border border-white/15 bg-[#120e08]/92 p-0.5 backdrop-blur-sm"
             >
-              <span suppressHydrationWarning>{`Style: ${OFFICE_STYLE_LABEL[OFFICE_STYLE]}`}</span>
-            </button>
+              {OFFICE_STYLES.map((style) => (
+                <button
+                  key={style}
+                  onClick={() => (style === OFFICE_STYLE ? undefined : setOfficeStyle(style))}
+                  title={`Switch to the ${OFFICE_STYLE_LABEL[style]} look`}
+                  suppressHydrationWarning
+                  className={`flex h-full items-center rounded px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-all ${
+                    style === OFFICE_STYLE
+                      ? "bg-white/15 text-white"
+                      : "text-white/55 hover:text-cyan-100"
+                  }`}
+                >
+                  <span suppressHydrationWarning>{OFFICE_STYLE_LABEL[style]}</span>
+                </button>
+              ))}
+            </div>
           ) : null}
           {morningBrief.brief ? (
             <button

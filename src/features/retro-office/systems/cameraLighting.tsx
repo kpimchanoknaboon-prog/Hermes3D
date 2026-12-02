@@ -9,7 +9,7 @@ import {
   DISTRICT_CAMERA_ZOOM,
 } from "@/features/retro-office/core/district";
 import { toWorld } from "@/features/retro-office/core/geometry";
-import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 
@@ -268,24 +268,24 @@ export function FollowCamController({
 
     const [wx, , wz] = toWorld(agent.x, agent.y);
     // Loft: agents stand on hill tops at many heights and are drawn 1.5x.
-    const groundY = IS_LOFT_STYLE ? getLoftGroundY(agent.x, agent.y) : 0;
-    const radius = radiusRef.current * (IS_LOFT_STYLE ? 1.8 : 1);
+    const groundY = IS_ISLAND_STYLE ? getLoftGroundY(agent.x, agent.y) : 0;
+    const radius = radiusRef.current * (IS_ISLAND_STYLE ? 1.8 : 1);
     const theta = thetaRef.current;
     const phi = phiRef.current;
 
     cameraPositionRef.current.set(
       wx + radius * Math.sin(phi) * Math.sin(theta),
-      groundY + (IS_LOFT_STYLE ? 0.9 : 0.4) + radius * Math.cos(phi),
+      groundY + (IS_ISLAND_STYLE ? 0.9 : 0.4) + radius * Math.cos(phi),
       wz + radius * Math.sin(phi) * Math.cos(theta),
     );
-    if (IS_LOFT_STYLE) {
+    if (IS_ISLAND_STYLE) {
       // Ease in loft so steps up and down the hills do not jolt the view.
       perspectiveCameraRef.current.position.lerp(cameraPositionRef.current, 0.18);
     } else {
       perspectiveCameraRef.current.position.copy(cameraPositionRef.current);
     }
 
-    lookAtRef.current.set(wx, groundY + (IS_LOFT_STYLE ? 1.1 : 0.5), wz);
+    lookAtRef.current.set(wx, groundY + (IS_ISLAND_STYLE ? 1.1 : 0.5), wz);
     if (focusPointRef) focusPointRef.current.copy(lookAtRef.current);
     perspectiveCameraRef.current.lookAt(lookAtRef.current);
     perspectiveCameraRef.current.aspect = size.width / size.height;

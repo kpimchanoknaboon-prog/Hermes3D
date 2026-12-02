@@ -12,6 +12,13 @@ import {
   orthoZoomToDistance,
 } from "@/features/retro-office/systems/cameraLighting";
 import { LOFT_ISLAND_CAMERA_TARGET } from "@/features/retro-office/scene/environment";
+import { IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
+import {
+  SKY_CAMERA_TARGET,
+  SKY_MAIN_ISLAND_CENTER,
+  SKY_OVERVIEW_ZOOM,
+  SKY_WORK_ISLAND_CENTER,
+} from "@/features/retro-office/core/skyStation";
 
 /**
  * Loft camera shots (AO, 3 Dec 2026): keys 1-4 and a small button bar.
@@ -30,11 +37,19 @@ type Command = { shot: LoftShot; agentId?: string; settled?: boolean } | null;
 /** Overview zoom: also the scene's starting camera (RetroOffice3D). */
 export const LOFT_OVERVIEW_ZOOM = 27;
 
-const SHOTS: Record<"overview" | "work" | "islands", { target: [number, number, number]; zoom: number }> = {
+type Shot = { target: [number, number, number]; zoom: number };
+const LOFT_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
   overview: { target: LOFT_ISLAND_CAMERA_TARGET, zoom: LOFT_OVERVIEW_ZOOM },
   work: { target: [LOFT_DECK_CENTER[0], 0.4, LOFT_DECK_CENTER[1]], zoom: 50 },
   islands: { target: [LOFT_ISLANDS_CENTER[0] + 0.6, -0.8, LOFT_ISLANDS_CENTER[1] - 0.6], zoom: 37 },
 };
+/** Sky Station: the same keys; "islands" is the main island (hill_1). */
+const SKY_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
+  overview: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
+  work: { target: [SKY_WORK_ISLAND_CENTER[0], 0, SKY_WORK_ISLAND_CENTER[1]], zoom: 46 },
+  islands: { target: [SKY_MAIN_ISLAND_CENTER[0], -1.4, SKY_MAIN_ISLAND_CENTER[1]], zoom: 44 },
+};
+const SHOTS = IS_SKY_STYLE ? SKY_SHOTS : LOFT_SHOTS;
 /** Distance (world) of the camera from a followed agent. */
 const AGENT_DISTANCE = 10;
 /** Orbit speed (radians per second). */
@@ -188,7 +203,9 @@ export function LoftCameraDirector({
 const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = [
   { key: "1", shot: "overview", label: "Overview", title: "All islands and the work island" },
   { key: "2", shot: "work", label: "Work", title: "The work island and its desks" },
-  { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
+  IS_SKY_STYLE
+    ? { key: "3", shot: "islands", label: "Main island", title: "The main island across the bridge" }
+    : { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
   { key: "4", shot: "orbit", label: "Orbit", title: "Slow turn round the scene (click or any key stops it)" },
 ];
 

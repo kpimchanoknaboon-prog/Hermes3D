@@ -1,6 +1,12 @@
 "use client";
 
-import { IS_LOFT_STYLE, IS_PACK_STYLE, OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
+import {
+  IS_ISLAND_STYLE,
+  IS_PACK_STYLE,
+  IS_SKY_STYLE,
+  OFFICE_SURFACES,
+} from "@/features/retro-office/core/officeStyle";
+import { SkyStationBackdrop } from "@/features/retro-office/scene/skyStation";
 import { useGLTF } from "@react-three/drei";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -1065,13 +1071,14 @@ function LoftBackdrop() {
   );
 }
 
-/** Loft draws only its sky and islands; the other styles draw the office. */
+/** Loft and Sky Station draw only their sky and islands; the other styles draw the office. */
 export const FloorAndWalls = memo(function FloorAndWalls({
   showRemoteOffice = true,
 }: {
   showRemoteOffice?: boolean;
 }) {
-  if (IS_LOFT_STYLE) {
+  if (IS_SKY_STYLE) return <SkyStationBackdrop />;
+  if (IS_ISLAND_STYLE) {
     return (
       <Suspense fallback={null}>
         <LoftBackdrop />
@@ -1145,7 +1152,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
   const gymRubber = useMemo(() => withRepeat(getCarpetTextures(), 6, 4), []);
 
   // Loft: the office is a floating island, so no district ground under it.
-  const showDistrictGround = !IS_LOFT_STYLE || showRemoteOffice;
+  const showDistrictGround = !IS_ISLAND_STYLE || showRemoteOffice;
 
   return (
     <group visible>
@@ -1185,7 +1192,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
         />
       </mesh>
 
-      {IS_LOFT_STYLE ? (
+      {IS_ISLAND_STYLE ? (
         null
       ) : (
         <mesh
@@ -1340,7 +1347,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
         </>
       ) : null}
 
-      {!IS_LOFT_STYLE && gymZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
+      {!IS_ISLAND_STYLE && gymZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
         <>
           <mesh
             position={[gymZoneCenterX, 0.002, roomZoneCenterZ]}
@@ -1379,7 +1386,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
         </>
       ) : null}
 
-      {!IS_LOFT_STYLE && qaZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
+      {!IS_ISLAND_STYLE && qaZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
         <>
           <mesh
             position={[qaZoneCenterX, 0.003, roomZoneCenterZ]}
@@ -1514,7 +1521,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
         </>
       ) : null}
 
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <PerimeterWall
           center={[localOfficeCenterX, localNorthWallZ]}
           length={localOfficeWidth}
@@ -1528,7 +1535,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
           axis="x"
         />
       ) : null}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <PerimeterWall
           center={[localOfficeCenterX, localSouthWallZ]}
           length={localOfficeWidth}
@@ -1542,7 +1549,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
           axis="x"
         />
       ) : null}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <PerimeterWall
           center={[localWestWallX, localOfficeCenterZ]}
           length={localOfficeHeight}
@@ -1556,7 +1563,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
           axis="z"
         />
       ) : null}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <PerimeterWall
           center={[localEastWallX, localOfficeCenterZ]}
           length={localOfficeHeight}
@@ -1571,7 +1578,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
         />
       ) : null}
 
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <mesh position={[localOfficeCenterX, 0.03, localNorthWallZ + 0.04]}>
           <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
@@ -1583,7 +1590,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
         </mesh>
       ) : null}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <mesh position={[localOfficeCenterX, 0.03, localSouthWallZ - 0.04]}>
           <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
@@ -1595,7 +1602,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
         </mesh>
       ) : null}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <mesh position={[localWestWallX + 0.04, 0.03, localOfficeCenterZ]}>
           <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
@@ -1607,7 +1614,7 @@ const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
         </mesh>
       ) : null}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <mesh position={[localEastWallX - 0.04, 0.03, localOfficeCenterZ]}>
           <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
@@ -1629,7 +1636,7 @@ export const WallPictures = memo(function WallPictures({
 }: {
   showRemoteOffice?: boolean;
 }) {
-  if (IS_LOFT_STYLE) return null;
+  if (IS_ISLAND_STYLE) return null;
   return <OfficeWallPictures showRemoteOffice={showRemoteOffice} />;
 });
 

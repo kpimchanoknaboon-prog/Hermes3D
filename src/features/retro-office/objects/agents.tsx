@@ -18,7 +18,7 @@ import {
 } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
-import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 import { LOFT_AGENT_SCALE } from "@/features/retro-office/core/loftDeck";
 import type {
   JanitorActor,
@@ -201,7 +201,7 @@ export const AgentModel = memo(function AgentModel({
     groupRef.current.position.lerp(pos.current, 0.15);
     // Loft: stand on the floating island's hill top under the agent, eased
     // so steps up and down the hill look smooth.
-    if (IS_LOFT_STYLE) {
+    if (IS_ISLAND_STYLE) {
       groundYRef.current +=
         (getLoftGroundY(agent.x, agent.y) - groundYRef.current) * 0.2;
     }
@@ -813,7 +813,7 @@ export const AgentModel = memo(function AgentModel({
   return (
     <group
       ref={groupRef}
-      scale={IS_LOFT_STYLE ? LOFT_SCALED_AGENT : [AGENT_SCALE, AGENT_SCALE, AGENT_SCALE]}
+      scale={IS_ISLAND_STYLE ? LOFT_SCALED_AGENT : [AGENT_SCALE, AGENT_SCALE, AGENT_SCALE]}
       onPointerOver={(event) => {
         event.stopPropagation();
         onHover?.(agentId);

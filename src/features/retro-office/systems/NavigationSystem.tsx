@@ -8,7 +8,7 @@ import {
   REMOTE_ROAM_POINTS,
 } from "@/features/retro-office/core/district";
 import { ROAM_POINTS } from "@/features/retro-office/core/navigation";
-import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 import { pickLoftRoamPoint } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 
@@ -111,7 +111,7 @@ export function applyAgentCollisionBumps({
     }
     // Loft: the office roam points mean nothing on the islands; step away to
     // a reachable hill-top spot instead.
-    if (IS_LOFT_STYLE) {
+    if (IS_ISLAND_STYLE) {
       const loftEscape = pickLoftRoamPoint(moved[i].x, moved[i].y);
       if (loftEscape) escapeTarget = loftEscape;
     }

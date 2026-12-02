@@ -8,7 +8,7 @@
 // mapping, SMAA, follow-cam depth of field).
 
 import { Environment, RoundedBox, Stars } from "@react-three/drei";
-import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useSkyMode } from "@/features/retro-office/core/skyMode";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -209,8 +209,8 @@ function DustMotes({
 /* ------------------------------------------------------------------ */
 
 // Loft matches the office-sphere original: near-black plum sky, not navy.
-const NIGHT_SKY_TOP = new THREE.Color(IS_LOFT_STYLE ? "#0a070b" : "#121842");
-const NIGHT_SKY_HORIZON = new THREE.Color(IS_LOFT_STYLE ? "#2a2028" : "#4a5aa6");
+const NIGHT_SKY_TOP = new THREE.Color(IS_ISLAND_STYLE ? "#0a070b" : "#121842");
+const NIGHT_SKY_HORIZON = new THREE.Color(IS_ISLAND_STYLE ? "#2a2028" : "#4a5aa6");
 
 /** Big inside-out sphere with a vertical navy gradient. */
 function NightSkyDome() {
@@ -262,7 +262,7 @@ function FloatingIsland({
   depth: number;
 }) {
   // Loft: tighter, so the railing corners stay inside the round dome floor.
-  const margin = IS_LOFT_STYLE ? 0.6 : 1.4;
+  const margin = IS_ISLAND_STYLE ? 0.6 : 1.4;
   const w = width + margin * 2;
   const d = depth + margin * 2;
   const railHeight = 0.42;
@@ -282,7 +282,7 @@ function FloatingIsland({
       </mesh>
       {/* Main slab + underside. Loft skips them: the dome island is the base
           there, and the slab's white corners poked out through its underside. */}
-      {IS_LOFT_STYLE ? null : (<>
+      {IS_ISLAND_STYLE ? null : (<>
       <RoundedBox args={[w, 1.1, d]} radius={0.45} smoothness={4} position={[0, -0.6, 0]} receiveShadow>
         <meshStandardMaterial color="#e4e8f3" roughness={0.75} metalness={0} />
       </RoundedBox>
@@ -424,7 +424,7 @@ export function SceneAtmosphere({
           shadow-camera-far={90}
         />
         {/* Loft has no office: its floating islands come from the scene. */}
-        {IS_LOFT_STYLE ? null : (
+        {IS_ISLAND_STYLE ? null : (
           <>
             <FloatingIsland
               centerX={groundCenterX}
@@ -448,7 +448,7 @@ export function SceneAtmosphere({
   return (
     <>
       {/* Depth fog — pushes the far grounds into soft haze for scale. */}
-      {IS_LOFT_STYLE ? null : <fog attach="fog" args={["#c3cedb", 58, 165]} />}
+      {IS_ISLAND_STYLE ? null : <fog attach="fog" args={["#c3cedb", 58, 165]} />}
 
       {/* Sky + image-based lighting from the bundled CC0 HDRI. */}
       <Suspense fallback={null}>
@@ -490,7 +490,7 @@ export function SceneAtmosphere({
       <directionalLight position={[-14, 12, -10]} intensity={0.55} color="#a7c4ef" />
 
       {/* Loft floats in its own sky: no lawn, plaza or park trees. */}
-      {IS_LOFT_STYLE ? null : (
+      {IS_ISLAND_STYLE ? null : (
         <>
       {/* Concrete plaza apron directly around the building. */}
       <mesh

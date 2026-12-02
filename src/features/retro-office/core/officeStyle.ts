@@ -3,11 +3,12 @@
  * - "classic": the original Hermes3D furniture, wood floor and warm walls.
  * - "pack": Office Pack GLB furniture + decor, grey carpet and cool walls.
  * - "loft": pastry-shop shell (walls/floor GLB), black furniture, snow + planet.
+ * - "sky": Sky Station, one Blender scene (scene/skyStation.tsx), kept apart from Loft.
  *
  * Kept in localStorage; switching reloads the page so every module-level
  * constant (furniture models, floor/wall colours) picks up the new look.
  */
-export type OfficeStyle = "classic" | "pack" | "loft";
+export type OfficeStyle = "classic" | "pack" | "loft" | "sky";
 
 const STORAGE_KEY = "hermes3d.officeStyle";
 
@@ -15,7 +16,7 @@ const readStyle = (): OfficeStyle => {
   if (typeof window === "undefined") return "classic";
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === "pack" || stored === "loft" ? stored : "classic";
+    return stored === "pack" || stored === "loft" || stored === "sky" ? stored : "classic";
   } catch {
     return "classic";
   }
@@ -24,19 +25,30 @@ const readStyle = (): OfficeStyle => {
 export const OFFICE_STYLE: OfficeStyle = readStyle();
 export const IS_PACK_STYLE = OFFICE_STYLE === "pack";
 export const IS_LOFT_STYLE = OFFICE_STYLE === "loft";
+export const IS_SKY_STYLE = OFFICE_STYLE === "sky";
+/**
+ * Styles where the agents live on floating islands instead of an office floor
+ * (Loft and Sky Station): the island walking, desks, huddles and camera shots.
+ */
+export const IS_ISLAND_STYLE = IS_LOFT_STYLE || IS_SKY_STYLE;
 
 /** Order the style button cycles through. */
 export const NEXT_OFFICE_STYLE: Record<OfficeStyle, OfficeStyle> = {
   classic: "pack",
   pack: "loft",
-  loft: "classic",
+  loft: "sky",
+  sky: "classic",
 };
 
 export const OFFICE_STYLE_LABEL: Record<OfficeStyle, string> = {
   classic: "Classic",
   pack: "Pack",
   loft: "Loft",
+  sky: "Sky Station",
 };
+
+/** Styles offered in the top bar, in order. */
+export const OFFICE_STYLES: OfficeStyle[] = ["classic", "pack", "loft", "sky"];
 
 export const setOfficeStyle = (style: OfficeStyle) => {
   try {

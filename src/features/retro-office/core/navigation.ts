@@ -1,4 +1,4 @@
-import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 import { isLoftIslandCellWalkable } from "@/features/retro-office/core/loftIsland";
 import { LOFT_EAST_WING_CUT_X } from "@/features/retro-office/core/district";
 import {
@@ -66,7 +66,7 @@ export const JANITOR_ENTRY_POINTS: FacingPoint[] = [
   { x: 80, y: 360, facing: Math.PI / 2 },
   { x: 820, y: 70, facing: Math.PI },
   { x: 1540, y: 360, facing: -Math.PI / 2 },
-].filter((point) => !IS_LOFT_STYLE || point.x < LOFT_EAST_WING_CUT_X);
+].filter((point) => !IS_ISLAND_STYLE || point.x < LOFT_EAST_WING_CUT_X);
 
 export const JANITOR_EXIT_POINTS: FacingPoint[] = [
   { x: 110, y: 680, facing: Math.PI / 2 },
@@ -113,7 +113,7 @@ export function buildNavGrid(furniture: FurnitureItem[]): NavGrid {
 
   // Loft: agents walk only on the floating islands' hill tops (everything is
   // blocked until the island model has loaded and been measured).
-  if (IS_LOFT_STYLE) {
+  if (IS_ISLAND_STYLE) {
     for (let row = 0; row < GRID_ROWS; row += 1) {
       for (let column = 0; column < GRID_COLS; column += 1) {
         if (!isLoftIslandCellWalkable(column, row)) grid[row * GRID_COLS + column] = 1;
@@ -197,7 +197,7 @@ export function astar(
     if (!grid[row * GRID_COLS + column]) return { c: column, r: row };
     // Loft targets can be far off the islands (no office furniture there):
     // search the whole grid so they land on the nearest hill top.
-    const maxDistance = IS_LOFT_STYLE ? Math.max(GRID_COLS, GRID_ROWS) : 10;
+    const maxDistance = IS_ISLAND_STYLE ? Math.max(GRID_COLS, GRID_ROWS) : 10;
     for (let distance = 1; distance < maxDistance; distance += 1) {
       for (let rowOffset = -distance; rowOffset <= distance; rowOffset += 1) {
         for (
@@ -237,7 +237,7 @@ export function astar(
   if (!startFree || !endFree) return [];
   // Loft: a target off the islands is replaced by the island cell found for
   // it, so the agent stops on the ground instead of stepping into the air.
-  if (IS_LOFT_STYLE && !isLoftIslandCellWalkable(ec, er)) {
+  if (IS_ISLAND_STYLE && !isLoftIslandCellWalkable(ec, er)) {
     ex = cellCx(endFree.c);
     ey = cellCy(endFree.r);
   }
