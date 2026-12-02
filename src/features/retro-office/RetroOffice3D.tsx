@@ -81,7 +81,6 @@ import {
   ensureOfficeAtm,
   ensureOfficeGymRoom,
   ensureOfficeKanbanBoard,
-  ensureOfficeLoftDecor,
   ensureOfficePackDecor,
   ensureOfficeZoneLayout,
   ensureOfficePhoneBooth,
@@ -161,7 +160,6 @@ import {
 } from "@/features/retro-office/core/speechTurns";
 import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
 import {
-  IS_LOFT_STYLE,
   IS_PACK_STYLE,
   LOFT_ONLY_DECOR_TYPES,
   NEXT_OFFICE_STYLE,
@@ -2587,10 +2585,9 @@ const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] => {
   const withoutOtherDecor = items.filter(
     (item) =>
       (IS_PACK_STYLE || !PACK_ONLY_DECOR_TYPES.has(item.type)) &&
-      (IS_LOFT_STYLE || !LOFT_ONLY_DECOR_TYPES.has(item.type)),
+      !LOFT_ONLY_DECOR_TYPES.has(item.type),
   );
   if (IS_PACK_STYLE) return ensureOfficePackDecor(withoutOtherDecor);
-  if (IS_LOFT_STYLE) return ensureOfficeLoftDecor(withoutOtherDecor);
   return withoutOtherDecor;
 };
 

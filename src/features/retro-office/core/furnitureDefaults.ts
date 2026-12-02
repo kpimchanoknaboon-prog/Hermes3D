@@ -682,26 +682,6 @@ export const ensureOfficePackDecor = (items: FurnitureItem[]): FurnitureItem[] =
   return [...moved, ...missing.map((seed) => ({ ...seed, _uid: nextUid() }))];
 };
 
-/** Loft decor (gamer-room props); each is added once if that type is missing. */
-const DEFAULT_LOFT_DECOR: FurnitureSeed[] = [
-  { type: "loft_cat_rug", x: 960, y: 340 },
-  { type: "loft_gamepad", x: 1030, y: 410 },
-  { type: "loft_ball", x: 1080, y: 640 },
-  { type: "loft_rc_robot", x: 860, y: 560 },
-  { type: "loft_robot", x: 30, y: 400 },
-  { type: "loft_pc_tower", x: 700, y: 150 },
-  { type: "loft_knight", x: 860, y: 240 },
-  { type: "loft_hex_shelf", x: 248, y: 4, elevation: 0.55 },
-];
-
-export const ensureOfficeLoftDecor = (items: FurnitureItem[]): FurnitureItem[] => {
-  const missing = DEFAULT_LOFT_DECOR.filter(
-    (seed) => !items.some((item) => item.type === seed.type),
-  );
-  if (missing.length === 0) return items;
-  return [...items, ...missing.map((seed) => ({ ...seed, _uid: nextUid() }))];
-};
-
 export const ensureOfficeJukebox = (items: FurnitureItem[]): FurnitureItem[] => {
   if (items.some((item) => item.type === "jukebox")) return items;
   return [...items, { ...DEFAULT_JUKEBOX, _uid: nextUid() }];

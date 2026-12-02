@@ -2,7 +2,9 @@
 
 import { IS_LOFT_STYLE, IS_PACK_STYLE, OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
 import { useGLTF } from "@react-three/drei";
-import { memo, Suspense, useMemo, type ReactNode } from "react";
+import { useFrame } from "@react-three/fiber";
+import { memo, Suspense, useMemo, useRef, type ReactNode } from "react";
+import type * as THREE from "three";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -298,6 +300,36 @@ function PastryShell() {
   return <primitive object={shell} position={[0, 0.035, 0]} />;
 }
 
+/**
+ * Loft style backdrop from the "office sphere" model: its snow shell, scaled
+ * in Blender around the local office (centre x 0, z -9.72, radius ~23) and
+ * turning slowly, plus its glowing planet hanging behind the office.
+ */
+const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
+const LOFT_PLANET_URL = "/office-assets/models/loft/planet.glb";
+const LOFT_OFFICE_CENTER_Z = -9.72;
+
+function LoftBackdrop() {
+  const snow = useGLTF(LOFT_SNOW_URL).scene;
+  const planet = useGLTF(LOFT_PLANET_URL).scene;
+  const spin = useRef<THREE.Group>(null);
+  const snowShell = useMemo(() => snow.clone(true), [snow]);
+  const planetBody = useMemo(() => planet.clone(true), [planet]);
+  useFrame((_, delta) => {
+    if (spin.current) spin.current.rotation.y += delta * 0.02;
+  });
+  return (
+    <group>
+      <group position={[0, 0, LOFT_OFFICE_CENTER_Z]}>
+        <group ref={spin}>
+          <primitive object={snowShell} position={[0, 0, -LOFT_OFFICE_CENTER_Z]} />
+        </group>
+      </group>
+      <primitive object={planetBody} position={[-30, 16, -42]} scale={10} />
+    </group>
+  );
+}
+
 export const FloorAndWalls = memo(function FloorAndWalls({
   showRemoteOffice = true,
 }: {
@@ -400,6 +432,7 @@ export const FloorAndWalls = memo(function FloorAndWalls({
       {IS_LOFT_STYLE ? (
         <Suspense fallback={null}>
           <PastryShell />
+          <LoftBackdrop />
         </Suspense>
       ) : (
         <mesh

@@ -92,34 +92,15 @@ const FURNITURE_PACK_MODELS: Record<string, PackFit> = {
 const LOFT_BASE = "/office-assets/models/loft/";
 
 /**
- * Loft style: gamer-room props (decimated in Blender, origin bottom-centre).
- * Same auto-fit as the Office Pack; new decor types use footprint * SCALE.
+ * Loft style: black furniture from the "office sphere" model (origin
+ * bottom-centre, auto-fitted like the Office Pack). Facing is checked in the
+ * browser; rotY turns a model to the classic model's front.
  */
 const FURNITURE_LOFT_MODELS: Record<string, PackFit> = {
-  chair: {
-    file: "gaming-chair.glb",
-    base: LOFT_BASE,
-    target: [0, 0, -0.31, 0.33, 0.61, 0],
-  },
-  computer: {
-    file: "monitor.glb",
-    base: LOFT_BASE,
-    target: [0, 0, -0.1, 0.39, 0.29, 0],
-  },
-  loft_robot: { file: "robot.glb", base: LOFT_BASE, target: [0, 0, 0, 0.432, 0.85, 0.54] },
-  loft_cat_rug: { file: "cat-rug.glb", base: LOFT_BASE, target: [0, 0, 0, 1.08, 0.4, 1.08] },
-  loft_knight: { file: "knight.glb", base: LOFT_BASE, target: [0, 0, 0, 0.468, 0.75, 0.36] },
-  loft_ball: { file: "ball.glb", base: LOFT_BASE, target: [0, 0, 0, 0.252, 0.3, 0.252] },
-  loft_rc_robot: { file: "rc-robot.glb", base: LOFT_BASE, target: [0, 0, 0, 0.288, 0.45, 0.504] },
-  loft_gamepad: { file: "gamepad.glb", base: LOFT_BASE, target: [0, 0, 0, 0.288, 0.12, 0.288] },
-  loft_pc_tower: { file: "pc-tower.glb", base: LOFT_BASE, target: [0, 0, 0, 0.468, 0.6, 0.54] },
-  // Wall-mounted on the north wall; the shelf's front faces +X in the file.
-  loft_hex_shelf: {
-    file: "hex-shelf.glb",
-    base: LOFT_BASE,
-    target: [0, 0, 0, 1.08, 0.95, 0.108],
-    rotY: -Math.PI / 2,
-  },
+  desk_cubicle: { file: "desk.glb", base: LOFT_BASE, target: [-0.01, 0, -0.38, 0.72, 0.38, 0.01] },
+  chair: { file: "chair.glb", base: LOFT_BASE, target: [0, 0, -0.31, 0.33, 0.61, 0] },
+  computer: { file: "monitor.glb", base: LOFT_BASE, target: [0, 0, -0.1, 0.39, 0.29, 0] },
+  plant: { file: "tree.glb", base: LOFT_BASE, target: [-0.11, 0, -0.12, 0.11, 0.65, 0.12] },
 };
 
 /** GLB swaps for the current office style ("classic" uses none). */

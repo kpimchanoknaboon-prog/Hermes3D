@@ -2,7 +2,7 @@
  * Which look the office uses:
  * - "classic": the original Hermes3D furniture, wood floor and warm walls.
  * - "pack": Office Pack GLB furniture + decor, grey carpet and cool walls.
- * - "loft": pastry-shop shell (walls/floor GLB) with gamer-room props.
+ * - "loft": pastry-shop shell (walls/floor GLB), black furniture, snow + planet.
  *
  * Kept in localStorage; switching reloads the page so every module-level
  * constant (furniture models, floor/wall colours) picks up the new look.
@@ -61,7 +61,10 @@ export const PACK_ONLY_DECOR_TYPES = new Set([
   "window_blinds",
 ]);
 
-/** Decor that only exists in the Loft look (gamer-room props). */
+/**
+ * Retired Loft decor (gamer-room props, 2 Dec 2026): removed from any saved
+ * layout so it does not fall back to a table model.
+ */
 export const LOFT_ONLY_DECOR_TYPES = new Set([
   "loft_robot",
   "loft_cat_rug",
