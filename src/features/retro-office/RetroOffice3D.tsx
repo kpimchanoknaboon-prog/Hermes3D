@@ -81,6 +81,8 @@ import {
   ensureOfficeAtm,
   ensureOfficeGymRoom,
   ensureOfficeKanbanBoard,
+  ensureOfficePackDecor,
+  ensureOfficeZoneLayout,
   ensureOfficePhoneBooth,
   ensureOfficePingPongTable,
   ensureOfficeQaLab,
@@ -156,10 +158,23 @@ import {
   speechTurnDurationMs,
   type SpeechTurn,
 } from "@/features/retro-office/core/speechTurns";
+import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
+import {
+  IS_PACK_STYLE,
+  PACK_ONLY_DECOR_TYPES,
+  setOfficeStyle,
+} from "@/features/retro-office/core/officeStyle";
+import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
+import { MorningBriefPanel, useMorningBrief } from "@/features/retro-office/components/MorningBrief";
+import {
+  applyMinionParty,
+  createMinionPartyState,
+} from "@/features/retro-office/systems/minionParty";
 import { ConversationChatterAudio } from "@/features/retro-office/systems/conversationChatterAudio";
 import {
   loadFurniture,
   markAtmMigrationApplied,
+  markZoneLayoutMigrationApplied,
   markGymRoomMigrationApplied,
   markPhoneBoothMigrationApplied,
   markQaLabMigrationApplied,
@@ -180,6 +195,7 @@ import type { OfficeLayoutSnapshot } from "@/lib/office/layoutSnapshot";
 import { AgentModel as AgentObjectModel } from "@/features/retro-office/objects/agents";
 import { JukeboxModel as InteractiveJukeboxModel } from "@/features/retro-office/objects/Jukebox";
 import {
+  FURNITURE_PACK,
   FurnitureModel as GenericFurnitureModel,
   InstancedFurnitureItems as InstancedFurnitureItemsModel,
   PlacementGhost as FurniturePlacementGhost,
@@ -221,6 +237,7 @@ import {
   RoundTableModel as PrimitiveRoundTableModel,
   TrashCanModel as PrimitiveTrashCanModel,
   WallSegmentModel as PrimitiveWallSegmentModel,
+  PartitionModel as PrimitivePartitionModel,
 } from "@/features/retro-office/objects/primitives";
 import {
   FloorAndWalls as SceneFloorAndWalls,
@@ -348,6 +365,12 @@ const PALETTE: PaletteEntry[] = [
     defaults: { w: 80, h: WALL_THICKNESS },
   },
   {
+    type: "partition",
+    label: "Partition",
+    icon: "🧱",
+    defaults: { w: 80, h: 6 },
+  },
+  {
     type: "door",
     label: "Door",
     icon: "🚪",
@@ -407,6 +430,15 @@ const PALETTE: PaletteEntry[] = [
   { type: "coffee_machine", label: "Coffee", icon: "☕", defaults: {} },
   { type: "fridge", label: "Fridge", icon: "🧊", defaults: { w: 40, h: 80 } },
   { type: "water_cooler", label: "Water", icon: "💧", defaults: {} },
+  { type: "rug_round", label: "Round Rug", icon: "⭕", defaults: {} },
+  { type: "fire_extinguisher", label: "Extinguisher", icon: "🧯", defaults: {} },
+  { type: "cardboard_boxes", label: "Boxes", icon: "📦", defaults: {} },
+  { type: "coat_rack", label: "Coat Rack", icon: "🧥", defaults: {} },
+  { type: "file_cabinet", label: "File Cabinet", icon: "🗄️", defaults: {} },
+  { type: "wall_art_a", label: "Wall Art 1", icon: "🖼️", defaults: { elevation: 0.55 } },
+  { type: "wall_art_b", label: "Wall Art 2", icon: "🖼️", defaults: { elevation: 0.55 } },
+  { type: "wall_art_c", label: "Wall Art 3", icon: "🖼️", defaults: { elevation: 0.55 } },
+  { type: "window_blinds", label: "Window", icon: "🪟", defaults: { elevation: 0.35 } },
   { type: "atm", label: "ATM", icon: "🏧", defaults: { facing: 270 } },
   { type: "jukebox", label: "Jukebox", icon: "🎵", defaults: { facing: 0 } },
   {
@@ -498,7 +530,18 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
       {furniture.map((item) =>
         item.type === "wall" ||
         item.type === "desk_cubicle" ||
-        item.type === "chair" ? null : item.type === "door" ? (
+        item.type === "chair" ? null : item.type === "partition" ? (
+          <PrimitivePartitionModel
+            key={item._uid}
+            item={item}
+            isSelected={false}
+            isHovered={false}
+            editMode={false}
+            onPointerDown={NOOP_FURNITURE_UID_HANDLER}
+            onPointerOver={NOOP_FURNITURE_UID_HANDLER}
+            onPointerOut={NOOP_FURNITURE_HANDLER}
+          />
+        ) : item.type === "door" ? (
           <PrimitiveDoorModel
             key={item._uid}
             item={item}
@@ -622,7 +665,7 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
             onPointerOver={NOOP_FURNITURE_UID_HANDLER}
             onPointerOut={NOOP_FURNITURE_HANDLER}
           />
-        ) : item.type === "vending" ? (
+        ) : item.type === "vending" && !FURNITURE_PACK.vending ? (
           <KitchenVendingMachineModel
             key={item._uid}
             item={item}
@@ -910,6 +953,7 @@ function useAgentTick(
   conversationExpiryRef: React.RefObject<Map<string, number>> | null = null,
 ) {
   const renderAgentsRef = useRef<RenderAgent[]>([]);
+  const minionPartyRef = useRef(createMinionPartyState());
   const renderAgentLookupRef = useRef<Map<string, RenderAgent>>(new Map());
   const deskByAgentRef = useRef<Map<string, number>>(new Map());
   const gymByAgentRef = useRef<Map<string, number>>(new Map());
@@ -2098,7 +2142,9 @@ function useAgentTick(
           frame: agent.frame + 1,
         };
       }
-      const baseSpeed = agent.walkSpeed ?? WALK_SPEED;
+      const baseSpeed =
+        (agent.walkSpeed ?? WALK_SPEED) *
+        (resolveAgentGlbBody(agent.name)?.speedMultiplier ?? 1);
       const speed =
         agent.status === "working" && agent.state !== "sitting"
           ? baseSpeed * WORKING_WALK_SPEED_MULTIPLIER
@@ -2477,7 +2523,13 @@ function useAgentTick(
 
     // Collision bump — when agents overlap, stop them briefly and reroute them
     // in different directions without the old hard shove.
-    const movedWithCollisions = applyAgentCollisionBumps({ agents: moved, now });
+    const partied = applyMinionParty({
+      agents: moved,
+      now,
+      grid,
+      partyRef: minionPartyRef,
+    });
+    const movedWithCollisions = applyAgentCollisionBumps({ agents: partied, now });
 
     renderAgentsRef.current = movedWithCollisions;
     const renderAgentLookup = renderAgentLookupRef.current;
@@ -2521,10 +2573,20 @@ const getAgentInitials = (name: string | null | undefined): string => {
     .join("");
 };
 
+/**
+ * Pack style: add the Office Pack decor. Classic style: leave it out (only
+ * from what is shown and saved now; switching back to pack adds it again).
+ */
+const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] =>
+  IS_PACK_STYLE
+    ? ensureOfficePackDecor(items)
+    : items.filter((item) => !PACK_ONLY_DECOR_TYPES.has(item.type));
+
 const buildInitialFurnitureLayout = (
   storageNamespace: string,
   layoutPreset: OfficeLayoutPreset,
 ): FurnitureItem[] =>
+  applyOfficeStyleDecor(
   ensureOfficeKanbanBoard(
     ensureOfficeJukebox(
       ensureOfficeQaLab(
@@ -2534,7 +2596,10 @@ const buildInitialFurnitureLayout = (
               ensureOfficeSmsBooth(
                 ensureOfficeAtm(
                   ensureOfficePingPongTable(
-                    loadFurniture(storageNamespace) ?? materializeDefaults(layoutPreset),
+                    ensureOfficeZoneLayout(
+                      loadFurniture(storageNamespace) ?? materializeDefaults(layoutPreset),
+                      storageNamespace,
+                    ),
                   ),
                 ),
               ),
@@ -2543,6 +2608,7 @@ const buildInitialFurnitureLayout = (
         ),
       ),
     ),
+  ),
   );
 
 export function RetroOffice3D({
@@ -2814,6 +2880,20 @@ export function RetroOffice3D({
       (item) => !isRetiredPingPongLamp(item),
     ),
   );
+  const skyMode = useSkyMode();
+  const morningBrief = useMorningBrief();
+  // Floor lamps that glow warm in night mode (capped: point lights are costly on phones).
+  const nightLamps = useMemo<Array<[number, number]>>(() => {
+    if (skyMode !== "night") return [];
+    return furniture
+      .filter((item) => item.type === "lamp")
+      .slice(0, 8)
+      .map((item) => {
+        const { width, height } = getItemBaseSize(item);
+        const [wx, , wz] = toWorld(item.x + width / 2, item.y + height / 2);
+        return [wx, wz] as [number, number];
+      });
+  }, [furniture, skyMode]);
   const defaultRemoteLayoutFurniture = useMemo(
     () =>
       remoteOfficeEnabled
@@ -3258,6 +3338,10 @@ export function RetroOffice3D({
 
   useEffect(() => {
     markAtmMigrationApplied(storageNamespace);
+  }, [storageNamespace]);
+
+  useEffect(() => {
+    markZoneLayoutMigrationApplied(storageNamespace);
   }, [storageNamespace]);
 
   useEffect(() => {
@@ -5853,6 +5937,7 @@ export function RetroOffice3D({
             <SceneAtmosphere
               config={graphicsQualityConfig}
               remoteOfficeEnabled={remoteOfficeEnabled}
+              nightLamps={nightLamps}
             />
 
             {/* Post-processing: AO, bloom, vignette, filmic tone mapping. */}
@@ -5887,7 +5972,18 @@ export function RetroOffice3D({
                 />
               ) : null}
               {furniture.map((item) =>
-                item.type === "wall" ? (
+                item.type === "partition" ? (
+                  <PrimitivePartitionModel
+                    key={item._uid}
+                    item={item}
+                    isSelected={item._uid === selectedUid}
+                    isHovered={item._uid === hoverUid}
+                    editMode={editMode}
+                    onPointerDown={handleFurniturePointerDown}
+                    onPointerOver={handleFurniturePointerOver}
+                    onPointerOut={handleFurniturePointerOut}
+                  />
+                ) : item.type === "wall" ? (
                   editMode ? (
                     <PrimitiveWallSegmentModel
                       key={item._uid}
@@ -6075,7 +6171,7 @@ export function RetroOffice3D({
                     onPointerOut={handleFurniturePointerOut}
                     onClick={handleDeskClick}
                   />
-                ) : item.type === "vending" ? (
+                ) : item.type === "vending" && !FURNITURE_PACK.vending ? (
                   <KitchenVendingMachineModel
                     key={item._uid}
                     item={item}
@@ -7566,6 +7662,10 @@ export function RetroOffice3D({
         </div>
       )}
 
+      {!immersiveOverlayActive && morningBrief.open && morningBrief.brief ? (
+        <MorningBriefPanel brief={morningBrief.brief} onClose={morningBrief.close} />
+      ) : null}
+
       {/* Toolbar — top right. */}
       {!readOnly && !immersiveOverlayActive ? (
         <div className="absolute top-3 right-3 flex items-center gap-2 z-20">
@@ -7591,6 +7691,36 @@ export function RetroOffice3D({
               <span>Add</span>
             </button>
           ) : null}
+          {!readOnly ? (
+            <button
+              onClick={() => setOfficeStyle(IS_PACK_STYLE ? "classic" : "pack")}
+              title={
+                IS_PACK_STYLE
+                  ? "Switch to the original Hermes3D furniture"
+                  : "Switch to the Office Pack furniture"
+              }
+              suppressHydrationWarning
+              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
+            >
+              <span suppressHydrationWarning>{IS_PACK_STYLE ? "Style: Pack" : "Style: Classic"}</span>
+            </button>
+          ) : null}
+          {morningBrief.brief ? (
+            <button
+              onClick={() => (morningBrief.open ? morningBrief.close() : morningBrief.setOpen(true))}
+              title="สรุปเช้า"
+              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[11px] font-semibold text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
+            >
+              <span>สรุปเช้า</span>
+            </button>
+          ) : null}
+          <button
+            onClick={() => setSkyMode(skyMode === "night" ? "day" : "night")}
+            title={skyMode === "night" ? "Switch to daytime" : "Switch to the floating night island"}
+            className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
+          >
+            <span>{skyMode === "night" ? "Night" : "Day"}</span>
+          </button>
           {onRenderModeChange ? (
             <button
               onClick={() => onRenderModeChange("2d")}

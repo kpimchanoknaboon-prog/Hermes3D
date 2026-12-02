@@ -69,15 +69,51 @@ export async function POST(request: Request) {
       );
     }
 
-    // Hermes3D does not bundle a speech-to-text provider. The upload is validated
-    // here so callers get a useful error, but transcription itself is unimplemented.
-    return NextResponse.json(
-      {
-        error:
-          "Voice transcription is not configured. Connect an external transcription provider to enable voice notes.",
-      },
-      { status: 501 },
+    // Speech-to-text via ElevenLabs Scribe (Thai by default).
+    const apiKey = process.env.ELEVENLABS_API_KEY?.trim();
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Voice transcription is not configured (missing ELEVENLABS_API_KEY)." },
+        { status: 501 },
+      );
+    }
+    const model = process.env.ELEVENLABS_STT_MODEL_ID?.trim() || "scribe_v1";
+    const language = process.env.ELEVENLABS_STT_LANGUAGE?.trim() || "";
+    const upstream = new FormData();
+    upstream.set("model_id", model);
+    if (language) upstream.set("language_code", language);
+    upstream.set("tag_audio_events", "false");
+    upstream.set(
+      "file",
+      new Blob([arrayBuffer], { type: audioFile.type || "audio/webm" }),
+      audioFile.name || "voice-note.webm",
     );
+    const sttResponse = await fetch("https://api.elevenlabs.io/v1/speech-to-text", {
+      method: "POST",
+      headers: { "xi-api-key": apiKey },
+      body: upstream,
+      cache: "no-store",
+    });
+    const sttResult = (await sttResponse.json().catch(() => null)) as {
+      text?: string;
+      detail?: { message?: string } | string;
+    } | null;
+    if (!sttResponse.ok) {
+      const detail =
+        typeof sttResult?.detail === "string" ? sttResult.detail : sttResult?.detail?.message;
+      return NextResponse.json(
+        { error: detail || "ElevenLabs transcription failed." },
+        { status: 502 },
+      );
+    }
+    const transcript = sttResult?.text?.trim() ?? "";
+    return NextResponse.json({
+      transcript,
+      provider: "elevenlabs",
+      model,
+      decision: null,
+      ignored: transcript.length === 0,
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Failed to transcribe audio.";
     return NextResponse.json({ error: message }, { status: 500 });

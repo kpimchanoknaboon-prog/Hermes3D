@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ดูท่า Peter</title>
+<style>
+  html,body{margin:0;height:100%;background:#2b2d36;color:#eee;font-family:system-ui,sans-serif;overflow:hidden}
+  #labels{position:fixed;bottom:24px;left:0;right:0;display:flex;justify-content:space-around;font-size:22px;pointer-events:none}
+  #msg{position:fixed;top:12px;left:16px;font-size:14px;opacity:.7}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./three.module.js" } }
+</script>
+</head>
+<body>
+<div id="msg">กำลังโหลด…</div>
+<div id="labels"><span>ยืน · 💭 กำลังทำงาน</span><span>เดิน · 😊 งานเสร็จ</span><span>นั่ง · 😰 มีปัญหา</span></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "./jsm/loaders/GLTFLoader.js";
+import { clone } from "./jsm/utils/SkeletonUtils.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#2b2d36");
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.6, 7.5);
+camera.lookAt(0, 0.9, 0);
+scene.add(new THREE.HemisphereLight("#ffffff", "#555566", 2.2));
+const sun = new THREE.DirectionalLight("#ffffff", 1.6);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshStandardMaterial({ color: "#6f7182" }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+const base = "../models/characters/";
+const [gltf, clipsJson] = await Promise.all([
+  new GLTFLoader().loadAsync(base + "peter-griffin.glb"),
+  fetch(base + "peter-anims.json?" + Date.now()).then((r) => r.json()),
+]);
+const clips = clipsJson.map((j) => THREE.AnimationClip.parse(j));
+const mixers = [];
+const badges = [];
+["idle", "walk", "sit"].forEach((name, i) => {
+  const model = clone(gltf.scene);
+  const box = new THREE.Box3().setFromObject(model, true);
+  const k = 1.8 / (box.max.y - box.min.y);
+  const holder = new THREE.Group();
+  holder.add(model);
+  holder.scale.setScalar(k);
+  holder.position.set((i - 1) * 2.4, 0, 0);
+  scene.add(holder);
+  if (name === "sit") {
+    const chair = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.5, 0.8), new THREE.MeshStandardMaterial({ color: "#3b6fb6" }));
+    chair.position.set((i - 1) * 2.4, 0.25, -0.45);
+    scene.add(chair);
+  }
+  const emoji = ["💭", "😊", "😰"][i];
+  const cv = document.createElement("canvas"); cv.width = cv.height = 128;
+  const ctx = cv.getContext("2d");
+  ctx.fillStyle = "rgba(255,255,255,0.92)"; ctx.beginPath(); ctx.arc(64, 64, 58, 0, Math.PI * 2); ctx.fill();
+  ctx.font = "76px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(emoji, 64, 70);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const badge = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+  badge.scale.setScalar(0.55);
+  badge.position.set((i - 1) * 2.4 + 0.45, 2.2, 0);
+  badges.push(badge);
+  scene.add(badge);
+  const mixer = new THREE.AnimationMixer(model);
+  mixer.clipAction(clips.find((c) => c.name === name)).play();
+  mixers.push(mixer);
+});
+document.getElementById("msg").textContent = "ตัวอย่างไอคอนอารมณ์เหนือหัว (ในออฟฟิศจะขึ้นเองตามสถานะงาน)";
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  mixers.forEach((m) => m.update(dt));
+  badges.forEach((b, i) => { b.position.y = 2.2 + Math.sin(clock.elapsedTime * 2.4 + i) * 0.05; });
+  renderer.render(scene, camera);
+});
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

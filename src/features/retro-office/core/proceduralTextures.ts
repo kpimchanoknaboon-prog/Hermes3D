@@ -190,6 +190,75 @@ export const getWoodFloorTextures = (): PbrTextureSet =>
     };
   });
 
+/** Light Scandinavian oak floor: long pale planks, soft seams (office floor). */
+export const getLightOakFloorTextures = (): PbrTextureSet =>
+  cached("light-oak-floor", () => {
+    const albedo = makeCanvas(1024);
+    const rough = makeCanvas(1024);
+    const heightMap = makeCanvas(1024);
+    if (!albedo || !rough || !heightMap) return EMPTY_SET;
+    const size = albedo.size;
+    const plankHeight = size / 6;
+    const plankWidth = size / 2;
+
+    for (let row = 0; row < 6; row += 1) {
+      const rowOffset = (row % 2) * plankWidth * 0.5 + hash2(row, 7, 11) * plankWidth * 0.35;
+      for (let col = -1; col < 3; col += 1) {
+        const px = col * plankWidth + rowOffset;
+        const tone = 0.93 + hash2(row, col, 23) * 0.12;
+        const baseR = 222 * tone;
+        const baseG = 196 * tone;
+        const baseB = 160 * tone;
+        albedo.ctx.fillStyle = `rgb(${baseR | 0},${baseG | 0},${baseB | 0})`;
+        albedo.ctx.fillRect(px, row * plankHeight, plankWidth, plankHeight);
+        const roughTone = 120 + hash2(row, col, 51) * 70;
+        rough.ctx.fillStyle = `rgb(${roughTone | 0},${roughTone | 0},${roughTone | 0})`;
+        rough.ctx.fillRect(px, row * plankHeight, plankWidth, plankHeight);
+        heightMap.ctx.fillStyle = "rgb(200,200,200)";
+        heightMap.ctx.fillRect(px, row * plankHeight, plankWidth, plankHeight);
+        // Plank end seam.
+        albedo.ctx.fillStyle = "rgba(120,96,70,0.45)";
+        albedo.ctx.fillRect(px, row * plankHeight, 3, plankHeight);
+        heightMap.ctx.fillStyle = "rgb(60,60,60)";
+        heightMap.ctx.fillRect(px, row * plankHeight, 3, plankHeight);
+      }
+      // Long seam between rows.
+      albedo.ctx.fillStyle = "rgba(120,96,70,0.5)";
+      albedo.ctx.fillRect(0, row * plankHeight, size, 3);
+      heightMap.ctx.fillStyle = "rgb(50,50,50)";
+      heightMap.ctx.fillRect(0, row * plankHeight, size, 3);
+    }
+
+    // Wood grain streaks + mottling.
+    const albedoData = albedo.ctx.getImageData(0, 0, size, size);
+    const roughData = rough.ctx.getImageData(0, 0, size, size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const grain =
+          fbm(x * 0.11, y * 0.009, 5, 4) * 0.7 + fbm(x * 0.02, y * 0.02, 9, 3) * 0.3;
+        const shade = 0.93 + grain * 0.12;
+        const index = (x + y * size) * 4;
+        albedoData.data[index] = Math.min(255, albedoData.data[index] * shade);
+        albedoData.data[index + 1] = Math.min(255, albedoData.data[index + 1] * shade);
+        albedoData.data[index + 2] = Math.min(255, albedoData.data[index + 2] * shade);
+        roughData.data[index] = Math.min(
+          255,
+          Math.max(70, roughData.data[index] + (grain - 0.5) * 60),
+        );
+        roughData.data[index + 1] = roughData.data[index];
+        roughData.data[index + 2] = roughData.data[index];
+      }
+    }
+    albedo.ctx.putImageData(albedoData, 0, 0);
+    rough.ctx.putImageData(roughData, 0, 0);
+
+    return {
+      map: toTexture(albedo.canvas, { srgb: true }),
+      roughnessMap: toTexture(rough.canvas),
+      normalMap: heightToNormal(heightMap, 1.6),
+    };
+  });
+
 /** Soft mottled plaster for interior walls. */
 export const getPlasterTextures = (): PbrTextureSet =>
   cached("plaster", () => {

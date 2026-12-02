@@ -1,0 +1,339 @@
+"use client";
+
+import { useAnimations, useGLTF } from "@react-three/drei";
+import { useFrame, useLoader } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
+import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+
+/**
+ * Optional GLB bodies for specific agents, matched by display name
+ * (lower-cased). The agent group still handles position, facing, bounce,
+ * nameplate and speech; this only swaps the voxel body for a model.
+ * Models: Sketchfab, CC-BY-4.0 (authors are kept in each file's asset.extras).
+ */
+export type AgentGlbBodySpec = {
+  file: string;
+  /** Model height in agent-local units (the voxel body is ~0.6). */
+  height: number;
+  rotX?: number;
+  rotY?: number;
+  /** Extra clips (AnimationClip JSON array) retargeted onto this rig. */
+  clips?: string;
+  /** Walk-speed multiplier over a regular agent (minions hurry). */
+  speedMultiplier?: number;
+  /**
+   * Ground speed (agent-local units per second) at which the walk clip's feet
+   * don't slide at timeScale 1. The clip is sped up / slowed to match motion.
+   */
+  strideSpeed?: number;
+  /** Joins the minion dance parties (needs a "dance" clip). */
+  partyDancer?: boolean;
+  /** How this rig blinks and moves its mouth (see buildFaceRig). */
+  face?: "kevin-meshes" | "stuart-bones" | "jerry-bones";
+};
+
+const CHARACTER_BASE = "/office-assets/models/characters/";
+
+/** Minions scurry about faster than regular office workers. */
+const MINION_SPEED = 1.6;
+/** Ground speed (world units / s) at which a minion's walk clip doesn't skate. */
+const MINION_STRIDE = 0.5;
+
+export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
+  "ช่างซ่อม": { file: "neco-arc.glb", height: 0.55 },
+  // Mixamo idle / strut walk / sitting, retargeted offline onto this rig.
+  lead: {
+    file: "peter-griffin.glb",
+    height: 0.62,
+    clips: "peter-anims.json",
+  },
+  // Minion models supplied by AO, with each character's own baked animation clips.
+  pixel: {
+    file: "minion-stuart-animated.glb",
+    height: 0.48,
+    speedMultiplier: MINION_SPEED,
+    strideSpeed: MINION_STRIDE,
+    partyDancer: true,
+    // Stuart has no dance of his own: Mixamo "Northern Soul Spin", retargeted.
+    clips: "minion-stuart-dance.json",
+    face: "stuart-bones",
+  },
+  memo: { file: "minion-kevin-animated.glb", height: 0.55, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "kevin-meshes" },
+  "รับงาน": { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "jerry-bones" },
+};
+
+export const resolveAgentGlbBody = (
+  name: string | null | undefined,
+): AgentGlbBodySpec | null =>
+  name ? (AGENT_GLB_BODIES[name.trim().toLowerCase()] ?? null) : null;
+
+export function AgentGlbBody({
+  spec,
+  getState,
+  speaking = false,
+  hasError = false,
+}: {
+  spec: AgentGlbBodySpec;
+  getState: () => string | undefined;
+  speaking?: boolean;
+  hasError?: boolean;
+}) {
+  const gltf = useGLTF(CHARACTER_BASE + spec.file);
+  const { model, fitted } = useMemo(() => {
+    const model = cloneSkinned(gltf.scene);
+    model.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        child.castShadow = true;
+        child.frustumCulled = false;
+      }
+    });
+    const rotator = new THREE.Group();
+    rotator.rotation.set(spec.rotX ?? 0, spec.rotY ?? 0, 0);
+    rotator.add(model);
+    const fitted = new THREE.Group();
+    fitted.add(rotator);
+    fitted.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(rotator, true);
+    if (!box.isEmpty()) {
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const k = spec.height / Math.max(size.y, 1e-6);
+      fitted.scale.setScalar(k);
+      fitted.position.set(-center.x * k, -box.min.y * k, -center.z * k);
+    }
+    return { model, fitted };
+  }, [gltf.scene, spec]);
+  const extraClipsJson = useLoader(
+    THREE.FileLoader,
+    spec.clips ? CHARACTER_BASE + spec.clips : CHARACTER_BASE + "none.json",
+  ) as string;
+  const clips = useMemo(() => {
+    if (!spec.clips) return gltf.animations;
+    const parsed = (JSON.parse(extraClipsJson) as Parameters<typeof THREE.AnimationClip.parse>[0][]).map((json) =>
+      THREE.AnimationClip.parse(json),
+    );
+    return [...gltf.animations, ...parsed];
+  }, [extraClipsJson, gltf.animations, spec.clips]);
+  const { actions, names } = useAnimations(clips, model);
+  const currentClip = useRef<string | null>(null);
+  // Per-instance variety so several copies of a rig never move in lockstep.
+  const variety = useMemo(() => 0.9 + Math.random() * 0.2, []);
+  const lastWorldPos = useRef<THREE.Vector3 | null>(null);
+  const smoothedSpeed = useRef(0);
+  const tmpPos = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, delta) => {
+    if (names.length === 0) return;
+    // Ground speed of this body (world units / s), smoothed.
+    fitted.getWorldPosition(tmpPos);
+    if (lastWorldPos.current && delta > 0) {
+      const dx = tmpPos.x - lastWorldPos.current.x;
+      const dz = tmpPos.z - lastWorldPos.current.z;
+      const instant = Math.hypot(dx, dz) / delta;
+      smoothedSpeed.current += (instant - smoothedSpeed.current) * Math.min(1, delta * 6);
+    } else {
+      lastWorldPos.current = new THREE.Vector3();
+    }
+    lastWorldPos.current.copy(tmpPos);
+    const playing = currentClip.current ? actions[currentClip.current] : null;
+    if (playing) {
+      if (spec.strideSpeed && currentClip.current?.toLowerCase() === "walk") {
+        // Match leg cadence to actual motion so the feet don't skate.
+        const stride = spec.strideSpeed;
+        playing.timeScale = THREE.MathUtils.clamp(
+          (smoothedSpeed.current / stride) * variety,
+          0.6,
+          3,
+        );
+      } else {
+        playing.timeScale = variety;
+      }
+    }
+    const state = getState();
+    const stateClip =
+      state === "walking" ? "walk" :
+      state === "sitting" ? "sit" :
+      state === "dancing" ? "dance" :
+      speaking ? "talk" :
+      hasError ? "scratch" : null;
+    const findClip = (name: string | null) =>
+      names.find((candidate) => candidate.toLowerCase() === name);
+    const wanted = findClip(stateClip) ?? findClip("idle") ?? names[0];
+    if (wanted === currentClip.current) return;
+    const next = actions[wanted];
+    if (!next) return;
+    if (currentClip.current) actions[currentClip.current]?.fadeOut(0.2);
+    if (wanted.toLowerCase() === "sit") {
+      // Sit down once and stay seated.
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    }
+    next.reset().fadeIn(0.2).play();
+    if (wanted.toLowerCase() !== "sit") {
+      // Start looping clips at a random point so agents stay out of sync.
+      next.time = Math.random() * next.getClip().duration;
+    }
+    currentClip.current = wanted;
+  });
+
+  // Face: random blinks + mouth moving while speaking. Registered after the
+  // mixer (useAnimations) and the clip picker, so it layers on top.
+  const face = useMemo(() => buildFaceRig(spec.face, model), [spec.face, model]);
+  const nextBlinkAt = useRef(1 + Math.random() * 3);
+  const blinkStart = useRef(-1);
+  const smileRef = useRef(0);
+  useFrame(({ clock }, delta) => {
+    if (!face) return;
+    const t = clock.elapsedTime;
+    if (blinkStart.current < 0 && t >= nextBlinkAt.current) blinkStart.current = t;
+    let blink = 0;
+    if (blinkStart.current >= 0) {
+      const p = (t - blinkStart.current) / BLINK_SECONDS;
+      if (p >= 1) {
+        blinkStart.current = -1;
+        // Now and then a quick double blink.
+        nextBlinkAt.current = t + (Math.random() < 0.2 ? 0.18 : 2 + Math.random() * 4);
+      } else {
+        blink = Math.sin(Math.PI * p);
+      }
+    }
+    const dancing = getState() === "dancing";
+    const talking = speaking && !dancing;
+    const mouth = talking
+      ? 0.35 + 0.65 * Math.abs(Math.sin(t * 11 + Math.sin(t * 3.7) * 2))
+      : 0;
+    // Big happy grin while dancing (eases in and out).
+    smileRef.current += ((dancing ? 1 : 0) - smileRef.current) * Math.min(1, delta * 6);
+    face.apply(blink, mouth, currentClip.current?.toLowerCase() ?? "", smileRef.current);
+  });
+
+  return <primitive object={fitted} />;
+}
+
+const BLINK_SECONDS = 0.16;
+
+type FaceRig = {
+  apply: (blink: number, mouth: number, clip: string, smile: number) => void;
+};
+
+/**
+ * Bones the clips may or may not animate: put back our own offset from the
+ * last frame when the mixer didn't overwrite it, so offsets never pile up.
+ */
+function makeOffsetBone(node: THREE.Object3D) {
+  const before = new THREE.Quaternion().copy(node.quaternion);
+  const after = new THREE.Quaternion().copy(node.quaternion);
+  const beforeScale = new THREE.Vector3().copy(node.scale);
+  const afterScale = new THREE.Vector3().copy(node.scale);
+  return {
+    begin() {
+      if (node.quaternion.equals(after)) node.quaternion.copy(before);
+      if (node.scale.equals(afterScale)) node.scale.copy(beforeScale);
+      before.copy(node.quaternion);
+      beforeScale.copy(node.scale);
+    },
+    rotateZ(angle: number) {
+      if (angle !== 0) node.rotateZ(angle);
+    },
+    rotateX(angle: number) {
+      if (angle !== 0) node.rotateX(angle);
+    },
+    scaleX(k: number) {
+      node.scale.x *= k;
+    },
+    end() {
+      after.copy(node.quaternion);
+      afterScale.copy(node.scale);
+    },
+  };
+}
+
+function buildFaceRig(kind: AgentGlbBodySpec["face"], model: THREE.Object3D): FaceRig | null {
+  if (kind === "kevin-meshes") {
+    // Lids / mouth / tongue are separate meshes kept tiny until needed.
+    const lids = ["MCP_FaceAnim_EyeLeft_Blink", "MCP_FaceAnim_EyeRight_Blink"]
+      .map((name) => model.getObjectByName(name))
+      .filter((node): node is THREE.Object3D => Boolean(node));
+    const mouthNode = model.getObjectByName("MCP_FaceAnim_Mouth");
+    const tongue = model.getObjectByName("MCP_FaceAnim_Tongue");
+    if (lids.length === 0 && !mouthNode) return null;
+    return {
+      apply(blink, mouth, clip, smile) {
+        // The Talk clip already animates the whole face.
+        if (clip === "talk") return;
+        const lid = blink > 0.5 ? 1 : 0.001;
+        for (const node of lids) node.scale.set(lid, lid, 1);
+        // Keep the mouth's own shape: only a slight widening when dancing
+        // (stretching it more looked deformed — AO, 1 Dec).
+        const open = Math.max(mouth * 0.6, smile * 0.565);
+        if (mouthNode) mouthNode.scale.set(1 + smile * 0.2, 0.035 + open, 1);
+        if (tongue) {
+          const k = open > 0.3 ? 1 : 0.001;
+          tongue.scale.set(k * (1 + smile * 0.1), k, 1);
+        }
+      },
+    };
+  }
+  if (kind === "stuart-bones") {
+    const get = (name: string) => {
+      const node = model.getObjectByName(name);
+      return node ? makeOffsetBone(node) : null;
+    };
+    const topLids = ["Bip001_LidTopLeft_34", "Bip001_LidTopLeftOpp_33"].map(get);
+    const bottomLids = ["Bip001_LidBottLeft_36", "Bip001_LidBottRight_35"].map(get);
+    const iris = get("Bip001_EyeLeft_46");
+    const jaw = get("Bip001_JAWL_37");
+    const corners = [
+      "Bip001_CornerLeft_48",
+      "Bip001_CornerRigth_47",
+      "Bip001_CornerLeftBott_45",
+      "Bip001_CornerRigthBott_44",
+    ].map(get);
+    const all = [...topLids, ...bottomLids, iris, jaw, ...corners].filter(
+      (bone): bone is ReturnType<typeof makeOffsetBone> => Boolean(bone),
+    );
+    if (all.length === 0) return null;
+    return {
+      apply(blink, mouth, _clip, smile) {
+        for (const bone of all) bone.begin();
+        // The lids can't fully meet on this rig: lower lid up, upper lid
+        // down and the pupil narrowed reads as a blink at office size.
+        for (const bone of topLids) bone?.rotateZ(1.4 * blink);
+        for (const bone of bottomLids) bone?.rotateZ(-1.8 * blink);
+        iris?.scaleX(1 - 0.65 * blink);
+        jaw?.rotateZ(Math.max(0.32 * mouth, 0.45 * smile));
+        // Mouth corners pulled up into a grin.
+        for (const bone of corners) bone?.rotateZ(-0.6 * smile);
+        for (const bone of all) bone.end();
+      },
+    };
+  }
+  if (kind === "jerry-bones") {
+    // Found by test renders: upper-lid bones turn in opposite directions,
+    // the pupil bones flatten the pupils, Osso_56 drops the jaw.
+    const get = (name: string) => {
+      const node = model.getObjectByName(name);
+      return node ? makeOffsetBone(node) : null;
+    };
+    const lidLeft = get("Osso_9_42");
+    const lidRight = get("Osso_13_53");
+    const pupils = ["Osso_3_46", "Osso_4_45"].map(get);
+    const jaw = get("Osso_56");
+    const all = [lidLeft, lidRight, ...pupils, jaw].filter(
+      (bone): bone is ReturnType<typeof makeOffsetBone> => Boolean(bone),
+    );
+    if (all.length === 0) return null;
+    return {
+      apply(blink, mouth, _clip, smile) {
+        for (const bone of all) bone.begin();
+        lidLeft?.rotateZ(0.9 * blink);
+        lidRight?.rotateZ(-0.9 * blink);
+        for (const bone of pupils) bone?.rotateX(0.55 * blink);
+        jaw?.rotateX(Math.max(0.32 * mouth, 0.45 * smile));
+        for (const bone of all) bone.end();
+      },
+    };
+  }
+  return null;
+}

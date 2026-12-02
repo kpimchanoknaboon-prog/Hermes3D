@@ -1,5 +1,6 @@
 "use client";
 
+import { IS_PACK_STYLE, OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
 import { memo, useMemo, type ReactNode } from "react";
 import {
   CANVAS_H,
@@ -21,13 +22,23 @@ import {
 import { toWorld } from "@/features/retro-office/core/geometry";
 import {
   getCarpetTextures,
+  getWoodFloorTextures,
   getConcreteTextures,
   getGrassTextures,
   getPlasterTextures,
-  getWoodFloorTextures,
   withRepeat,
 } from "@/features/retro-office/core/proceduralTextures";
 
+
+/** Carpet (pack) vs. the original lacquered wood floor (classic). */
+const FLOOR_FINISH = IS_PACK_STYLE
+  ? { normalScale: [0.4, 0.4] as [number, number], roughness: 0.95, metalness: 0 }
+  : {
+      normalScale: [0.6, 0.6] as [number, number],
+      clearcoat: 0.2,
+      clearcoatRoughness: 0.6,
+      metalness: 0.02,
+    };
 function FramedPicture({
   position,
   rotY = 0,
@@ -209,7 +220,7 @@ function PerimeterWall({
       <mesh position={[0, wallHeight / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={dims(length, wallHeight, thickness)} />
         <meshStandardMaterial
-          color="#e9dfd0"
+          color={OFFICE_SURFACES.perimeterWall}
           map={plaster.map}
           roughnessMap={plaster.roughnessMap}
           normalMap={plaster.normalMap}
@@ -309,7 +320,13 @@ export const FloorAndWalls = memo(function FloorAndWalls({
   const groundCenterZ = showRemoteOffice ? districtCenterZ : localOfficeCenterZ;
   const groundWidth = showRemoteOffice ? districtWidth : localOfficeWidth;
   const groundHeight = showRemoteOffice ? districtHeight : localOfficeHeight;
-  const woodFloor = useMemo(() => withRepeat(getWoodFloorTextures(), 12, 5), []);
+  const woodFloor = useMemo(
+    () =>
+      IS_PACK_STYLE
+        ? withRepeat(getCarpetTextures(), 30, 12)
+        : withRepeat(getWoodFloorTextures(), 12, 5),
+    [],
+  );
   const districtConcrete = useMemo(
     () => withRepeat(getConcreteTextures(), 10, 10),
     [],
@@ -361,14 +378,11 @@ export const FloorAndWalls = memo(function FloorAndWalls({
       >
         <planeGeometry args={[localOfficeWidth, localOfficeHeight, 22, 14]} />
         <meshPhysicalMaterial
-          color="#e8d5b8"
+          color={OFFICE_SURFACES.floor}
           map={woodFloor.map}
           roughnessMap={woodFloor.roughnessMap}
           normalMap={woodFloor.normalMap}
-          normalScale={[0.6, 0.6]}
-          clearcoat={0.2}
-          clearcoatRoughness={0.6}
-          metalness={0.02}
+          {...FLOOR_FINISH}
         />
       </mesh>
 
@@ -381,14 +395,11 @@ export const FloorAndWalls = memo(function FloorAndWalls({
           >
             <planeGeometry args={[localOfficeWidth, localOfficeHeight, 22, 14]} />
             <meshPhysicalMaterial
-              color="#e8d5b8"
+              color={OFFICE_SURFACES.floor}
               map={woodFloor.map}
               roughnessMap={woodFloor.roughnessMap}
               normalMap={woodFloor.normalMap}
-              normalScale={[0.6, 0.6]}
-              clearcoat={0.2}
-              clearcoatRoughness={0.6}
-              metalness={0.02}
+              {...FLOOR_FINISH}
             />
           </mesh>
 

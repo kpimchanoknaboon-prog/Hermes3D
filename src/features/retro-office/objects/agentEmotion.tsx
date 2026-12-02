@@ -1,0 +1,84 @@
+"use client";
+
+import { useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef, useState } from "react";
+import * as THREE from "three";
+
+/**
+ * Small emoji "mood" badge floating above an agent's head, driven by status:
+ * working → 💭, error → 😰, and 😊 for a few seconds after work finishes.
+ * Drawn on a canvas sprite so the system emoji font is used.
+ */
+const textureCache = new Map<string, THREE.CanvasTexture>();
+
+const getEmojiTexture = (emoji: string) => {
+  const cached = textureCache.get(emoji);
+  if (cached) return cached;
+  const canvas = document.createElement("canvas");
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (ctx) {
+    ctx.fillStyle = "rgba(255,255,255,0.92)";
+    ctx.beginPath();
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.font = "76px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(emoji, 64, 70);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  textureCache.set(emoji, texture);
+  return texture;
+};
+
+const HAPPY_MS = 5000;
+
+export function AgentEmotionBadge({
+  status,
+  height,
+}: {
+  status: "working" | "idle" | "error";
+  height: number;
+}) {
+  const previous = useRef(status);
+  const [happyUntil, setHappyUntil] = useState(0);
+  const [, forceTick] = useState(0);
+
+  useEffect(() => {
+    if (previous.current === "working" && status === "idle") {
+      const until = Date.now() + HAPPY_MS;
+      setHappyUntil(until);
+      const timer = window.setTimeout(() => forceTick((n) => n + 1), HAPPY_MS + 50);
+      previous.current = status;
+      return () => window.clearTimeout(timer);
+    }
+    previous.current = status;
+    return undefined;
+  }, [status]);
+
+  const emoji =
+    status === "error"
+      ? "😰"
+      : status === "working"
+        ? "💭"
+        : happyUntil > Date.now()
+          ? "😊"
+          : null;
+  const texture = useMemo(() => (emoji ? getEmojiTexture(emoji) : null), [emoji]);
+  const spriteRef = useRef<THREE.Sprite>(null);
+
+  useFrame(({ clock }) => {
+    if (!spriteRef.current) return;
+    spriteRef.current.position.y = height + Math.sin(clock.elapsedTime * 2.4) * 0.02;
+  });
+
+  if (!texture) return null;
+  return (
+    <sprite ref={spriteRef} position={[0.16, height, 0]} scale={[0.2, 0.2, 0.2]}>
+      <spriteMaterial map={texture} transparent depthWrite={false} />
+    </sprite>
+  );
+}

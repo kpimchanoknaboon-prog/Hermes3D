@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ดูท่ามินเนียน</title>
+<style>
+  html,body{margin:0;height:100%;background:#2b2d36;color:#eee;font-family:system-ui,sans-serif;overflow:hidden}
+  #labels{position:fixed;bottom:24px;left:0;right:0;display:flex;justify-content:space-around;font-size:22px;pointer-events:none}
+  #msg{position:fixed;top:12px;left:16px;font-size:14px;opacity:.7}
+</style>
+<script type="importmap">
+{ "imports": { "three": "./three.module.js" } }
+</script>
+</head>
+<body>
+<div id="msg">กำลังโหลด…</div>
+<div id="labels"><span>ยืน</span><span>เดิน</span><span>นั่ง</span></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "./jsm/loaders/GLTFLoader.js";
+import { clone } from "./jsm/utils/SkeletonUtils.js";
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#2b2d36");
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 1.6, 7.5);
+camera.lookAt(0, 0.9, 0);
+scene.add(new THREE.HemisphereLight("#ffffff", "#555566", 2.2));
+const sun = new THREE.DirectionalLight("#ffffff", 1.6);
+sun.position.set(2, 4, 3);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(20, 10), new THREE.MeshStandardMaterial({ color: "#6f7182" }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+const base = "../models/characters/";
+const names = (new URLSearchParams(location.search).get("m") || "kevin,jerry,stuart").split(",");
+const t0 = parseFloat(new URLSearchParams(location.search).get("t") || "-1");
+const mixers = [];
+const badges = [];
+const loader = new GLTFLoader();
+for (let r = 0; r < names.length; r++) {
+  const [gltf, clipsJson] = await Promise.all([
+    loader.loadAsync(base + "minion-" + names[r] + ".glb"),
+    fetch(base + "minion-" + names[r] + "-anims.json?" + Date.now()).then((x) => x.json()),
+  ]);
+  const clips = clipsJson.map((j) => THREE.AnimationClip.parse(j));
+  ["idle", "walk", "sit"].forEach((name, i) => {
+    const model = clone(gltf.scene);
+    const box = new THREE.Box3().setFromObject(model, true);
+    const k = 1.1 / (box.max.y - box.min.y);
+    const holder = new THREE.Group();
+    holder.add(model);
+    holder.scale.setScalar(k);
+    holder.position.set((i - 1) * 2.4, 0, (r - 1) * -2.2);
+    holder.position.x -= ((box.max.x + box.min.x) / 2) * k;
+    scene.add(holder);
+    if (name === "sit") {
+      const chair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.3, 0.6), new THREE.MeshStandardMaterial({ color: "#3b6fb6" }));
+      chair.position.set((i - 1) * 2.4, 0.15, (r - 1) * -2.2 - 0.35);
+      scene.add(chair);
+    }
+    if (new URLSearchParams(location.search).get("bind")) { model.traverse((o) => { if (o.isSkinnedMesh) o.skeleton.pose(); }); if (i > 0) { holder.visible = false; } return; }
+    const mixer = new THREE.AnimationMixer(model);
+    mixer.clipAction(clips.find((c) => c.name === name)).play();
+    if (t0 >= 0) mixer.setTime(name === "sit" ? 4.4 : t0);
+    mixers.push(mixer);
+  });
+}
+camera.position.set(0, 3.2, 8.5);
+camera.lookAt(0, 0.4, -0.6);
+document.getElementById("msg").textContent = "มินเนียน: หน้า Kevin · กลาง Jerry · หลัง Stuart";
+const clock = new THREE.Clock();
+renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta();
+  if (t0 < 0) mixers.forEach((m) => m.update(dt));
+  badges.forEach((b, i) => { b.position.y = 2.2 + Math.sin(clock.elapsedTime * 2.4 + i) * 0.05; });
+  renderer.render(scene, camera);
+});
+addEventListener("resize", () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+</script>
+</body>
+</html>

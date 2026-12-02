@@ -1,5 +1,6 @@
 "use client";
 
+import { OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
 import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
@@ -73,7 +74,7 @@ export function InstancedWallSegmentsModel({
     >
       <boxGeometry args={[1, 1, 1]} />
       <meshStandardMaterial
-        color="#e9e4da"
+        color={OFFICE_SURFACES.wall}
         map={plaster.map}
         roughnessMap={plaster.roughnessMap}
         normalMap={plaster.normalMap}
@@ -165,6 +166,9 @@ export function RoundTableModel({
   );
 }
 
+/** Partition height in world units (walls are 1.0): about waist height. */
+const PARTITION_HEIGHT = 0.36;
+
 export function WallSegmentModel({
   item,
   isSelected,
@@ -211,7 +215,7 @@ export function WallSegmentModel({
         <mesh position={[0, 0.5, 0]} castShadow receiveShadow>
           <boxGeometry args={[width, 1, depth]} />
           <meshStandardMaterial
-            color="#e9e4da"
+            color={OFFICE_SURFACES.wall}
             map={plaster.map}
             roughnessMap={plaster.roughnessMap}
             normalMap={plaster.normalMap}
@@ -224,6 +228,80 @@ export function WallSegmentModel({
           <boxGeometry args={[width + 0.02, 0.06, Math.max(depth, 0.06)]} />
           <meshStandardMaterial color="#1d1e24" roughness={0.7} />
         </mesh>
+      </group>
+    </group>
+  );
+}
+
+/** Low office partition: fabric panel on aluminium posts with a wood cap. */
+export function PartitionModel({
+  item,
+  isSelected,
+  isHovered,
+  editMode,
+  onPointerDown,
+  onPointerOver,
+  onPointerOut,
+  onClick,
+}: InteractiveFurnitureModelProps) {
+  const [wx, , wz] = toWorld(item.x, item.y);
+  const width = (item.w ?? 80) * SCALE;
+  const depth = Math.max((item.h ?? 6) * SCALE, 0.04);
+  const rotY = getItemRotationRadians(item);
+  const height = PARTITION_HEIGHT;
+  const highlightColor = isSelected ? "#fbbf24" : isHovered && editMode ? "#4a90d9" : "#000000";
+  const highlightIntensity = isSelected ? 0.35 : isHovered && editMode ? 0.22 : 0;
+  const long = width >= depth;
+  const length = long ? width : depth;
+  const thick = long ? depth : width;
+  const postCount = Math.max(2, Math.round(length / 0.9) + 1);
+  return (
+    <group
+      position={[wx, item.elevation ?? 0, wz]}
+      onPointerDown={(event) => {
+        event.stopPropagation();
+        onPointerDown(item._uid);
+      }}
+      onPointerOver={(event) => {
+        event.stopPropagation();
+        onPointerOver(item._uid);
+      }}
+      onPointerOut={(event) => {
+        event.stopPropagation();
+        onPointerOut();
+      }}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick?.(item._uid);
+      }}
+    >
+      <group
+        position={[width / 2, 0, depth / 2]}
+        rotation={[0, rotY + (long ? 0 : Math.PI / 2), 0]}
+      >
+        <mesh position={[0, height / 2 + 0.02, 0]} castShadow receiveShadow>
+          <boxGeometry args={[length - 0.02, height - 0.04, thick * 0.7]} />
+          <meshStandardMaterial
+            color="#8e97a4"
+            roughness={0.95}
+            emissive={highlightColor}
+            emissiveIntensity={highlightIntensity}
+          />
+        </mesh>
+        <mesh position={[0, height + 0.012, 0]} castShadow>
+          <boxGeometry args={[length, 0.024, thick]} />
+          <meshStandardMaterial color="#a8784c" roughness={0.6} />
+        </mesh>
+        {Array.from({ length: postCount }, (_, index) => (
+          <mesh
+            key={index}
+            position={[-length / 2 + (index / (postCount - 1)) * length, height / 2, 0]}
+            castShadow
+          >
+            <boxGeometry args={[0.022, height, thick * 0.95]} />
+            <meshStandardMaterial color="#c9ccd2" metalness={0.5} roughness={0.35} />
+          </mesh>
+        ))}
       </group>
     </group>
   );

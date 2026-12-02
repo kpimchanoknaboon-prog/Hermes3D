@@ -7,7 +7,8 @@
 // post-processing chain (ambient occlusion, bloom, vignette, filmic tone
 // mapping, SMAA, follow-cam depth of field).
 
-import { Environment } from "@react-three/drei";
+import { Environment, RoundedBox, Stars } from "@react-three/drei";
+import { useSkyMode } from "@/features/retro-office/core/skyMode";
 import { useFrame } from "@react-three/fiber";
 import {
   Bloom,
@@ -202,13 +203,146 @@ function DustMotes({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/* Night mode: starry sky, floating island, warm lamp light.           */
+/* ------------------------------------------------------------------ */
+
+const NIGHT_SKY_TOP = new THREE.Color("#121842");
+const NIGHT_SKY_HORIZON = new THREE.Color("#4a5aa6");
+
+/** Big inside-out sphere with a vertical navy gradient. */
+function NightSkyDome() {
+  const material = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          top: { value: NIGHT_SKY_TOP },
+          horizon: { value: NIGHT_SKY_HORIZON },
+        },
+        vertexShader: [
+          "varying vec3 vDir;",
+          "void main() {",
+          "  vDir = normalize(position);",
+          "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
+          "}",
+        ].join("\n"),
+        fragmentShader: [
+          "uniform vec3 top;",
+          "uniform vec3 horizon;",
+          "varying vec3 vDir;",
+          "void main() {",
+          "  float t = smoothstep(-0.35, 0.75, vDir.y);",
+          "  gl_FragColor = vec4(mix(horizon, top, t), 1.0);",
+          "}",
+        ].join("\n"),
+      }),
+    [],
+  );
+  return (
+    <mesh material={material} renderOrder={-10} frustumCulled={false}>
+      <sphereGeometry args={[220, 32, 16]} />
+    </mesh>
+  );
+}
+
+/** Thick rounded slab under the office with a glass railing round the edge. */
+function FloatingIsland({
+  centerX,
+  centerZ,
+  width,
+  depth,
+}: {
+  centerX: number;
+  centerZ: number;
+  width: number;
+  depth: number;
+}) {
+  const margin = 1.4;
+  const w = width + margin * 2;
+  const d = depth + margin * 2;
+  const railHeight = 0.42;
+  const railInset = 0.22;
+  const rails: Array<{ pos: [number, number, number]; size: [number, number, number] }> = [
+    { pos: [0, railHeight / 2, -d / 2 + railInset], size: [w - railInset * 2, railHeight, 0.04] },
+    { pos: [0, railHeight / 2, d / 2 - railInset], size: [w - railInset * 2, railHeight, 0.04] },
+    { pos: [-w / 2 + railInset, railHeight / 2, 0], size: [0.04, railHeight, d - railInset * 2] },
+    { pos: [w / 2 - railInset, railHeight / 2, 0], size: [0.04, railHeight, d - railInset * 2] },
+  ];
+  return (
+    <group position={[centerX, 0, centerZ]}>
+      {/* Terrace deck around the office. */}
+      <mesh position={[0, -0.04, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[w - 0.1, d - 0.1]} />
+        <meshStandardMaterial color="#dfe3ee" roughness={0.9} metalness={0} />
+      </mesh>
+      {/* Main slab. */}
+      <RoundedBox args={[w, 1.1, d]} radius={0.45} smoothness={4} position={[0, -0.6, 0]} receiveShadow>
+        <meshStandardMaterial color="#e4e8f3" roughness={0.75} metalness={0} />
+      </RoundedBox>
+      {/* Smaller, darker underside so it reads as floating. */}
+      <RoundedBox args={[w * 0.9, 0.9, d * 0.86]} radius={0.4} smoothness={4} position={[0, -1.45, 0]}>
+        <meshStandardMaterial color="#aab3cc" roughness={0.85} metalness={0} />
+      </RoundedBox>
+      {/* Glass railing + slim white cap. */}
+      {rails.map((rail, index) => (
+        <group key={index}>
+          <mesh position={rail.pos}>
+            <boxGeometry args={rail.size} />
+            <meshStandardMaterial
+              color="#dcecff"
+              transparent
+              opacity={0.16}
+              roughness={0.1}
+              metalness={0.1}
+              depthWrite={false}
+            />
+          </mesh>
+          <mesh position={[rail.pos[0], railHeight + 0.015, rail.pos[2]]}>
+            <boxGeometry args={[rail.size[0] + 0.02, 0.03, rail.size[2] + 0.02]} />
+            <meshStandardMaterial color="#f4f6fb" roughness={0.4} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Warm pools of light from the floor lamps (no shadows, capped count). */
+function NightLampLights({ lamps }: { lamps: Array<[number, number]> }) {
+  return (
+    <>
+      {lamps.map(([x, z], index) => (
+        <group key={index} position={[x, 0, z]}>
+          <pointLight position={[0, 1.15, 0]} color="#ffb15e" intensity={5} distance={5.5} decay={1.6} />
+          {/* Bulb glow (picked up by bloom). */}
+          <mesh position={[0, 1.18, 0]}>
+            <sphereGeometry args={[0.07, 12, 10]} />
+            <meshStandardMaterial
+              color="#ffd59a"
+              emissive="#ffb766"
+              emissiveIntensity={4}
+              toneMapped={false}
+            />
+          </mesh>
+        </group>
+      ))}
+    </>
+  );
+}
+
 export function SceneAtmosphere({
   config,
   remoteOfficeEnabled = true,
+  nightLamps = [],
 }: {
   config: GraphicsQualityConfig;
   remoteOfficeEnabled?: boolean;
+  /** World [x, z] of floor lamps; lit warm in night mode. */
+  nightLamps?: Array<[number, number]>;
 }) {
+  const skyMode = useSkyMode();
   const sunRef = useRef<THREE.DirectionalLight | null>(null);
   const apronConcrete = useMemo(
     () => withRepeat(getConcreteTextures(), 12, 12),
@@ -251,6 +385,55 @@ export function SceneAtmosphere({
     return list;
   }, [groundCenterX, groundCenterZ, groundWidth, groundHeight]);
 
+  if (skyMode === "night") {
+    return (
+      <>
+        <NightSkyDome />
+        <Stars radius={120} depth={60} count={2200} factor={4} saturation={0} fade speed={0.4} />
+        <Suspense fallback={null}>
+          <Environment
+            key="night-env"
+            files={OFFICE_ENVIRONMENT_HDR}
+            environmentIntensity={0.22}
+            environmentRotation={[0, Math.PI * 0.85, 0]}
+          />
+        </Suspense>
+        <hemisphereLight args={["#9fb0e6", "#3a3550", 0.75]} />
+        <ambientLight color="#ffd9b0" intensity={0.18} />
+        {/* Cool moonlight with soft shadows. */}
+        <directionalLight
+          position={SUN_BASE_POSITION.toArray()}
+          intensity={1.5}
+          color="#c4d0ff"
+          castShadow
+          shadow-mapSize={[config.shadowMapSize, config.shadowMapSize]}
+          shadow-bias={-0.00015}
+          shadow-normalBias={0.025}
+          shadow-radius={4}
+          shadow-camera-left={-SHADOW_EXTENT}
+          shadow-camera-right={SHADOW_EXTENT}
+          shadow-camera-top={SHADOW_EXTENT}
+          shadow-camera-bottom={-SHADOW_EXTENT}
+          shadow-camera-near={1}
+          shadow-camera-far={90}
+        />
+        <FloatingIsland
+          centerX={groundCenterX}
+          centerZ={groundCenterZ}
+          width={groundWidth}
+          depth={groundHeight}
+        />
+        <NightLampLights lamps={nightLamps} />
+        <DustMotes
+          centerX={groundCenterX}
+          centerZ={groundCenterZ}
+          extentX={groundWidth * 0.9}
+          extentZ={groundHeight * 0.9}
+        />
+      </>
+    );
+  }
+
   return (
     <>
       {/* Depth fog — pushes the far grounds into soft haze for scale. */}
@@ -259,6 +442,7 @@ export function SceneAtmosphere({
       {/* Sky + image-based lighting from the bundled CC0 HDRI. */}
       <Suspense fallback={null}>
         <Environment
+          key="day-env"
           files={OFFICE_ENVIRONMENT_HDR}
           background
           backgroundBlurriness={0.04}

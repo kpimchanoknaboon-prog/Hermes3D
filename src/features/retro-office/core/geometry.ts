@@ -36,6 +36,7 @@ export const resolveItemTypeKey = (item: FurnitureItem) =>
 
 export const ITEM_FOOTPRINT: Record<string, [number, number]> = {
   wall: [80, WALL_THICKNESS],
+  partition: [80, 6],
   door: [DOOR_LENGTH, DOOR_THICKNESS],
   desk_cubicle: [100, 55],
   chair: [24, 24],
@@ -84,6 +85,15 @@ export const ITEM_FOOTPRINT: Record<string, [number, number]> = {
   trash: [20, 20],
   mug: [14, 14],
   clock: [20, 20],
+  rug_round: [130, 130],
+  fire_extinguisher: [14, 14],
+  cardboard_boxes: [40, 34],
+  coat_rack: [22, 22],
+  file_cabinet: [30, 28],
+  wall_art_a: [30, 4],
+  wall_art_b: [30, 4],
+  wall_art_c: [30, 4],
+  window_blinds: [90, 6],
 };
 
 export const getItemBaseSize = (item: FurnitureItem) => {
@@ -111,6 +121,7 @@ export const getItemBaseSize = (item: FurnitureItem) => {
 export const ITEM_METADATA: Record<string, { blocksNavigation: boolean; navPadding?: number }> = {
   // ── structural ────────────────────────────────────────────────────────────
   wall:            { blocksNavigation: true  },
+  partition:       { blocksNavigation: true, navPadding: 4 }, // low divider; tight so gaps stay walkable
   door:            { blocksNavigation: false }, // passable
   // ── seating / lounge ──────────────────────────────────────────────────────
   chair:           { blocksNavigation: false }, // passable / agents sit on them
@@ -173,6 +184,16 @@ export const ITEM_METADATA: Record<string, { blocksNavigation: boolean; navPaddi
   trash:           { blocksNavigation: false }, // small bin
   clock:           { blocksNavigation: false }, // wall-mounted
   mug:             { blocksNavigation: false }, // desk item
+  // ── office pack decor ─────────────────────────────────────────────────────
+  rug_round:         { blocksNavigation: false }, // flat floor rug
+  fire_extinguisher: { blocksNavigation: false }, // small, against a wall
+  cardboard_boxes:   { blocksNavigation: true  },
+  coat_rack:         { blocksNavigation: false }, // thin pole
+  file_cabinet:      { blocksNavigation: true  },
+  wall_art_a:        { blocksNavigation: false }, // wall-mounted
+  wall_art_b:        { blocksNavigation: false },
+  wall_art_c:        { blocksNavigation: false },
+  window_blinds:     { blocksNavigation: false },
 };
 
 export const FURNITURE_ROTATION: Record<string, number> = {

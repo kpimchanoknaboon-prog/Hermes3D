@@ -79,6 +79,18 @@ const resolveClientIp = (req) => {
   return req.socket?.remoteAddress || "unknown";
 };
 
+/** Requests made on this machine itself never need the access token. */
+const isLoopbackRequest = (req) => {
+  const addr = String(req.socket?.remoteAddress || "");
+  if (addr === "::1" || addr.startsWith("127.") || addr.startsWith("::ffff:127.")) return true;
+  // Same machine via its own LAN address (e.g. 192.168.x.x): both ends match.
+  const local = String(req.socket?.localAddress || "");
+  return addr !== "" && addr === local;
+};
+
+/** One year: the phone stays signed in after scanning the QR link once. */
+const COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
+
 function createAccessGate(options) {
   const token = String(options?.token ?? "").trim();
   const cookieName = String(options?.cookieName ?? "studio_access").trim() || "studio_access";
@@ -88,6 +100,7 @@ function createAccessGate(options) {
 
   const getAuthState = (req) => {
     if (!enabled) return { authorized: true, limited: false };
+    if (isLoopbackRequest(req)) return { authorized: true, limited: false };
     const ip = resolveClientIp(req);
     const cookieHeader = req.headers?.cookie;
     const cookies = parseCookies(cookieHeader);
@@ -105,6 +118,37 @@ function createAccessGate(options) {
 
   const handleHttp = (req, res) => {
     if (!enabled) return false;
+    // "?key=<token>" (from the QR link) sets the access cookie once, then
+    // redirects to the same page without the key in the address bar.
+    const rawUrl = String(req.url || "/");
+    const queryIndex = rawUrl.indexOf("?");
+    if (queryIndex !== -1 && !isLoopbackRequest(req)) {
+      const params = new URLSearchParams(rawUrl.slice(queryIndex + 1));
+      const key = params.get("key");
+      if (key !== null) {
+        const ip = resolveClientIp(req);
+        if (rateLimiter.isLimited(ip)) {
+          res.statusCode = 429;
+          res.setHeader("Content-Type", "text/plain");
+          res.end("Too many failed studio access attempts. Wait a minute and retry.");
+          return true;
+        }
+        if (safeCompare(key, token)) {
+          rateLimiter.reset(ip);
+          params.delete("key");
+          const rest = params.toString();
+          res.statusCode = 302;
+          res.setHeader(
+            "Set-Cookie",
+            `${cookieName}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE_S}; HttpOnly; SameSite=Lax`,
+          );
+          res.setHeader("Location", rawUrl.slice(0, queryIndex) + (rest ? `?${rest}` : ""));
+          res.end();
+          return true;
+        }
+        rateLimiter.recordFailure(ip);
+      }
+    }
     const auth = getAuthState(req);
     if (!auth.authorized) {
       const statusCode = auth.limited ? 429 : 401;

@@ -1,6 +1,15 @@
 import { Billboard, Text } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { memo, useMemo, useRef } from "react";
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
+import {
+  AgentBeanBody,
+  resolveAgentBeanBody,
+} from "@/features/retro-office/objects/agentBeanBodies";
+import {
+  AgentGlbBody,
+  resolveAgentGlbBody,
+} from "@/features/retro-office/objects/agentGlbBodies";
 import * as THREE from "three";
 import { createDefaultAgentAvatarProfile } from "@/lib/avatars/profile";
 import {
@@ -16,8 +25,47 @@ import { AgentModelProps } from "@/features/retro-office/objects/types";
 
 const MAX_NAMEPLATE_TEXT_LENGTH = 10;
 const MAX_SUBTITLE_TEXT_LENGTH = 20;
-const MAX_SPEECH_BUBBLE_TEXT_LENGTH = 180;
-const MAX_SPEECH_BUBBLE_LINES = 4;
+const MAX_SPEECH_BUBBLE_TEXT_LENGTH = 120;
+
+const SPEECH_FONT = 0.085;
+/** Text wraps at this width; the bubble shrinks to fit shorter text. */
+const SPEECH_MAX_TEXT_W = 1.7;
+const SPEECH_PAD_X = 0.08;
+const SPEECH_PAD_Y = 0.06;
+
+const buildRoundedRectGeometry = (width: number, height: number, radius: number) => {
+  const r = Math.min(radius, width / 2, height / 2);
+  const x = -width / 2;
+  const y = -height / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(x + r, y);
+  shape.lineTo(x + width - r, y);
+  shape.quadraticCurveTo(x + width, y, x + width, y + r);
+  shape.lineTo(x + width, y + height - r);
+  shape.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+  shape.lineTo(x + r, y + height);
+  shape.quadraticCurveTo(x, y + height, x, y + height - r);
+  shape.lineTo(x, y + r);
+  shape.quadraticCurveTo(x, y, x + r, y);
+  return new THREE.ShapeGeometry(shape, 6);
+};
+
+const NAMEPLATE_PILL_H = 0.16;
+const NAMEPLATE_FONT = 0.1;
+/** Room on the left for the status dot. */
+const NAMEPLATE_DOT_SPACE = 0.085;
+
+const buildPillGeometry = (width: number, height: number) => {
+  const r = height / 2;
+  const half = Math.max(width / 2 - r, 0);
+  const shape = new THREE.Shape();
+  shape.moveTo(-half, -r);
+  shape.lineTo(half, -r);
+  shape.absarc(half, 0, r, -Math.PI / 2, Math.PI / 2, false);
+  shape.lineTo(-half, r);
+  shape.absarc(-half, 0, r, Math.PI / 2, (Math.PI * 3) / 2, false);
+  return new THREE.ShapeGeometry(shape, 12);
+};
 
 const formatAgentNameplateText = (value: string): string => {
   const normalized = value.replace(/\s+/g, " ").trim();
@@ -118,6 +166,14 @@ export const AgentModel = memo(function AgentModel({
   const awayBubbleRef = useRef<THREE.Group>(null);
   const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const pos = useRef(new THREE.Vector3(0, 0, 0));
+  const glbBody = useMemo(() => resolveAgentGlbBody(name), [name]);
+  const beanBody = useMemo(() => resolveAgentBeanBody(name), [name]);
+  const getAgentState = useCallback(() => {
+    const agent =
+      agentLookupRef?.current?.get(agentId) ??
+      agentsRef.current?.find((candidate) => candidate.id === agentId);
+    return agent?.state;
+  }, [agentId, agentLookupRef, agentsRef]);
   const resolvedAppearance = useMemo(
     () => appearance ?? createDefaultAgentAvatarProfile(agentId),
     [agentId, appearance],
@@ -192,7 +248,8 @@ export const AgentModel = memo(function AgentModel({
       agent.state === "standing" || isWorkout || agent.pingPongUntil
         ? Math.sin(frameValue * 0.03) * 0.01
         : 0;
-    groupRef.current.position.y = bounce + breathe;
+    // GLB bodies animate their own steps; the voxel bob would lift their feet off the floor.
+    groupRef.current.position.y = glbBody ? 0 : bounce + breathe;
 
     if (leftArmRef.current) {
       leftArmRef.current.rotation.x = 0;
@@ -663,37 +720,37 @@ export const AgentModel = memo(function AgentModel({
   const speechBubbleDisplayText = speechBubblePreview.text;
   const speechBubbleWasTruncated = speechBubblePreview.truncated;
   const speechBubbleTextLength = speechBubbleDisplayText.length;
-  const speechBubbleWidth = activeSpeechBubble
-    ? Math.min(4.6, Math.max(1.8, 1.55 + speechBubbleTextLength * 0.018))
-    : 0.36;
-  const speechBubblePaddingX = activeSpeechBubble ? 0.34 : 0.06;
-  const speechBubblePaddingY = activeSpeechBubble ? 0.3 : 0.06;
-  const speechBubbleMaxWidth = Math.max(
-    0.24,
-    speechBubbleWidth - speechBubblePaddingX,
+  const [speechTextSize, setSpeechTextSize] = useState({ w: 1, h: 0.14 });
+  // The bubble is sized from the text's measured bounds (troika onSync), so
+  // the frame always hugs the text instead of guessing from character count.
+  const speechBubbleFontSize = activeSpeechBubble ? SPEECH_FONT : 0.1;
+  const speechBubbleMaxWidth = SPEECH_MAX_TEXT_W;
+  const speechHintH = activeSpeechBubble && speechBubbleWasTruncated ? 0.1 : 0;
+  const speechTextW = activeSpeechBubble ? speechTextSize.w : 0.16;
+  const speechTextH = activeSpeechBubble ? speechTextSize.h : 0.1;
+  const speechBubbleWidth = speechTextW + SPEECH_PAD_X * 2;
+  const speechBubbleHeight = speechTextH + speechHintH + SPEECH_PAD_Y * 2;
+  const speechBubbleBottom = glbBody
+    ? glbBody.height + 0.3
+    : beanBody
+      ? beanBody.height + 0.28
+      : 0.92;
+  const speechBubbleGeometry = useMemo(
+    () => buildRoundedRectGeometry(speechBubbleWidth, speechBubbleHeight, 0.07),
+    [speechBubbleWidth, speechBubbleHeight],
   );
-  const estimatedSpeechCharsPerLine = activeSpeechBubble
-    ? Math.max(10, Math.floor(speechBubbleMaxWidth * 7))
-    : 8;
-  const estimatedSpeechLines = activeSpeechBubble
-    ? Math.max(
-        1,
-        Math.min(
-          MAX_SPEECH_BUBBLE_LINES,
-          Math.ceil(speechBubbleTextLength / estimatedSpeechCharsPerLine),
-        ),
-      )
-    : 1;
-  const speechBubbleHeight = activeSpeechBubble
-    ? Math.max(0.72, estimatedSpeechLines * 0.26 + speechBubblePaddingY)
-    : 0.2;
-  const speechBubbleFontSize = activeSpeechBubble
-    ? speechBubbleTextLength > 110
-      ? 0.188
-      : speechBubbleTextLength > 70
-        ? 0.2
-        : 0.216
-    : 0.13;
+  const speechBubbleOutline = useMemo(
+    () =>
+      buildRoundedRectGeometry(speechBubbleWidth + 0.016, speechBubbleHeight + 0.016, 0.078),
+    [speechBubbleWidth, speechBubbleHeight],
+  );
+  useEffect(
+    () => () => {
+      speechBubbleGeometry.dispose();
+      speechBubbleOutline.dispose();
+    },
+    [speechBubbleGeometry, speechBubbleOutline],
+  );
   const speechBubbleTextColor = activeSpeechBubble
     ? "#f8fafc"
     : status === "error"
@@ -708,20 +765,33 @@ export const AgentModel = memo(function AgentModel({
         ? "#93f57d"
         : "#8dc4ff"
     : "transparent";
-  const speechBubbleBorderInset = activeSpeechBubble ? 0.03 : 0;
   const nameplateText = name ? formatAgentNameplateText(name) : "";
-  // A huddle packs four plates into roughly one plate's worth of screen space.
-  // Drop the role line there and step each seat's plate to its own height so
-  // the names read as a list instead of a pile.
+  // A huddle packs four plates into roughly one plate's worth of screen space:
+  // step each seat's plate to its own height so the names read as a list.
+  // (The role line is gone from the plate; the hover card shows it.)
   const inHuddle = huddleSeatIndex !== null;
-  const subtitleText =
-    !inHuddle && typeof subtitle === "string"
-      ? formatAgentSubtitleText(subtitle)
-      : "";
+  // Sit just above the emotion badge, so short characters get a low plate.
   const nameplateHeight =
-    1.05 + (inHuddle ? ((huddleSeatIndex ?? 0) % 4) * 0.17 : 0);
-  const nameplateFontSize =
-    nameplateText.length > 9 ? 0.118 : nameplateText.length > 7 ? 0.13 : 0.144;
+    (glbBody ? glbBody.height + 0.36 : beanBody ? beanBody.height + 0.34 : 0.96) +
+    (inHuddle ? ((huddleSeatIndex ?? 0) % 4) * 0.13 : 0);
+  const [nameplateTextWidth, setNameplateTextWidth] = useState(
+    () => nameplateText.length * NAMEPLATE_FONT * 0.55,
+  );
+  const nameplatePill = useMemo(() => {
+    const width = nameplateTextWidth + NAMEPLATE_DOT_SPACE + NAMEPLATE_PILL_H * 0.9;
+    return {
+      width,
+      geometry: buildPillGeometry(width, NAMEPLATE_PILL_H),
+      outline: buildPillGeometry(width + 0.012, NAMEPLATE_PILL_H + 0.012),
+    };
+  }, [nameplateTextWidth]);
+  useEffect(
+    () => () => {
+      nameplatePill.geometry.dispose();
+      nameplatePill.outline.dispose();
+    },
+    [nameplatePill],
+  );
 
   return (
     <group
@@ -746,6 +816,20 @@ export const AgentModel = memo(function AgentModel({
         <circleGeometry args={[0.12, 12]} />
         <meshBasicMaterial color="#000" transparent opacity={0.2} />
       </mesh>
+      {glbBody ? (
+        <Suspense fallback={null}>
+          <AgentGlbBody
+            spec={glbBody}
+            getState={getAgentState}
+            speaking={activeSpeechBubble}
+            hasError={status === "error"}
+          />
+        </Suspense>
+      ) : null}
+      {beanBody && !glbBody ? (
+        <AgentBeanBody spec={beanBody} getState={getAgentState} status={status} />
+      ) : null}
+      <group visible={!glbBody && !beanBody}>
       <group ref={rightLegRef} position={[-0.045, 0.1, 0]}>
         {bottomStyle === "shorts" ? (
           <>
@@ -1151,6 +1235,7 @@ export const AgentModel = memo(function AgentModel({
         <boxGeometry args={[0.014, 0.014, 0.01]} />
         <meshBasicMaterial color="#9c4a4a" />
       </mesh>
+      </group>
       <mesh
         ref={pulseRingRef}
         position={[0, 0.005, 0]}
@@ -1166,44 +1251,38 @@ export const AgentModel = memo(function AgentModel({
           depthWrite={false}
         />
       </mesh>
+      <AgentEmotionBadge status={status} height={glbBody ? glbBody.height + 0.18 : beanBody ? beanBody.height + 0.16 : 0.78} />
       {!activeSpeechBubble && nameplateText ? (
         <Billboard position={[0, nameplateHeight, 0]}>
-          <mesh position={[0, 0, -0.001]}>
-            <planeGeometry args={[0.82, subtitleText ? 0.34 : 0.24]} />
-            <meshBasicMaterial color="#080c14" transparent opacity={0.9} />
+          {/* Frosted pill: status dot + name. The role shows in the hover card. */}
+          <mesh position={[0, 0, -0.002]} geometry={nameplatePill.geometry}>
+            <meshBasicMaterial color="#0b0f17" transparent opacity={0.62} depthWrite={false} />
           </mesh>
-          <mesh position={[-0.392, 0, 0]}>
-            <planeGeometry args={[0.028, subtitleText ? 0.34 : 0.24]} />
-            <meshBasicMaterial color={color} />
+          <mesh position={[0, 0, -0.003]} geometry={nameplatePill.outline}>
+            <meshBasicMaterial color="#ffffff" transparent opacity={0.14} depthWrite={false} />
           </mesh>
-          <mesh position={[0.355, subtitleText ? 0.05 : 0, 0]}>
-            <circleGeometry args={[0.052, 14]} />
+          <mesh position={[-nameplatePill.width / 2 + NAMEPLATE_PILL_H / 2, 0, 0]}>
+            <circleGeometry args={[0.034, 16]} />
             <meshBasicMaterial ref={statusDotMatRef} color="#ef4444" />
           </mesh>
           <Text
-            position={[-0.02, subtitleText ? 0.05 : 0, 0.001]}
-            fontSize={nameplateFontSize}
-            color="#e8dfc0"
+            position={[NAMEPLATE_DOT_SPACE / 2, 0.004, 0.001]}
+            fontSize={NAMEPLATE_FONT}
+            color="#f3f5fa"
             anchorX="center"
             anchorY="middle"
-            maxWidth={0.68}
             font={undefined}
+            onSync={(troika: { textRenderInfo?: { blockBounds?: number[] } }) => {
+              const bounds = troika.textRenderInfo?.blockBounds;
+              if (!bounds) return;
+              const measured = bounds[2] - bounds[0];
+              if (Math.abs(measured - nameplateTextWidth) > 0.004) {
+                setNameplateTextWidth(measured);
+              }
+            }}
           >
             {nameplateText}
           </Text>
-          {subtitleText ? (
-            <Text
-              position={[-0.02, -0.085, 0.001]}
-              fontSize={0.062}
-              color="#8ab4ff"
-              anchorX="center"
-              anchorY="middle"
-              maxWidth={0.68}
-              font={undefined}
-            >
-              {subtitleText}
-            </Text>
-          ) : null}
         </Billboard>
       ) : null}
       <group ref={awayBubbleRef} visible={false}>
@@ -1224,16 +1303,16 @@ export const AgentModel = memo(function AgentModel({
         </Billboard>
       </group>
       <group ref={speechBubbleRef} visible={false}>
-        <Billboard position={[0, 1.45, 0]}>
+        <Billboard position={[0, speechBubbleBottom + speechBubbleHeight / 2, 0]}>
           {activeSpeechBubble ? (
             <mesh
-              position={[-speechBubbleWidth * 0.18, -speechBubbleHeight * 0.53, -0.0005]}
+              position={[-speechBubbleWidth * 0.22, -speechBubbleHeight / 2 - 0.005, -0.0012]}
               rotation={[0, 0, Math.PI / 4]}
-              renderOrder={99997}
+              renderOrder={99998}
             >
-              <planeGeometry args={[0.22, 0.22]} />
+              <planeGeometry args={[0.09, 0.09]} />
               <meshBasicMaterial
-                color="#1a2030"
+                color="#141a26"
                 transparent
                 opacity={0.82}
                 depthTest={false}
@@ -1242,62 +1321,62 @@ export const AgentModel = memo(function AgentModel({
             </mesh>
           ) : null}
           {activeSpeechBubble ? (
-            <mesh position={[0, 0, -0.0015]} renderOrder={99998}>
-              <planeGeometry
-                args={[
-                  speechBubbleWidth + speechBubbleBorderInset,
-                  speechBubbleHeight + speechBubbleBorderInset,
-                ]}
-              />
+            <mesh position={[0, 0, -0.0015]} renderOrder={99997} geometry={speechBubbleOutline}>
               <meshBasicMaterial
                 color={speechBubbleBorderColor}
                 transparent
-                opacity={0.88}
+                opacity={0.35}
                 depthTest={false}
                 depthWrite={false}
               />
             </mesh>
           ) : null}
-          <mesh position={[0, 0, -0.001]} renderOrder={99999}>
-            <planeGeometry args={[speechBubbleWidth, speechBubbleHeight]} />
+          <mesh position={[0, 0, -0.001]} renderOrder={99999} geometry={speechBubbleGeometry}>
             <meshBasicMaterial
               ref={speechBubbleMatRef}
-              color="#1a2030"
+              color="#141a26"
               transparent
-              opacity={activeSpeechBubble ? 0.76 : 0.92}
+              opacity={0.82}
               depthTest={false}
               depthWrite={false}
             />
           </mesh>
           <Text
-            position={
-              activeSpeechBubble
-                ? [-speechBubbleWidth / 2 + speechBubblePaddingX / 2, 0, 0.001]
-                : [0, 0, 0.001]
-            }
+            position={[0, speechHintH / 2, 0.001]}
             fontSize={speechBubbleFontSize}
             color={speechBubbleTextColor}
-            anchorX={activeSpeechBubble ? "left" : "center"}
+            anchorX="center"
             anchorY="middle"
             maxWidth={speechBubbleMaxWidth}
             textAlign={activeSpeechBubble ? "left" : "center"}
-            lineHeight={1.1}
+            lineHeight={1.3}
             renderOrder={100000}
             depthOffset={-10}
             material-depthTest={false}
             material-depthWrite={false}
+            onSync={(troika: { textRenderInfo?: { blockBounds?: number[] } }) => {
+              if (!activeSpeechBubble) return;
+              const bounds = troika.textRenderInfo?.blockBounds;
+              if (!bounds) return;
+              const w = bounds[2] - bounds[0];
+              const h = bounds[3] - bounds[1];
+              if (
+                Math.abs(w - speechTextSize.w) > 0.004 ||
+                Math.abs(h - speechTextSize.h) > 0.004
+              ) {
+                setSpeechTextSize({ w, h });
+              }
+            }}
           >
             {speechBubbleDisplayText}
           </Text>
           {activeSpeechBubble && speechBubbleWasTruncated ? (
             <Text
-              position={[0, -speechBubbleHeight * 0.34, 0.001]}
-              fontSize={0.09}
+              position={[0, -speechBubbleHeight / 2 + SPEECH_PAD_Y + 0.03, 0.001]}
+              fontSize={0.05}
               color="#8ab4ff"
               anchorX="center"
               anchorY="middle"
-              maxWidth={speechBubbleMaxWidth}
-              textAlign="center"
               renderOrder={100001}
               depthOffset={-10}
               material-depthTest={false}
