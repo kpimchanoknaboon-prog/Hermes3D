@@ -3242,7 +3242,7 @@ export function RetroOffice3D({
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
   // Loft pulls back a little so the whole round island and its dome are in view.
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 44 : 56;
+  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 38 : 56;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
