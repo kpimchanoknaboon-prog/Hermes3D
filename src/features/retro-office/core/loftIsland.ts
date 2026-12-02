@@ -1,0 +1,201 @@
+import { CANVAS_H, CANVAS_W } from "@/features/retro-office/core/constants";
+
+/**
+ * Loft style: the agents live on the floating islands of the "cloud station"
+ * model instead of an office floor (AO, 2 Dec 2026).
+ *
+ * The island model rays its hill tops once it has loaded (see
+ * LoftCloudIslands in scene/environment.tsx) and hands the result here as one
+ * ground height per nav cell, NaN where there is no walkable hill top. This
+ * module turns that into:
+ *  - a walkable mask the nav grid uses (cliff edges and ledges removed),
+ *  - connected areas (one per hill), so roaming stays on reachable ground,
+ *  - a ground height lookup for drawing agents on the surface.
+ */
+
+export const ISLAND_CELL = 25; // same cell as the nav grid
+export const ISLAND_COLS = Math.ceil(CANVAS_W / ISLAND_CELL);
+export const ISLAND_ROWS = Math.ceil(CANVAS_H / ISLAND_CELL);
+
+/** Height change (world units) between neighbouring cells still walked over. */
+const MAX_STEP = 0.55;
+/** Areas smaller than this many cells are ignored (bits of roof, ledges). */
+const MIN_AREA_CELLS = 6;
+
+let heights: Float32Array | null = null; // raw ray heights, NaN = no hill
+let walkable: Uint8Array | null = null; // 1 = agent may stand here
+let areaOf: Int32Array | null = null; // area id per cell, -1 = none
+let areas: number[][] = []; // cell indices per area, largest first
+let version = 0;
+let nextSpawnArea = 0;
+
+const cellIndex = (column: number, row: number) => row * ISLAND_COLS + column;
+const cellCenter = (index: number) => ({
+  x: (index % ISLAND_COLS) * ISLAND_CELL + ISLAND_CELL / 2,
+  y: Math.floor(index / ISLAND_COLS) * ISLAND_CELL + ISLAND_CELL / 2,
+});
+const toCell = (x: number, y: number) => ({
+  c: Math.min(ISLAND_COLS - 1, Math.max(0, Math.floor(x / ISLAND_CELL))),
+  r: Math.min(ISLAND_ROWS - 1, Math.max(0, Math.floor(y / ISLAND_CELL))),
+});
+const NEIGHBOURS: Array<[number, number]> = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+];
+
+export function setLoftIslandGround(rawHeights: Float32Array) {
+  const total = ISLAND_COLS * ISLAND_ROWS;
+  const mask = new Uint8Array(total);
+  // A cell is walkable when it and its 4 neighbours are hill top at about the
+  // same height: that keeps a body's width off cliff edges and ledges.
+  for (let row = 1; row < ISLAND_ROWS - 1; row += 1) {
+    for (let column = 1; column < ISLAND_COLS - 1; column += 1) {
+      const index = cellIndex(column, row);
+      const height = rawHeights[index];
+      if (Number.isNaN(height)) continue;
+      let ok = true;
+      for (const [dc, dr] of NEIGHBOURS) {
+        const other = rawHeights[cellIndex(column + dc, row + dr)];
+        if (Number.isNaN(other) || Math.abs(other - height) > MAX_STEP) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) mask[index] = 1;
+    }
+  }
+  // Connected areas over walkable cells with small height steps.
+  const ids = new Int32Array(total).fill(-1);
+  const found: number[][] = [];
+  for (let start = 0; start < total; start += 1) {
+    if (!mask[start] || ids[start] !== -1) continue;
+    const id = found.length;
+    const cells: number[] = [];
+    const stack = [start];
+    ids[start] = id;
+    while (stack.length) {
+      const index = stack.pop()!;
+      cells.push(index);
+      const column = index % ISLAND_COLS;
+      const row = Math.floor(index / ISLAND_COLS);
+      for (const [dc, dr] of NEIGHBOURS) {
+        const nc = column + dc;
+        const nr = row + dr;
+        if (nc < 0 || nr < 0 || nc >= ISLAND_COLS || nr >= ISLAND_ROWS) continue;
+        const next = cellIndex(nc, nr);
+        if (!mask[next] || ids[next] !== -1) continue;
+        if (Math.abs(rawHeights[next] - rawHeights[index]) > MAX_STEP) continue;
+        ids[next] = id;
+        stack.push(next);
+      }
+    }
+    found.push(cells);
+  }
+  // Drop specks; keep the rest, largest first.
+  const kept = found.filter((cells) => cells.length >= MIN_AREA_CELLS);
+  kept.sort((a, b) => b.length - a.length);
+  const finalIds = new Int32Array(total).fill(-1);
+  const finalMask = new Uint8Array(total);
+  kept.forEach((cells, id) => {
+    for (const index of cells) {
+      finalIds[index] = id;
+      finalMask[index] = 1;
+    }
+  });
+  heights = rawHeights;
+  walkable = finalMask;
+  areaOf = finalIds;
+  areas = kept;
+  version += 1;
+}
+
+export const isLoftIslandReady = () => walkable !== null;
+export const getLoftIslandVersion = () => version;
+export const getLoftIslandAreaCount = () => areas.length;
+
+/** True when the nav cell is walkable island ground (false until loaded). */
+export const isLoftIslandCellWalkable = (column: number, row: number) =>
+  walkable !== null &&
+  column >= 0 &&
+  row >= 0 &&
+  column < ISLAND_COLS &&
+  row < ISLAND_ROWS &&
+  walkable[cellIndex(column, row)] === 1;
+
+/** Nearest walkable cell index to a canvas point, or -1 before loading. */
+const nearestWalkableIndex = (x: number, y: number): number => {
+  if (!walkable) return -1;
+  const { c, r } = toCell(x, y);
+  if (walkable[cellIndex(c, r)]) return cellIndex(c, r);
+  const maxRing = Math.max(ISLAND_COLS, ISLAND_ROWS);
+  for (let ring = 1; ring < maxRing; ring += 1) {
+    let best = -1;
+    let bestDistance = Infinity;
+    for (let dr = -ring; dr <= ring; dr += 1) {
+      for (let dc = -ring; dc <= ring; dc += 1) {
+        if (Math.abs(dr) !== ring && Math.abs(dc) !== ring) continue;
+        const nc = c + dc;
+        const nr = r + dr;
+        if (nc < 0 || nr < 0 || nc >= ISLAND_COLS || nr >= ISLAND_ROWS) continue;
+        const index = cellIndex(nc, nr);
+        if (!walkable[index]) continue;
+        const distance = dc * dc + dr * dr;
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = index;
+        }
+      }
+    }
+    if (best !== -1) return best;
+  }
+  return -1;
+};
+
+/** The canvas point moved onto the nearest walkable island cell. */
+export function snapToLoftIsland(x: number, y: number): { x: number; y: number } {
+  const index = nearestWalkableIndex(x, y);
+  if (index === -1) return { x, y };
+  if (walkable && walkable[cellIndex(toCell(x, y).c, toCell(x, y).r)]) return { x, y };
+  return cellCenter(index);
+}
+
+/**
+ * World Y of the island ground under a canvas point: the walkable cell's
+ * height, or the nearest walkable one's when the point is off the hills.
+ */
+export function getLoftGroundY(x: number, y: number): number {
+  if (!heights || !walkable) return 0;
+  const { c, r } = toCell(x, y);
+  const here = cellIndex(c, r);
+  if (walkable[here]) return heights[here];
+  const index = nearestWalkableIndex(x, y);
+  return index === -1 ? 0 : heights[index];
+}
+
+const randomCellOf = (cells: number[]) => {
+  const index = cells[Math.floor(Math.random() * cells.length)];
+  const center = cellCenter(index);
+  // A little jitter inside the cell so agents do not line up on a grid.
+  return {
+    x: center.x + (Math.random() - 0.5) * ISLAND_CELL * 0.5,
+    y: center.y + (Math.random() - 0.5) * ISLAND_CELL * 0.5,
+  };
+};
+
+/** A random spot on the same hill as (x, y), so A* can always reach it. */
+export function pickLoftRoamPoint(x: number, y: number): { x: number; y: number } | null {
+  if (!areaOf || areas.length === 0) return null;
+  const index = nearestWalkableIndex(x, y);
+  const area = index === -1 ? -1 : areaOf[index];
+  return randomCellOf(areas[area >= 0 ? area : 0]);
+}
+
+/** Spawn spots go round the hills in turn, so every hill gets agents. */
+export function pickLoftSpawnPoint(): { x: number; y: number } | null {
+  if (areas.length === 0) return null;
+  const area = nextSpawnArea % areas.length;
+  nextSpawnArea += 1;
+  return randomCellOf(areas[area]);
+}

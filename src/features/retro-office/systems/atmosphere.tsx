@@ -423,19 +423,24 @@ export function SceneAtmosphere({
           shadow-camera-near={1}
           shadow-camera-far={90}
         />
-        <FloatingIsland
-          centerX={groundCenterX}
-          centerZ={groundCenterZ}
-          width={groundWidth}
-          depth={groundHeight}
-        />
-        <NightLampLights lamps={nightLamps} />
-        <DustMotes
-          centerX={groundCenterX}
-          centerZ={groundCenterZ}
-          extentX={groundWidth * 0.9}
-          extentZ={groundHeight * 0.9}
-        />
+        {/* Loft has no office: its floating islands come from the scene. */}
+        {IS_LOFT_STYLE ? null : (
+          <>
+            <FloatingIsland
+              centerX={groundCenterX}
+              centerZ={groundCenterZ}
+              width={groundWidth}
+              depth={groundHeight}
+            />
+            <NightLampLights lamps={nightLamps} />
+            <DustMotes
+              centerX={groundCenterX}
+              centerZ={groundCenterZ}
+              extentX={groundWidth * 0.9}
+              extentZ={groundHeight * 0.9}
+            />
+          </>
+        )}
       </>
     );
   }
@@ -443,7 +448,7 @@ export function SceneAtmosphere({
   return (
     <>
       {/* Depth fog — pushes the far grounds into soft haze for scale. */}
-      <fog attach="fog" args={["#c3cedb", 58, 165]} />
+      {IS_LOFT_STYLE ? null : <fog attach="fog" args={["#c3cedb", 58, 165]} />}
 
       {/* Sky + image-based lighting from the bundled CC0 HDRI. */}
       <Suspense fallback={null}>
@@ -484,6 +489,9 @@ export function SceneAtmosphere({
       {/* Cool sky fill from the opposite side — lifts shadowed faces. */}
       <directionalLight position={[-14, 12, -10]} intensity={0.55} color="#a7c4ef" />
 
+      {/* Loft floats in its own sky: no lawn, plaza or park trees. */}
+      {IS_LOFT_STYLE ? null : (
+        <>
       {/* Concrete plaza apron directly around the building. */}
       <mesh
         position={[groundCenterX, -0.045, groundCenterZ]}
@@ -518,6 +526,8 @@ export function SceneAtmosphere({
           seed={tree.seed}
         />
       ))}
+        </>
+      )}
 
       {/* Drifting dust motes over the office interior. */}
       <DustMotes

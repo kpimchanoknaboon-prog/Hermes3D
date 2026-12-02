@@ -129,6 +129,7 @@ import {
   getQaLabStations,
   GYM_DEFAULT_TARGET,
   isNavAreaFree,
+  isNavPointFree,
   MEETING_OVERFLOW_LOCATIONS,
   QA_LAB_DEFAULT_TARGET,
   resolveDeskIndexForItem,
@@ -171,6 +172,14 @@ import {
   setOfficeStyle,
 } from "@/features/retro-office/core/officeStyle";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
+import {
+  getLoftGroundY,
+  getLoftIslandVersion,
+  isLoftIslandReady,
+  pickLoftRoamPoint,
+  pickLoftSpawnPoint,
+  snapToLoftIsland,
+} from "@/features/retro-office/core/loftIsland";
 import { MorningBriefPanel, useMorningBrief } from "@/features/retro-office/components/MorningBrief";
 import {
   applyMinionParty,
@@ -247,6 +256,7 @@ import {
 } from "@/features/retro-office/objects/primitives";
 import {
   FloorAndWalls as SceneFloorAndWalls,
+  LOFT_ISLAND_CAMERA_TARGET,
   WallPictures as SceneWallPictures,
 } from "@/features/retro-office/scene/environment";
 import {
@@ -971,12 +981,19 @@ function useAgentTick(
   // Nav grid is rebuilt lazily whenever the furniture array reference changes.
   const navGridRef = useRef<NavGrid | null>(null);
   const gridSourceRef = useRef<FurnitureItem[]>([]);
+  const gridIslandVersionRef = useRef(-1);
 
   const getNavGrid = useCallback((): NavGrid => {
     const furniture = furnitureRef.current ?? [];
-    if (navGridRef.current === null || gridSourceRef.current !== furniture) {
+    const islandVersion = getLoftIslandVersion();
+    if (
+      navGridRef.current === null ||
+      gridSourceRef.current !== furniture ||
+      gridIslandVersionRef.current !== islandVersion
+    ) {
       navGridRef.current = buildNavGrid(furniture);
       gridSourceRef.current = furniture;
+      gridIslandVersionRef.current = islandVersion;
     }
     return navGridRef.current;
   }, [furnitureRef]);
@@ -986,7 +1003,11 @@ function useAgentTick(
       astar(fx, fy, tx, ty, getNavGrid()),
     [getNavGrid],
   );
-  const pickRoamPoint = useCallback((agentId: string) => {
+  const pickRoamPoint = useCallback((agentId: string, fromX = 0, fromY = 0) => {
+    if (IS_LOFT_STYLE) {
+      const point = pickLoftRoamPoint(fromX, fromY);
+      if (point) return point;
+    }
     if (isRemoteOfficeAgentId(agentId)) {
       return REMOTE_ROAM_POINTS[
         Math.floor(Math.random() * REMOTE_ROAM_POINTS.length)
@@ -995,6 +1016,10 @@ function useAgentTick(
     return ROAM_POINTS[Math.floor(Math.random() * ROAM_POINTS.length)];
   }, []);
   const pickSpawnPoint = useCallback((agentId: string) => {
+    if (IS_LOFT_STYLE) {
+      const point = pickLoftSpawnPoint();
+      if (point) return point;
+    }
     if (isRemoteOfficeAgentId(agentId)) {
       return REMOTE_ROAM_POINTS[
         Math.floor(Math.random() * REMOTE_ROAM_POINTS.length)
@@ -1825,7 +1850,7 @@ function useAgentTick(
             ns.qaLabStage = undefined;
             ns.qaLabStationType = undefined;
             ns.workoutStyle = undefined;
-            const r = pickRoamPoint(agent.id);
+            const r = pickRoamPoint(agent.id, existing.x, existing.y);
             ns.targetX = r.x;
             ns.targetY = r.y;
             ns.path = planPath(existing.x, existing.y, r.x, r.y);
@@ -1986,9 +2011,32 @@ function useAgentTick(
   ]);
 
   // Tick called each frame — follows A* waypoints, no React state.
+  const islandSnapVersionRef = useRef(0);
   const tick = () => {
     const grid = getNavGrid();
     const now = Date.now();
+    // Loft: agents placed before the island model loaded stand in the air;
+    // once it is measured, move each onto the nearest hill top and re-plan.
+    if (IS_LOFT_STYLE && isLoftIslandReady()) {
+      const islandVersion = getLoftIslandVersion();
+      if (islandSnapVersionRef.current !== islandVersion) {
+        islandSnapVersionRef.current = islandVersion;
+        renderAgentsRef.current = renderAgentsRef.current.map((agent) => {
+          const spot = isNavPointFree(grid, agent.x, agent.y)
+            ? { x: agent.x, y: agent.y }
+            : (pickLoftSpawnPoint() ?? snapToLoftIsland(agent.x, agent.y));
+          return {
+            ...agent,
+            x: spot.x,
+            y: spot.y,
+            targetX: spot.x,
+            targetY: spot.y,
+            path: [],
+            state: agent.state === "walking" ? "standing" : agent.state,
+          } as RenderAgent;
+        });
+      }
+    }
     const furnitureItems = furnitureRef.current ?? [];
     const smsBoothItem =
       furnitureItems.find((item) => item.type === "sms_booth") ?? null;
@@ -2492,7 +2540,7 @@ function useAgentTick(
                     };
               }
               if (!target) {
-                target = pickRoamPoint(agent.id);
+                target = pickRoamPoint(agent.id, nx, ny);
               }
               return {
                 ...agent,
@@ -2602,8 +2650,11 @@ const splitLoftHiddenFurniture = (
     hiddenRef.current = [];
     return items;
   }
-  hiddenRef.current = items.filter((item) => item.x >= LOFT_EAST_WING_CUT_X);
-  return items.filter((item) => item.x < LOFT_EAST_WING_CUT_X);
+  // Loft has no office any more (agents live on the floating islands, AO
+  // 2 Dec 2026): every item waits here and is saved back unchanged, so the
+  // Classic and Pack layouts keep their furniture.
+  hiddenRef.current = items;
+  return [];
 };
 
 const buildInitialFurnitureLayout = (
@@ -3233,16 +3284,18 @@ export function RetroOffice3D({
     target: [number, number, number];
     zoom?: number;
   } | null>(null);
-  const LOCAL_CAMERA_TARGET = useMemo(
+  const LOCAL_CAMERA_TARGET = useMemo<[number, number, number]>(
     () =>
-      toWorld(LOCAL_OFFICE_CANVAS_WIDTH / 2, LOCAL_OFFICE_CANVAS_HEIGHT / 2),
+      IS_LOFT_STYLE
+        ? LOFT_ISLAND_CAMERA_TARGET
+        : toWorld(LOCAL_OFFICE_CANVAS_WIDTH / 2, LOCAL_OFFICE_CANVAS_HEIGHT / 2),
     [],
   );
   const cameraTarget = remoteOfficeEnabled
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
   // Loft pulls back a little so the whole round island and its dome are in view.
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 30 : 56;
+  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 19 : 56;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3473,9 +3526,12 @@ export function RetroOffice3D({
       if (!oldestCueId) break;
       seenCleaningCueIdsRef.current.delete(oldestCueId);
     }
-    const spawnedActors = unseenCues.flatMap((cue) =>
-      buildJanitorActorsForCue(cue, janitorCleaningStops),
-    );
+    // Loft has no office floor to clean.
+    const spawnedActors = IS_LOFT_STYLE
+      ? []
+      : unseenCues.flatMap((cue) =>
+          buildJanitorActorsForCue(cue, janitorCleaningStops),
+        );
     if (spawnedActors.length === 0) return;
     setJanitorActors((previous) => {
       const now = Date.now();
@@ -3601,7 +3657,7 @@ export function RetroOffice3D({
       const agent = renderAgentLookupRef.current.get(agentId);
       if (!agent || !orbitRef.current) return;
       const [wx, , wz] = toWorld(agent.x, agent.y);
-      orbitRef.current.target.set(wx, 0, wz);
+      orbitRef.current.target.set(wx, IS_LOFT_STYLE ? getLoftGroundY(agent.x, agent.y) : 0, wz);
       orbitRef.current.update();
       onAgentChatSelect?.(agentId);
     },

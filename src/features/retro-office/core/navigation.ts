@@ -1,4 +1,5 @@
 import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { isLoftIslandCellWalkable } from "@/features/retro-office/core/loftIsland";
 import { LOFT_EAST_WING_CUT_X } from "@/features/retro-office/core/district";
 import {
   AGENT_RADIUS,
@@ -110,6 +111,16 @@ export function buildNavGrid(furniture: FurnitureItem[]): NavGrid {
     }
   }
 
+  // Loft: agents walk only on the floating islands' hill tops (everything is
+  // blocked until the island model has loaded and been measured).
+  if (IS_LOFT_STYLE) {
+    for (let row = 0; row < GRID_ROWS; row += 1) {
+      for (let column = 0; column < GRID_COLS; column += 1) {
+        if (!isLoftIslandCellWalkable(column, row)) grid[row * GRID_COLS + column] = 1;
+      }
+    }
+  }
+
   for (let column = 0; column < GRID_COLS; column += 1) {
     grid[column] = 1;
     grid[(GRID_ROWS - 1) * GRID_COLS + column] = 1;
@@ -184,7 +195,10 @@ export function astar(
 
   const findFree = (column: number, row: number) => {
     if (!grid[row * GRID_COLS + column]) return { c: column, r: row };
-    for (let distance = 1; distance < 10; distance += 1) {
+    // Loft targets can be far off the islands (no office furniture there):
+    // search the whole grid so they land on the nearest hill top.
+    const maxDistance = IS_LOFT_STYLE ? Math.max(GRID_COLS, GRID_ROWS) : 10;
+    for (let distance = 1; distance < maxDistance; distance += 1) {
       for (let rowOffset = -distance; rowOffset <= distance; rowOffset += 1) {
         for (
           let columnOffset = -distance;
@@ -221,6 +235,12 @@ export function astar(
   const startFree = findFree(sc, sr);
   const endFree = findFree(ec, er);
   if (!startFree || !endFree) return [];
+  // Loft: a target off the islands is replaced by the island cell found for
+  // it, so the agent stops on the ground instead of stepping into the air.
+  if (IS_LOFT_STYLE && (endFree.c !== ec || endFree.r !== er)) {
+    ex = cellCx(endFree.c);
+    ey = cellCy(endFree.r);
+  }
   sc = startFree.c;
   sr = startFree.r;
   ec = endFree.c;

@@ -17,6 +17,8 @@ import {
   WALK_ANIM_SPEED,
 } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
+import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
+import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
 import type {
   JanitorActor,
   RenderAgent,
@@ -166,6 +168,7 @@ export const AgentModel = memo(function AgentModel({
   const awayBubbleRef = useRef<THREE.Group>(null);
   const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const pos = useRef(new THREE.Vector3(0, 0, 0));
+  const groundYRef = useRef(0);
   const glbBody = useMemo(() => resolveAgentGlbBody(name), [name]);
   const beanBody = useMemo(() => resolveAgentBeanBody(name), [name]);
   const getAgentState = useCallback(() => {
@@ -188,6 +191,12 @@ export const AgentModel = memo(function AgentModel({
     const [wx, , wz] = toWorld(agent.x, agent.y);
     pos.current.set(wx, 0, wz);
     groupRef.current.position.lerp(pos.current, 0.15);
+    // Loft: stand on the floating island's hill top under the agent, eased
+    // so steps up and down the hill look smooth.
+    if (IS_LOFT_STYLE) {
+      groundYRef.current +=
+        (getLoftGroundY(agent.x, agent.y) - groundYRef.current) * 0.2;
+    }
 
     const targetY = agent.facing;
     let rotDelta = targetY - groupRef.current.rotation.y;
@@ -249,7 +258,7 @@ export const AgentModel = memo(function AgentModel({
         ? Math.sin(frameValue * 0.03) * 0.01
         : 0;
     // GLB bodies animate their own steps; the voxel bob would lift their feet off the floor.
-    groupRef.current.position.y = glbBody ? 0 : bounce + breathe;
+    groupRef.current.position.y = groundYRef.current + (glbBody ? 0 : bounce + breathe);
 
     if (leftArmRef.current) {
       leftArmRef.current.rotation.x = 0;

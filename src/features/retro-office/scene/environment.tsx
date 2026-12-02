@@ -6,6 +6,13 @@ import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js
 import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
 import type * as THREE from "three";
+import { Box3, Raycaster, Vector3 } from "three";
+import {
+  ISLAND_CELL,
+  ISLAND_COLS,
+  ISLAND_ROWS,
+  setLoftIslandGround,
+} from "@/features/retro-office/core/loftIsland";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -277,45 +284,21 @@ function PlanterFoliage({
 }
 
 /**
- * Loft style: the "office sphere" island from one GLB: its dark plank floor
- * (grooves flattened) with the half-ball underneath, and its full glass dome
- * (AO kept the roof, 2 Dec 2026). Scaled in Blender to a round island (radius 13.5)
- * centred at x 0, z -9.72, floor at y = 0.01; moved here onto the compact loft
- * office's centre (LOFT_OFFICE_CENTER_X).
- */
-const LOFT_OFFICE_CENTER_X = (LOCAL_OFFICE_CANVAS_WIDTH - CANVAS_W) * SCALE * 0.5;
-const LOFT_OFFICE_CENTER_Z = -9.72;
-const LOFT_SHELL_URL = "/office-assets/models/loft/sphere-shell.glb";
-
-function LoftShell() {
-  const { scene } = useGLTF(LOFT_SHELL_URL);
-  const shell = useMemo(() => {
-    const clone = scene.clone(true);
-    clone.traverse((child) => {
-      const mesh = child as { isMesh?: boolean; visible?: boolean; castShadow?: boolean; receiveShadow?: boolean };
-      if (!mesh.isMesh) return;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      // AO dropped the glass dome (2 Dec 2026, with the cloud-station sky):
-      // hide it, keep the floor and the half-ball underneath.
-      const glass = (child as unknown as { material?: THREE.MeshStandardMaterial }).material;
-      if (glass?.transparent) mesh.visible = false;
-    });
-    return clone;
-  }, [scene]);
-  return <primitive object={shell} position={[LOFT_OFFICE_CENTER_X, 0, 0]} />;
-}
-
-/**
- * Loft style backdrop: the snow shell from the "office sphere" model, turning
- * slowly, inside the dreamy lavender sky of the "cloud station" model (AO's
- * pick, 2 Dec 2026). The sky sphere is cut out of that model in Blender and
- * blown up round the whole scene; its floating islands, windmill and swimming
- * space fish hang outside the dome.
+ * Loft style (AO, 2 Dec 2026): no office at all. The floating islands of the
+ * "cloud station" model sit in the middle of the scene, sized so the hills
+ * fill the agents' walking grid, inside that model's lavender sky, with the
+ * slow snow shell of the "office sphere" model round them. The agents walk on
+ * the hill tops: once the islands load, every nav cell is rayed from above
+ * and the ground heights go to core/loftIsland.
  */
 const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
 const LOFT_SKY_URL = "/office-assets/models/loft/cloud-sky.glb";
 const LOFT_CLOUD_STATION_URL = "/office-assets/models/loft/cloud-station.glb";
+
+/** Width (world units) the islands are scaled to: the nav grid spans ±16.2. */
+const LOFT_ISLANDS_WIDTH = 29;
+/** Where the camera looks: the middle of the hill tops. */
+export const LOFT_ISLAND_CAMERA_TARGET: [number, number, number] = [0, 0, 0];
 
 // Cloud station sky sphere: radius ~6.3, centred at (0.08, 0.12, -1.5) in the model.
 const SKY_SCALE = 30;
@@ -347,17 +330,57 @@ function LoftCloudSky() {
   return (
     <primitive
       object={sky}
-      position={[
-        LOFT_OFFICE_CENTER_X - SKY_CENTER[0] * SKY_SCALE,
-        -SKY_CENTER[1] * SKY_SCALE,
-        LOFT_OFFICE_CENTER_Z - SKY_CENTER[2] * SKY_SCALE,
-      ]}
+      position={[-SKY_CENTER[0] * SKY_SCALE, -SKY_CENTER[1] * SKY_SCALE, -SKY_CENTER[2] * SKY_SCALE]}
       scale={SKY_SCALE}
     />
   );
 }
 
-type IslandMesh = { isMesh?: boolean; visible: boolean; frustumCulled: boolean; material?: { name?: string } };
+const isSkyMesh = (mesh: THREE.Mesh) =>
+  (mesh.material as THREE.Material | undefined)?.name === "sky_MAT";
+const isHillMesh = (mesh: THREE.Mesh) =>
+  (mesh.material as THREE.Material | undefined)?.name === "hills_MAT";
+/** Things agents may pass under or that move: not obstacles on the ground. */
+const isLooseMesh = (mesh: THREE.Mesh) => {
+  if ((mesh as unknown as { isSkinnedMesh?: boolean }).isSkinnedMesh) return true; // fish
+  const name = `${mesh.name} ${mesh.parent?.name ?? ""}`;
+  return /cloud|flag|rope|icosphere|fish|windsock/i.test(name);
+};
+
+/**
+ * Rays every nav cell from above. A cell is ground when the first solid thing
+ * hit is a hill top facing up; houses, the windmill and the cage block it.
+ */
+function measureIslandGround(root: THREE.Object3D): Float32Array {
+  root.updateWorldMatrix(true, true);
+  const targets: THREE.Object3D[] = [];
+  root.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh || isSkyMesh(mesh) || isLooseMesh(mesh)) return;
+    targets.push(mesh);
+  });
+  const heights = new Float32Array(ISLAND_COLS * ISLAND_ROWS).fill(Number.NaN);
+  const raycaster = new Raycaster();
+  const origin = new Vector3();
+  const down = new Vector3(0, -1, 0);
+  const normal = new Vector3();
+  for (let row = 0; row < ISLAND_ROWS; row += 1) {
+    for (let column = 0; column < ISLAND_COLS; column += 1) {
+      const [wx, , wz] = toWorld(
+        column * ISLAND_CELL + ISLAND_CELL / 2,
+        row * ISLAND_CELL + ISLAND_CELL / 2,
+      );
+      origin.set(wx, 200, wz);
+      raycaster.set(origin, down);
+      const hit = raycaster.intersectObjects(targets, false)[0];
+      if (!hit || !hit.face || !isHillMesh(hit.object as THREE.Mesh)) continue;
+      normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
+      if (normal.y < 0.7) continue;
+      heights[row * ISLAND_COLS + column] = hit.point.y;
+    }
+  }
+  return heights;
+}
 
 /** The cloud station's islands and fish (its own sky hidden), animated. */
 function LoftCloudIslands() {
@@ -365,29 +388,36 @@ function LoftCloudIslands() {
   const islands = useMemo(() => {
     const copy = cloneSkinned(gltf.scene);
     copy.traverse((child) => {
-      const mesh = child as unknown as IslandMesh;
+      const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
-      if (mesh.material?.name === "sky_MAT") mesh.visible = false;
+      if (isSkyMesh(mesh)) mesh.visible = false;
       mesh.frustumCulled = false; // skinned fish swim out of their rest bounds
     });
+    // Fit the islands (not the sky or the fish) to the walking grid, centred
+    // on the scene origin.
+    copy.updateWorldMatrix(true, true);
+    const box = new Box3();
+    copy.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || isSkyMesh(mesh) || isLooseMesh(mesh)) return;
+      box.expandByObject(mesh);
+    });
+    const size = box.getSize(new Vector3());
+    const center = box.getCenter(new Vector3());
+    const scale = LOFT_ISLANDS_WIDTH / Math.max(size.x, size.z);
+    copy.scale.setScalar(scale);
+    copy.position.set(-center.x * scale, -center.y * scale, -center.z * scale);
     return copy;
   }, [gltf.scene]);
+  useEffect(() => {
+    setLoftIslandGround(measureIslandGround(islands));
+  }, [islands]);
   const { actions } = useAnimations(gltf.animations, islands);
   useEffect(() => {
     Object.values(actions).forEach((action) => action?.reset().play());
   }, [actions]);
-  return (
-    <primitive
-      object={islands}
-      position={[LOFT_ISLANDS_POS[0], LOFT_ISLANDS_POS[1], LOFT_ISLANDS_POS[2]]}
-      rotation={[0, LOFT_ISLANDS_ROT, 0]}
-      scale={LOFT_ISLANDS_SCALE}
-    />
-  );
+  return <primitive object={islands} />;
 }
-const LOFT_ISLANDS_SCALE = 3.4;
-const LOFT_ISLANDS_ROT = 0.6;
-const LOFT_ISLANDS_POS: [number, number, number] = [LOFT_OFFICE_CENTER_X - 34, -14, LOFT_OFFICE_CENTER_Z - 4];
 
 function LoftBackdrop() {
   const snow = useGLTF(LOFT_SNOW_URL).scene;
@@ -398,10 +428,9 @@ function LoftBackdrop() {
   });
   return (
     <group>
-      <group position={[LOFT_OFFICE_CENTER_X, 0, LOFT_OFFICE_CENTER_Z]}>
-        <group ref={spin} scale={0.95}>
-          <primitive object={snowShell} position={[0, 0, -LOFT_OFFICE_CENTER_Z]} />
-        </group>
+      <group ref={spin} scale={1.1}>
+        {/* The snow shell was built round z -9.72; bring it to the origin. */}
+        <primitive object={snowShell} position={[0, 0, 9.72]} />
       </group>
       <Suspense fallback={null}>
         <LoftCloudSky />
@@ -411,7 +440,23 @@ function LoftBackdrop() {
   );
 }
 
+/** Loft draws only its sky and islands; the other styles draw the office. */
 export const FloorAndWalls = memo(function FloorAndWalls({
+  showRemoteOffice = true,
+}: {
+  showRemoteOffice?: boolean;
+}) {
+  if (IS_LOFT_STYLE) {
+    return (
+      <Suspense fallback={null}>
+        <LoftBackdrop />
+      </Suspense>
+    );
+  }
+  return <OfficeFloorAndWalls showRemoteOffice={showRemoteOffice} />;
+});
+
+const OfficeFloorAndWalls = memo(function OfficeFloorAndWalls({
   showRemoteOffice = true,
 }: {
   showRemoteOffice?: boolean;
@@ -516,10 +561,7 @@ export const FloorAndWalls = memo(function FloorAndWalls({
       </mesh>
 
       {IS_LOFT_STYLE ? (
-        <Suspense fallback={null}>
-          <LoftShell />
-          <LoftBackdrop />
-        </Suspense>
+        null
       ) : (
         <mesh
           position={[localOfficeCenterX, 0, localOfficeCenterZ]}
@@ -956,7 +998,17 @@ export const FloorAndWalls = memo(function FloorAndWalls({
   );
 });
 
+/** Loft has no walls to hang pictures on. */
 export const WallPictures = memo(function WallPictures({
+  showRemoteOffice = true,
+}: {
+  showRemoteOffice?: boolean;
+}) {
+  if (IS_LOFT_STYLE) return null;
+  return <OfficeWallPictures showRemoteOffice={showRemoteOffice} />;
+});
+
+const OfficeWallPictures = memo(function OfficeWallPictures({
   showRemoteOffice = true,
 }: {
   showRemoteOffice?: boolean;
