@@ -208,8 +208,9 @@ function DustMotes({
 /* Night mode: starry sky, floating island, warm lamp light.           */
 /* ------------------------------------------------------------------ */
 
-const NIGHT_SKY_TOP = new THREE.Color("#121842");
-const NIGHT_SKY_HORIZON = new THREE.Color("#4a5aa6");
+// Loft matches the office-sphere original: near-black plum sky, not navy.
+const NIGHT_SKY_TOP = new THREE.Color(IS_LOFT_STYLE ? "#0a070b" : "#121842");
+const NIGHT_SKY_HORIZON = new THREE.Color(IS_LOFT_STYLE ? "#2a2028" : "#4a5aa6");
 
 /** Big inside-out sphere with a vertical navy gradient. */
 function NightSkyDome() {

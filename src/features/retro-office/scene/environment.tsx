@@ -300,7 +300,8 @@ function LoftShell() {
       const glass = (child as unknown as { material?: THREE.MeshStandardMaterial }).material;
       if (glass?.transparent) {
         const faint = glass.clone();
-        faint.opacity = 0.12;
+        faint.opacity = 0.16;
+        faint.color.set("#8a7482"); // mauve-grey hex glass, as in the original model
         faint.depthWrite = false;
         (child as unknown as { material: THREE.MeshStandardMaterial }).material = faint;
         mesh.castShadow = false;
