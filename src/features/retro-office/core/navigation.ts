@@ -1,3 +1,5 @@
+import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
+import { LOFT_EAST_WING_CUT_X } from "@/features/retro-office/core/district";
 import {
   AGENT_RADIUS,
   CANVAS_H,
@@ -63,7 +65,7 @@ export const JANITOR_ENTRY_POINTS: FacingPoint[] = [
   { x: 80, y: 360, facing: Math.PI / 2 },
   { x: 820, y: 70, facing: Math.PI },
   { x: 1540, y: 360, facing: -Math.PI / 2 },
-];
+].filter((point) => !IS_LOFT_STYLE || point.x < LOFT_EAST_WING_CUT_X);
 
 export const JANITOR_EXIT_POINTS: FacingPoint[] = [
   { x: 110, y: 680, facing: Math.PI / 2 },

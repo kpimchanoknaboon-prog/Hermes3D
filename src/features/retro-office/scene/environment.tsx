@@ -278,9 +278,12 @@ function PlanterFoliage({
 /**
  * Loft style: the "office sphere" island from one GLB: its dark plank floor
  * (grooves flattened) with the half-ball underneath, and its full glass dome
- * (AO kept the roof, 2 Dec 2026). Stretched in Blender to an ellipse (x radius 23, z radius 11)
- * centred on the local office (x 0, z -9.72), floor at y = 0.01.
+ * (AO kept the roof, 2 Dec 2026). Scaled in Blender to a round island (radius 13.5)
+ * centred at x 0, z -9.72, floor at y = 0.01; moved here onto the compact loft
+ * office's centre (LOFT_OFFICE_CENTER_X).
  */
+const LOFT_OFFICE_CENTER_X = (LOCAL_OFFICE_CANVAS_WIDTH - CANVAS_W) * SCALE * 0.5;
+const LOFT_OFFICE_CENTER_Z = -9.72;
 const LOFT_SHELL_URL = "/office-assets/models/loft/sphere-shell.glb";
 
 function LoftShell() {
@@ -292,20 +295,29 @@ function LoftShell() {
       if (!mesh.isMesh) return;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+      // The dome glass (alpha 0.36 in the model) fogs the whole office when the
+      // camera looks down through it: keep it faint and out of the depth buffer.
+      const glass = (child as unknown as { material?: THREE.MeshStandardMaterial }).material;
+      if (glass?.transparent) {
+        const faint = glass.clone();
+        faint.opacity = 0.12;
+        faint.depthWrite = false;
+        (child as unknown as { material: THREE.MeshStandardMaterial }).material = faint;
+        mesh.castShadow = false;
+      }
     });
     return clone;
   }, [scene]);
-  return <primitive object={shell} />;
+  return <primitive object={shell} position={[LOFT_OFFICE_CENTER_X, 0, 0]} />;
 }
 
 /**
  * Loft style backdrop from the "office sphere" model: its snow shell, scaled
- * in Blender around the local office (centre x 0, z -9.72, radius ~23) and
+ * in Blender around x 0, z -9.72 (radius ~23 at scale 1) and
  * turning slowly, plus its glowing planet hanging behind the office.
  */
 const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
 const LOFT_PLANET_URL = "/office-assets/models/loft/planet.glb";
-const LOFT_OFFICE_CENTER_Z = -9.72;
 
 function LoftBackdrop() {
   const snow = useGLTF(LOFT_SNOW_URL).scene;
@@ -318,12 +330,12 @@ function LoftBackdrop() {
   });
   return (
     <group>
-      <group position={[0, 0, LOFT_OFFICE_CENTER_Z]}>
-        <group ref={spin} scale={1.4}>
+      <group position={[LOFT_OFFICE_CENTER_X, 0, LOFT_OFFICE_CENTER_Z]}>
+        <group ref={spin} scale={0.95}>
           <primitive object={snowShell} position={[0, 0, -LOFT_OFFICE_CENTER_Z]} />
         </group>
       </group>
-      <primitive object={planetBody} position={[-22, 7, -44]} scale={8} />
+      <primitive object={planetBody} position={[LOFT_OFFICE_CENTER_X - 14, 6, LOFT_OFFICE_CENTER_Z - 16]} scale={5} />
     </group>
   );
 }
@@ -590,7 +602,7 @@ export const FloorAndWalls = memo(function FloorAndWalls({
         </>
       ) : null}
 
-      {gymZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
+      {!IS_LOFT_STYLE && gymZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
         <>
           <mesh
             position={[gymZoneCenterX, 0.002, roomZoneCenterZ]}
@@ -629,7 +641,7 @@ export const FloorAndWalls = memo(function FloorAndWalls({
         </>
       ) : null}
 
-      {qaZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
+      {!IS_LOFT_STYLE && qaZoneFloorWidth > 0 && roomZoneFloorHeight > 0 ? (
         <>
           <mesh
             position={[qaZoneCenterX, 0.003, roomZoneCenterZ]}

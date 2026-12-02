@@ -100,6 +100,7 @@ import {
   LOCAL_OFFICE_CANVAS_HEIGHT,
   isRemoteOfficeAgentId,
   LOCAL_OFFICE_CANVAS_WIDTH,
+  LOFT_EAST_WING_CUT_X,
   projectFurnitureIntoRemoteOfficeZone,
   REMOTE_OFFICE_ZONE,
   REMOTE_ROAM_POINTS,
@@ -160,6 +161,7 @@ import {
 } from "@/features/retro-office/core/speechTurns";
 import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
 import {
+  IS_LOFT_STYLE,
   IS_PACK_STYLE,
   LOFT_ONLY_DECOR_TYPES,
   NEXT_OFFICE_STYLE,
@@ -1169,10 +1171,11 @@ function useAgentTick(
         nextQaRef.current += 1;
       }
       const explicitDeskHold = Boolean(deskHoldByAgentId[agent.id]);
-      const explicitGymHold = Boolean(gymHoldByAgentId[agent.id]);
+      // Loft has no gym or QA lab (compact office), so those trips are skipped there.
+      const explicitGymHold = !IS_LOFT_STYLE && Boolean(gymHoldByAgentId[agent.id]);
       const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]);
       const explicitPhoneBoothHold = Boolean(phoneBoothHoldByAgentId[agent.id]);
-      const explicitQaHold = Boolean(qaHoldByAgentId[agent.id]);
+      const explicitQaHold = !IS_LOFT_STYLE && Boolean(qaHoldByAgentId[agent.id]);
       const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]);
       if (
         explicitGymHold &&
@@ -2591,6 +2594,18 @@ const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] => {
   return withoutOtherDecor;
 };
 
+const splitLoftHiddenFurniture = (
+  items: FurnitureItem[],
+  hiddenRef: { current: FurnitureItem[] },
+): FurnitureItem[] => {
+  if (!IS_LOFT_STYLE) {
+    hiddenRef.current = [];
+    return items;
+  }
+  hiddenRef.current = items.filter((item) => item.x >= LOFT_EAST_WING_CUT_X);
+  return items.filter((item) => item.x < LOFT_EAST_WING_CUT_X);
+};
+
 const buildInitialFurnitureLayout = (
   storageNamespace: string,
   layoutPreset: OfficeLayoutPreset,
@@ -2884,9 +2899,14 @@ export function RetroOffice3D({
     Boolean,
   );
 
+  // Loft hides the east wing; its items wait here and are saved back unchanged.
+  const loftHiddenFurnitureRef = useRef<FurnitureItem[]>([]);
   const [furniture, setFurniture] = useState<FurnitureItem[]>(() =>
-    buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
-      (item) => !isRetiredPingPongLamp(item),
+    splitLoftHiddenFurniture(
+      buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
+        (item) => !isRetiredPingPongLamp(item),
+      ),
+      loftHiddenFurnitureRef,
     ),
   );
   const skyMode = useSkyMode();
@@ -2961,8 +2981,11 @@ export function RetroOffice3D({
   // Sits below every state it resets so the setters exist when it runs.
   useEffect(() => {
     setFurniture(
-      buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
-        (item) => !isRetiredPingPongLamp(item),
+      splitLoftHiddenFurniture(
+        buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
+          (item) => !isRetiredPingPongLamp(item),
+        ),
+        loftHiddenFurnitureRef,
       ),
     );
     setSelectedUid(null);
@@ -3218,7 +3241,8 @@ export function RetroOffice3D({
   const cameraTarget = remoteOfficeEnabled
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : 56;
+  // Loft pulls back a little so the whole round island and its dome are in view.
+  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 44 : 56;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3800,7 +3824,7 @@ export function RetroOffice3D({
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      saveFurniture(furniture, storageNamespace);
+      saveFurniture([...furniture, ...loftHiddenFurnitureRef.current], storageNamespace);
     }, 300);
     return () => {
       window.clearTimeout(timeoutId);

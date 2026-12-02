@@ -1,6 +1,7 @@
 import { SNAP_GRID } from "@/features/retro-office/core/constants";
 import { snap } from "@/features/retro-office/core/geometry";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
+import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
 
 export type DistrictZone = {
   minX: number;
@@ -9,7 +10,13 @@ export type DistrictZone = {
   maxY: number;
 };
 
-export const LOCAL_OFFICE_CANVAS_WIDTH = 1800;
+/**
+ * Loft style is a compact office: the east wing (gym + QA lab, canvas x >= 1092)
+ * is left out, so the glass dome around it can be round instead of a long oval.
+ * Items in the east wing stay in the saved layout; they are only hidden in loft.
+ */
+export const LOFT_EAST_WING_CUT_X = 1092;
+export const LOCAL_OFFICE_CANVAS_WIDTH = IS_LOFT_STYLE ? 1140 : 1800;
 export const LOCAL_OFFICE_CANVAS_HEIGHT = 720;
 
 export const LOCAL_OFFICE_ZONE: DistrictZone = {
