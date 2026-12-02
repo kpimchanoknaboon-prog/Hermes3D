@@ -8,7 +8,6 @@
 // mapping, SMAA, follow-cam depth of field).
 
 import { Environment, RoundedBox, Stars } from "@react-three/drei";
-import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useSkyMode } from "@/features/retro-office/core/skyMode";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -310,68 +309,6 @@ function FloatingIsland({
   );
 }
 
-/**
- * Loft style: the office floor is a hexagon (corners pointing along x) with a
- * low glass railing and white cap on each side, standing on the round dome
- * island. Radius is the smallest hexagon that holds the office plus a margin.
- */
-function HexOfficeFloor({
-  centerX,
-  centerZ,
-  width,
-  depth,
-}: {
-  centerX: number;
-  centerZ: number;
-  width: number;
-  depth: number;
-}) {
-  const radius = width / 2 + depth / 2 / Math.tan(Math.PI / 3) + 1;
-  const railHeight = 0.42;
-  const railInset = 0.18;
-  const sides = Array.from({ length: 6 }, (_, index) => {
-    const a0 = (index * Math.PI) / 3;
-    const a1 = ((index + 1) * Math.PI) / 3;
-    const r = radius - railInset;
-    const x0 = Math.cos(a0) * r;
-    const z0 = -Math.sin(a0) * r;
-    const x1 = Math.cos(a1) * r;
-    const z1 = -Math.sin(a1) * r;
-    return {
-      pos: [(x0 + x1) / 2, 0, (z0 + z1) / 2] as [number, number, number],
-      rotY: -Math.atan2(z1 - z0, x1 - x0),
-      length: Math.hypot(x1 - x0, z1 - z0),
-    };
-  });
-  return (
-    <group position={[centerX, 0, centerZ]}>
-      <mesh position={[0, 0.012, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <circleGeometry args={[radius, 6]} />
-        <meshStandardMaterial color="#2a2b31" roughness={0.82} metalness={0.05} />
-      </mesh>
-      {sides.map((side, index) => (
-        <group key={index} position={side.pos} rotation={[0, side.rotY, 0]}>
-          <mesh position={[0, railHeight / 2, 0]}>
-            <boxGeometry args={[side.length, railHeight, 0.04]} />
-            <meshStandardMaterial
-              color="#dcecff"
-              transparent
-              opacity={0.16}
-              roughness={0.1}
-              metalness={0.1}
-              depthWrite={false}
-            />
-          </mesh>
-          <mesh position={[0, railHeight + 0.015, 0]}>
-            <boxGeometry args={[side.length + 0.06, 0.03, 0.06]} />
-            <meshStandardMaterial color="#f4f6fb" roughness={0.4} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
 /** Warm pools of light from the floor lamps (no shadows, capped count). */
 function NightLampLights({ lamps }: { lamps: Array<[number, number]> }) {
   return (
@@ -480,21 +417,12 @@ export function SceneAtmosphere({
           shadow-camera-near={1}
           shadow-camera-far={90}
         />
-        {IS_LOFT_STYLE && !remoteOfficeEnabled ? (
-          <HexOfficeFloor
-            centerX={groundCenterX}
-            centerZ={groundCenterZ}
-            width={groundWidth}
-            depth={groundHeight}
-          />
-        ) : (
-          <FloatingIsland
-            centerX={groundCenterX}
-            centerZ={groundCenterZ}
-            width={groundWidth}
-            depth={groundHeight}
-          />
-        )}
+        <FloatingIsland
+          centerX={groundCenterX}
+          centerZ={groundCenterZ}
+          width={groundWidth}
+          depth={groundHeight}
+        />
         <NightLampLights lamps={nightLamps} />
         <DustMotes
           centerX={groundCenterX}
