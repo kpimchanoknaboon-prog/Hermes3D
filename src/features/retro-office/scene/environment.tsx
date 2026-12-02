@@ -278,7 +278,7 @@ function PlanterFoliage({
 /**
  * Loft style: the "office sphere" island from one GLB: its dark plank floor
  * (grooves flattened) with the half-ball underneath, and its full glass dome
- * (AO kept the roof, 2 Dec 2026). Reshaped in Blender to a hexagonal island (corner radius 16, corners at +-x)
+ * (AO kept the roof, 2 Dec 2026). Scaled in Blender to a round island (radius 13.5)
  * centred at x 0, z -9.72, floor at y = 0.01; moved here onto the compact loft
  * office's centre (LOFT_OFFICE_CENTER_X).
  */
