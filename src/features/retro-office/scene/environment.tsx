@@ -12,22 +12,16 @@ import {
   AnimationMixer,
   Box3,
   BoxGeometry,
-  BufferGeometry,
   CanvasTexture,
-  CatmullRomCurve3,
-  Float32BufferAttribute,
-  TubeGeometry,
   CylinderGeometry,
   DoubleSide,
   ExtrudeGeometry,
   Group,
-  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
   OctahedronGeometry,
   PlaneGeometry,
-  PointLight,
   Raycaster,
   RepeatWrapping,
   Shape,
@@ -335,6 +329,8 @@ function PlanterFoliage({
  */
 const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
 const LOFT_SKY_URL = "/office-assets/models/loft/cloud-sky.glb";
+/** The work island and its one bridge, made in Blender (blender/loft-work.blend), in scene units. */
+const LOFT_WORK_URL = "/office-assets/models/loft/loft-work.glb";
 const LOFT_CLOUD_STATION_URL = "/office-assets/models/loft/cloud-station.glb";
 
 /** Where the camera looks: between the islands and the work deck. */
@@ -481,9 +477,6 @@ function findHillLanding(
   return found[Math.max(0, found.length - 4)];
 }
 
-const WOOD_PLANK = new MeshStandardMaterial({ color: "#b98a62", roughness: 0.8 });
-const WOOD_DARK = new MeshStandardMaterial({ color: "#7c5640", roughness: 0.85 });
-const ROPE = new MeshStandardMaterial({ color: "#efe4d2", roughness: 0.95 });
 const GOLD = new MeshStandardMaterial({ color: "#e2bf72", metalness: 0.75, roughness: 0.3 });
 const PLUM = new MeshStandardMaterial({ color: "#4a3560", roughness: 0.6 });
 const STAR_GLOW = new MeshStandardMaterial({
@@ -502,7 +495,6 @@ const CRYSTAL = new MeshStandardMaterial({
   opacity: 0.88,
 });
 
-const BRIDGE_WIDTH = 1.9;
 
 /** A soft round glow texture for sprites (drawn once). */
 let glowTexture: THREE.Texture | null = null;
@@ -584,214 +576,6 @@ const shadowed = <T extends THREE.Object3D>(object: T, cast = true): T => {
   return object;
 };
 
-/** Parts taken from the cloud station's own rope bridge, to build ours alike. */
-type BridgeKit = {
-  /** One original plank, as a unit box: x across, y up, z along, centred. */
-  plank: THREE.BufferGeometry;
-  plankMaterial: THREE.Material | THREE.Material[];
-  /** The original rope's colour: a material and the uv of its rope texel. */
-  ropeMaterial: THREE.Material | THREE.Material[];
-  ropeUv: [number, number];
-};
-
-/** The original bridge's first plank and rope, from the loaded islands. */
-function findBridgeKit(root: THREE.Object3D): BridgeKit | null {
-  let plankMesh: THREE.Mesh | null = null;
-  let ropeMesh: THREE.Mesh | null = null;
-  root.traverse((child) => {
-    const mesh = child as THREE.Mesh;
-    if (!mesh.isMesh) return;
-    let chain = "";
-    for (let node: THREE.Object3D | null = mesh; node; node = node.parent) chain += ` ${node.name}`;
-    if (!plankMesh && /bridgePlanks/.test(chain)) plankMesh = mesh;
-    if (!ropeMesh && /\brope\d/.test(chain) && / ropes /.test(`${chain} `)) ropeMesh = mesh;
-  });
-  if (!plankMesh || !ropeMesh) return null;
-  const plankSource = plankMesh as THREE.Mesh;
-  const ropeSource = ropeMesh as THREE.Mesh;
-  // The plank is a turned box: find its edges from one corner.
-  const position = plankSource.geometry.getAttribute("position");
-  const corners: Vector3[] = [];
-  for (let index = 0; index < position.count; index += 1) {
-    const point = new Vector3().fromBufferAttribute(position, index);
-    if (!corners.some((corner) => corner.distanceToSquared(point) < 1e-8)) corners.push(point);
-  }
-  if (corners.length !== 8) return null;
-  const center = corners.reduce((sum, corner) => sum.add(corner), new Vector3()).multiplyScalar(1 / 8);
-  // The box's three edges from one corner: the nearest corners at right
-  // angles to each other (the others are across face diagonals).
-  const fromCorner = corners
-    .slice(1)
-    .map((corner) => corner.clone().sub(corners[0]))
-    .sort((one, two) => one.length() - two.length());
-  const edges: Vector3[] = [];
-  for (const vector of fromCorner) {
-    const direction = vector.clone().normalize();
-    if (edges.every((edge) => Math.abs(edge.clone().normalize().dot(direction)) < 0.2)) edges.push(vector);
-    if (edges.length === 3) break;
-  }
-  if (edges.length !== 3) return null;
-  const [thick, depth, wide] = edges.map((edge) => edge.length());
-  const up = edges[0].clone().normalize();
-  if (up.y < 0) up.negate();
-  const across = edges[2].clone().normalize();
-  across.addScaledVector(up, -across.dot(up)).normalize();
-  const along = new Vector3().crossVectors(across, up).normalize();
-  const basis = new Matrix4().makeBasis(across, up, along).setPosition(center);
-  const plank = plankSource.geometry.clone();
-  plank.applyMatrix4(basis.invert());
-  plank.scale(1 / wide, 1 / thick, 1 / depth);
-  plank.computeVertexNormals();
-  const uv = ropeSource.geometry.getAttribute("uv");
-  return {
-    plank,
-    plankMaterial: plankSource.material,
-    ropeMaterial: ropeSource.material,
-    // A texel from the middle of the rope (its first vertices sit at uv 0,0).
-    ropeUv: uv ? [uv.getX(uv.count >> 1), uv.getY(uv.count >> 1)] : [0, 0],
-  };
-}
-
-/** A tube along points, all of it the rope's colour (one texel of the atlas). */
-function makeRope(
-  points: Vector3[],
-  radius: number,
-  kit: BridgeKit | null,
-  closed = false,
-): THREE.Mesh {
-  const geometry = new TubeGeometry(new CatmullRomCurve3(points, closed), points.length * 3, radius, 5, closed);
-  const rope = paintedWithKit(geometry, kit, ROPE);
-  rope.name = "rope";
-  return rope;
-}
-
-/** A mesh in the original rope's dark purple (or the fallback material). */
-function paintedWithKit(
-  geometry: THREE.BufferGeometry,
-  kit: BridgeKit | null,
-  fallback: THREE.Material,
-): THREE.Mesh {
-  if (!kit) return new Mesh(geometry, fallback);
-  const uv = geometry.getAttribute("uv");
-  for (let index = 0; index < uv.count; index += 1) uv.setXY(index, kit.ropeUv[0], kit.ropeUv[1]);
-  return new Mesh(geometry, kit.ropeMaterial);
-}
-
-/** Repeatable "random" 0..1 per index, so a bridge looks the same every load. */
-const jitter = (index: number, salt: number) => {
-  const value = Math.sin(index * 12.9898 + salt * 78.233) * 43758.5453;
-  return value - Math.floor(value);
-};
-
-/**
- * A hanging rope bridge from landing a to landing b (AO, 3 Dec 2026: like the
- * cloud station's own): it sags in the middle, planks float apart, each a
- * little turned, ropes sag along both sides with hangers down to the planks.
- * The planks are the original's (same wood); an invisible strip just on their
- * tops is what agents walk on, so they go down and up the sag on the wood.
- */
-function makeBridge(a: Vector3, b: Vector3, kit: BridgeKit | null): THREE.Group {
-  const bridge = new Group();
-  const along = new Vector3(b.x - a.x, 0, b.z - a.z);
-  const run = along.length();
-  along.normalize();
-  const side = new Vector3(-along.z, 0, along.x);
-  // Sag in the middle, but never so much that an end gets too steep to walk.
-  const rise = Math.abs(b.y - a.y);
-  const sag = Math.max(0, Math.min(0.55, 0.07 * run, (0.85 * run - rise) / 4));
-  const reach = 0.4; // flat bit reaching onto each island
-  /** The walk's centre at s (0 = a, run = b), its top surface. */
-  const pathAt = (s: number) => {
-    const t = Math.min(1, Math.max(0, s / run));
-    const y = a.y + (b.y - a.y) * t - sag * 4 * t * (1 - t);
-    return new Vector3(a.x + along.x * s, y, a.z + along.z * s);
-  };
-  const start = -reach;
-  const end = run + reach;
-  const total = end - start;
-
-  // The walk: an invisible strip on top of the planks.
-  const halfWalk = BRIDGE_WIDTH / 2 - 0.12;
-  const segments = Math.max(8, Math.ceil(total / 0.2));
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let index = 0; index <= segments; index += 1) {
-    const point = pathAt(start + (index / segments) * total);
-    positions.push(point.x + side.x * halfWalk, point.y, point.z + side.z * halfWalk);
-    positions.push(point.x - side.x * halfWalk, point.y, point.z - side.z * halfWalk);
-    if (index < segments) {
-      const l = index * 2;
-      indices.push(l, l + 2, l + 1, l + 1, l + 2, l + 3);
-    }
-  }
-  const walkGeometry = new BufferGeometry();
-  walkGeometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  walkGeometry.setIndex(indices);
-  walkGeometry.computeVertexNormals();
-  const walk = new Mesh(walkGeometry, new MeshBasicMaterial({ visible: false }));
-  walk.name = "bridgeWalk";
-  walk.userData.walkable = true;
-  walk.userData.railed = true;
-  bridge.add(walk);
-
-  // Planks, floating a little apart, each a little turned.
-  const plankDepth = 0.34;
-  const plankThick = 0.1;
-  let s = start + 0.05;
-  let index = 0;
-  const target = new Vector3();
-  while (s + plankDepth <= end) {
-    const centre = s + plankDepth / 2;
-    const middle = pathAt(centre);
-    const ahead = pathAt(centre + 0.05);
-    const width = BRIDGE_WIDTH * (0.9 + jitter(index, 1) * 0.1);
-    const plank = kit
-      ? new Mesh(kit.plank, kit.plankMaterial)
-      : new Mesh(new BoxGeometry(1, 1, 1), WOOD_PLANK);
-    plank.scale.set(width, plankThick, plankDepth * (0.9 + jitter(index, 2) * 0.2));
-    plank.position.copy(middle).addScaledVector(side, (jitter(index, 3) - 0.5) * 0.08);
-    plank.position.y -= plankThick / 2 + (jitter(index, 4) - 0.5) * 0.03;
-    target.copy(ahead).addScaledVector(side, 0).sub(middle).add(plank.position);
-    plank.lookAt(target);
-    plank.rotateY((jitter(index, 5) - 0.5) * 0.14);
-    plank.rotateZ((jitter(index, 6) - 0.5) * 0.07);
-    plank.userData.passUnder = true; // the walk strip above is the ground
-    bridge.add(plank);
-    s += plankDepth + 0.07 + jitter(index, 7) * 0.06;
-    index += 1;
-  }
-
-  // Ropes: a hand rope and a foot rope on each side, hangers between them.
-  const ropeSteps = Math.max(6, Math.ceil(total / 0.4));
-  for (const sideSign of [-1, 1]) {
-    const offset = side.clone().multiplyScalar(sideSign * (BRIDGE_WIDTH / 2 + 0.02));
-    const hand: Vector3[] = [];
-    const foot: Vector3[] = [];
-    for (let step = 0; step <= ropeSteps; step += 1) {
-      const at = start + (step / ropeSteps) * total;
-      const point = pathAt(at).add(offset);
-      // The hand rope sags a little more between the ends than the walk.
-      const t = (at - start) / total;
-      hand.push(point.clone().setY(point.y + 0.85 - 0.12 * 4 * t * (1 - t)));
-      foot.push(point.clone().setY(point.y - 0.12));
-    }
-    bridge.add(makeRope(hand, 0.03, kit), makeRope(foot, 0.025, kit));
-    const hangers = Math.max(2, Math.round(total / 0.6));
-    for (let step = 1; step < hangers; step += 1) {
-      const at = Math.round((step / hangers) * ropeSteps);
-      bridge.add(makeRope([foot[at], hand[at]], 0.012, kit));
-    }
-    // A post at each end, where the ropes are tied.
-    for (const at of [0, ropeSteps]) {
-      const post = paintedWithKit(new CylinderGeometry(0.06, 0.08, 1.2, 8), kit, WOOD_DARK);
-      post.position.copy(foot[at]).setY(foot[at].y + 0.45);
-      post.userData.passUnder = true;
-      bridge.add(post);
-    }
-  }
-  return shadowed(bridge);
-}
-
 /** Spinning stars (lamp tops, arch keystone), turned every frame. */
 type Spinner = { object: THREE.Object3D; speed: number };
 
@@ -799,7 +583,7 @@ type Spinner = { object: THREE.Object3D; speed: number };
  * A star lamp post: slim plum post with gold bands, a glowing gold star on
  * top inside a soft glow, and a warm light.
  */
-function makeStarLamp(spinners: Spinner[], withLight: boolean): THREE.Group {
+function makeStarLamp(spinners: Spinner[]): THREE.Group {
   const lamp = new Group();
   const base = new Mesh(new CylinderGeometry(0.2, 0.26, 0.14, 16), GOLD);
   base.position.y = 0.07;
@@ -825,11 +609,6 @@ function makeStarLamp(spinners: Spinner[], withLight: boolean): THREE.Group {
   glow.scale.set(1.3, 1.3, 1);
   glow.position.y = 2.15;
   lamp.add(base, post, band, cup, star, glow);
-  if (withLight) {
-    const light = new PointLight("#ffdcae", 5, 6.5, 1.8);
-    light.position.y = 2.1;
-    lamp.add(light);
-  }
   shadowed(lamp, false);
   return lamp;
 }
@@ -879,313 +658,7 @@ function makeStarryClouds(bottomY: number, spread: number): THREE.Group {
   return group;
 }
 
-/**
- * The work island: a copy of the cloud station's round hill (hill_2) with its
- * top cut flat at y = 0, scaled so the flat top is LOFT_DECK_RADIUS across.
- * Same material as the islands, so the same pastel gradient.
- */
-function makeWorkIsland(hill: THREE.Mesh): { mesh: THREE.Mesh; bottomY: number; flatRadius: number } {
-  hill.updateWorldMatrix(true, false);
-  const geometry = (hill.geometry as THREE.BufferGeometry).clone();
-  // Bake the hill's own transforms (inside the model), not the islands' placement.
-  const local = new Matrix4();
-  let node: THREE.Object3D | null = hill;
-  const chain: THREE.Object3D[] = [];
-  while (node && !node.userData.isIslandsRoot) {
-    chain.push(node);
-    node = node.parent;
-  }
-  for (const item of chain) {
-    item.updateMatrix();
-    local.premultiply(item.matrix);
-  }
-  geometry.applyMatrix4(local);
-  geometry.computeBoundingBox();
-  const box = geometry.boundingBox!;
-  const height = box.max.y - box.min.y;
-  const cut = box.max.y - height * 0.3;
-  const center = box.getCenter(new Vector3());
-  const positions = geometry.getAttribute("position");
-  const sectors = new Array(16).fill(0);
-  for (let index = 0; index < positions.count; index += 1) {
-    if (positions.getY(index) >= cut) {
-      positions.setY(index, cut);
-      const dx = positions.getX(index) - center.x;
-      const dz = positions.getZ(index) - center.z;
-      const sector =
-        Math.floor(((Math.atan2(dz, dx) + Math.PI) / (Math.PI * 2)) * 16) % 16;
-      sectors[sector] = Math.max(sectors[sector], Math.hypot(dx, dz));
-    }
-  }
-  positions.needsUpdate = true;
-  geometry.translate(-center.x, -cut, -center.z);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingBox();
-  geometry.computeBoundingSphere();
-  const ring = Math.max(0.01, Math.min(...sectors));
-  const scale = LOFT_DECK_RADIUS / ring;
-  // Not as tall as a straight scale-up would make it.
-  const scaleY = scale * 0.34;
-  const mesh = new Mesh(geometry, hill.material);
-  mesh.scale.set(scale, scaleY, scale);
-  mesh.userData.walkable = true;
-  mesh.receiveShadow = true;
-  mesh.castShadow = true;
-  const bottomY = geometry.boundingBox!.min.y * scaleY;
-  const halfWidth =
-    Math.max(
-      geometry.boundingBox!.max.x - geometry.boundingBox!.min.x,
-      geometry.boundingBox!.max.z - geometry.boundingBox!.min.z,
-    ) / 2;
-  return { mesh, bottomY, flatRadius: Math.min(LOFT_DECK_RADIUS, halfWidth * scale) };
-}
-
 type Landing = { x: number; z: number; y: number };
-
-/**
- * The bridge landing on `island` for a bridge toward (towardX, towardZ): of all
- * the spots on its top that are flat, open (the island itself is the first
- * thing a ray from above hits, so not under a house) and have flat ground all
- * round them, the one nearest the other end. Works for terraces too.
- */
-function findEdgeLanding(
-  surfaces: THREE.Object3D[],
-  towardX: number,
-  towardZ: number,
-  blockers: THREE.Object3D[],
-): Landing | null {
-  const box = new Box3();
-  for (const surface of surfaces) box.expandByObject(surface);
-  // Only what stands over this island can hide its top.
-  const nearby = blockers.filter((object) => {
-    const other = new Box3().setFromObject(object);
-    return (
-      other.max.x >= box.min.x && other.min.x <= box.max.x &&
-      other.max.z >= box.min.z && other.min.z <= box.max.z
-    );
-  });
-  const raycaster = new Raycaster();
-  const down = new Vector3(0, -1, 0);
-  const origin = new Vector3();
-  const normal = new Vector3();
-  const topAt = (x: number, z: number): number | null => {
-    origin.set(x, box.max.y + 5, z);
-    raycaster.set(origin, down);
-    const hit = raycaster.intersectObjects(nearby, false)[0];
-    if (!hit || !surfaces.includes(hit.object) || !hit.face) return null;
-    normal.copy(hit.face.normal).transformDirection(hit.object.matrixWorld);
-    return normal.y >= 0.8 ? hit.point.y : null;
-  };
-  const step = 0.3;
-  const ring = 0.55;
-  const samples: Array<{ x: number; z: number; distance: number }> = [];
-  for (let x = box.min.x + step / 2; x < box.max.x; x += step) {
-    for (let z = box.min.z + step / 2; z < box.max.z; z += step) {
-      samples.push({ x, z, distance: Math.hypot(towardX - x, towardZ - z) });
-    }
-  }
-  samples.sort((one, two) => one.distance - two.distance);
-  // Nearest first: the first spot that is open and flat all round wins.
-  for (const { x, z } of samples) {
-    const y = topAt(x, z);
-    if (y === null) continue;
-    let flat = true;
-    for (let k = 0; k < 8 && flat; k += 1) {
-      const angle = (k / 8) * Math.PI * 2;
-      const around = topAt(x + Math.cos(angle) * ring, z + Math.sin(angle) * ring);
-      if (around === null || Math.abs(around - y) > 0.3) flat = false;
-    }
-    if (flat) return { x, z, y };
-  }
-  return null;
-}
-type IslandNode = { key: string; mesh: THREE.Mesh; surfaces: THREE.Object3D[]; box: THREE.Box3 };
-
-/**
- * Up-facing open spots on a hill's top (sampled from above): where agents
- * could stand. Used to size the walkway round small hill tops.
- */
-function sampleHillTop(hill: THREE.Mesh, allBlockers: THREE.Object3D[], step: number) {
-  const box = new Box3().setFromObject(hill);
-  const blockers = allBlockers.filter((object) => {
-    const other = new Box3().setFromObject(object);
-    return (
-      other.max.x >= box.min.x && other.min.x <= box.max.x &&
-      other.max.z >= box.min.z && other.min.z <= box.max.z
-    );
-  });
-  const raycaster = new Raycaster();
-  const down = new Vector3(0, -1, 0);
-  const normal = new Vector3();
-  const points: Array<{ x: number; z: number; y: number }> = [];
-  for (let x = box.min.x + step / 2; x < box.max.x; x += step) {
-    for (let z = box.min.z + step / 2; z < box.max.z; z += step) {
-      raycaster.set(new Vector3(x, box.max.y + 5, z), down);
-      const hit = raycaster.intersectObjects(blockers, false)[0];
-      if (!hit || hit.object !== hill || !hit.face) continue;
-      normal.copy(hit.face.normal).transformDirection(hill.matrixWorld);
-      if (normal.y >= 0.7) points.push({ x, z, y: hit.point.y });
-    }
-  }
-  return points;
-}
-
-const WALKWAY_SECTORS = 32;
-const WALKWAY_WIDTH = 1.7;
-
-/**
- * A wooden walkway round a small hill top (AO, 3 Dec 2026: every island must
- * be walkable). It hugs the edge of the hill's flat top, level with its
- * highest rim, on posts, with a rope rail outside. Its deck is roam ground.
- */
-function makeHillWalkway(top: Array<{ x: number; z: number; y: number }>, kit: BridgeKit | null): {
-  group: THREE.Group;
-  deck: THREE.Mesh;
-  /** Adds the posts and rope rail, open where bridges join (world x/z). */
-  finishRail: (openings: Array<{ x: number; z: number }>) => void;
-} | null {
-  if (top.length < 3) return null;
-  const cx = top.reduce((sum, p) => sum + p.x, 0) / top.length;
-  const cz = top.reduce((sum, p) => sum + p.z, 0) / top.length;
-  const radii = new Array(WALKWAY_SECTORS).fill(0);
-  const rimHeights = new Array(WALKWAY_SECTORS).fill(-Infinity);
-  for (const point of top) {
-    const angle = Math.atan2(point.z - cz, point.x - cx);
-    const sector = Math.floor(((angle + Math.PI) / (Math.PI * 2)) * WALKWAY_SECTORS) % WALKWAY_SECTORS;
-    const distance = Math.hypot(point.x - cx, point.z - cz);
-    if (distance > radii[sector]) {
-      radii[sector] = distance;
-      rimHeights[sector] = point.y;
-    }
-  }
-  // Fill empty sectors from their neighbours, smooth, keep a little overlap.
-  for (let pass = 0; pass < WALKWAY_SECTORS; pass += 1) {
-    for (let index = 0; index < WALKWAY_SECTORS; index += 1) {
-      if (radii[index] > 0) continue;
-      const before = radii[(index + WALKWAY_SECTORS - 1) % WALKWAY_SECTORS];
-      const after = radii[(index + 1) % WALKWAY_SECTORS];
-      if (before > 0 || after > 0) radii[index] = Math.max(before, after);
-    }
-  }
-  const smooth = radii.map((radius, index) => {
-    const before = radii[(index + WALKWAY_SECTORS - 1) % WALKWAY_SECTORS];
-    const after = radii[(index + 1) % WALKWAY_SECTORS];
-    return Math.max(0.5, (before + radius * 2 + after) / 4 - 0.2);
-  });
-  const levels = rimHeights.filter((height) => Number.isFinite(height)).sort((a, b) => a - b);
-  // Level with the upper rim, so the walkway is never buried in the hill.
-  const level = levels[Math.floor(levels.length * 0.8)] + 0.04;
-
-  const positions: number[] = [];
-  const uvs: number[] = [];
-  const indices: number[] = [];
-  for (let index = 0; index <= WALKWAY_SECTORS; index += 1) {
-    const sector = index % WALKWAY_SECTORS;
-    const angle = -Math.PI + ((sector + 0.5) / WALKWAY_SECTORS) * Math.PI * 2;
-    const inner = smooth[sector];
-    const outer = inner + WALKWAY_WIDTH;
-    positions.push(Math.cos(angle) * inner, 0, Math.sin(angle) * inner);
-    positions.push(Math.cos(angle) * outer, 0, Math.sin(angle) * outer);
-    const along = (index / WALKWAY_SECTORS) * 2 * Math.PI * (inner + WALKWAY_WIDTH / 2);
-    uvs.push(along / 1.2, 0, along / 1.2, 1);
-    if (index < WALKWAY_SECTORS) {
-      const a = index * 2;
-      indices.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("uv", new Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  // The walk itself is invisible: the planks on it are the bridges' own
-  // (AO, 3 Dec 2026: no brown wood, all like the new pink-purple bridges).
-  const deck = new Mesh(geometry, new MeshBasicMaterial({ visible: false, side: DoubleSide }));
-  deck.userData.roam = true;
-  const group = new Group();
-  group.position.set(cx, level, cz);
-  group.add(deck);
-  const innerAt = (angle: number) => {
-    const f = ((angle + Math.PI) / (Math.PI * 2)) * WALKWAY_SECTORS - 0.5;
-    const i0 = ((Math.floor(f) % WALKWAY_SECTORS) + WALKWAY_SECTORS) % WALKWAY_SECTORS;
-    const i1 = (i0 + 1) % WALKWAY_SECTORS;
-    const t = f - Math.floor(f);
-    return smooth[i0] * (1 - t) + smooth[i1] * t;
-  };
-  const meanRadius = smooth.reduce((sum, radius) => sum + radius, 0) / smooth.length + WALKWAY_WIDTH / 2;
-  const plankCount = Math.max(12, Math.floor((Math.PI * 2 * meanRadius) / 0.42));
-  for (let index = 0; index < plankCount; index += 1) {
-    const angle = -Math.PI + ((index + 0.5) / plankCount) * Math.PI * 2 + (jitter(index, 8) - 0.5) * 0.03;
-    const middle = innerAt(angle) + WALKWAY_WIDTH / 2 + (jitter(index, 9) - 0.5) * 0.06;
-    const plank = kit
-      ? new Mesh(kit.plank, kit.plankMaterial)
-      : new Mesh(new BoxGeometry(1, 1, 1), WOOD_PLANK);
-    plank.scale.set(WALKWAY_WIDTH * (0.92 + jitter(index, 10) * 0.08), 0.1, 0.3 + jitter(index, 11) * 0.05);
-    plank.position.set(Math.cos(angle) * middle, -0.05 - jitter(index, 12) * 0.02, Math.sin(angle) * middle);
-    plank.rotation.set(0, -angle + (jitter(index, 13) - 0.5) * 0.1, (jitter(index, 14) - 0.5) * 0.05);
-    plank.userData.passUnder = true;
-    group.add(plank);
-  }
-  deck.userData.railed = true;
-  // Posts along the outer edge, rope rail on top; gaps where bridges join.
-  const finishRail = (openings: Array<{ x: number; z: number }>) => {
-    const postGeometry = new CylinderGeometry(0.06, 0.07, 1.6, 8);
-    const points = smooth.map((inner, sector) => {
-      const angle = -Math.PI + ((sector + 0.5) / WALKWAY_SECTORS) * Math.PI * 2;
-      const outer = inner + WALKWAY_WIDTH - 0.05;
-      return new Vector3(Math.cos(angle) * outer, 0.6, Math.sin(angle) * outer);
-    });
-    const open = points.map((point) =>
-      openings.some((gap) => Math.hypot(point.x + cx - gap.x, point.z + cz - gap.z) < 1.25),
-    );
-    points.forEach((point, sector) => {
-      if (sector % 3 !== 0 || open[sector]) return;
-      const post = paintedWithKit(postGeometry.clone(), kit, WOOD_DARK);
-      post.position.set(point.x, -0.2, point.z);
-      post.castShadow = true;
-      group.add(post);
-    });
-    // Runs of closed sectors, each its own rope.
-    const addRope = (run: Vector3[], closed: boolean) => {
-      if (run.length < 2) return;
-      group.add(makeRope(run, 0.025, kit, closed));
-    };
-    const firstOpen = open.indexOf(true);
-    if (firstOpen === -1) {
-      addRope(points, true);
-      return;
-    }
-    let run: Vector3[] = [];
-    for (let step = 1; step <= WALKWAY_SECTORS; step += 1) {
-      const sector = (firstOpen + step) % WALKWAY_SECTORS;
-      if (open[sector]) {
-        addRope(run, false);
-        run = [];
-      } else {
-        run.push(points[sector]);
-      }
-    }
-    addRope(run, false);
-  };
-  return { group, deck, finishRail };
-}
-
-/** Is the straight line a-b (world x/z) clear of every island but its own two ends? */
-function bridgeLineIsClear(a: Landing, b: Landing, skip: IslandNode[], all: IslandNode[]) {
-  for (let step = 1; step < 10; step += 1) {
-    const t = step / 10;
-    const x = a.x + (b.x - a.x) * t;
-    const z = a.z + (b.z - a.z) * t;
-    for (const node of all) {
-      if (skip.includes(node)) continue;
-      const box = node.box;
-      if (x > box.min.x + 0.3 && x < box.max.x - 0.3 && z > box.min.z + 0.3 && z < box.max.z - 0.3) {
-        return false;
-      }
-    }
-  }
-  return true;
-}
 
 /** Debug info about the last built loft world: `window.__loftWorld`. */
 const publishLoftWorld = (info: unknown) => {
@@ -1200,106 +673,10 @@ const publishLoftWorld = (info: unknown) => {
 function buildIslandLinks(
   root: THREE.Group,
   spinners: Spinner[],
-  hillList: Array<[string, THREE.Mesh]>,
-  work: { mesh: THREE.Mesh; flatRadius: number } | null,
+  work: { mesh: THREE.Mesh; flatRadius: number; bridgeAngle: number | null } | null,
 ) {
   const [deckX, deckZ] = LOFT_DECK_CENTER;
-    // Every island as a node; bridges = shortest tree joining them all.
-    // Everything solid a ray from above could hit (houses, windmill, the islands).
-    const collectBlockers = () => {
-      const list: THREE.Object3D[] = [];
-      root.updateWorldMatrix(true, true);
-      root.traverse((child) => {
-        const mesh = child as THREE.Mesh;
-        if (!mesh.isMesh || isSkyMesh(mesh) || isLooseMesh(mesh) || !isShown(mesh)) return;
-        list.push(mesh);
-      });
-      return list;
-    };
-    const bridgeKit = findBridgeKit(root);
-    // Small hill tops get a wooden walkway round them, so there is room to walk.
-    const hillBlockers = collectBlockers();
-    const walkwayInfo: Record<string, number> = {};
-    const walkways: Array<NonNullable<ReturnType<typeof makeHillWalkway>>> = [];
-    const bridgeEnds: Array<{ x: number; z: number }> = [];
-    const nodes: IslandNode[] = hillList.map(([key, mesh]) => {
-      const surfaces: THREE.Object3D[] = [mesh];
-      const top = sampleHillTop(mesh, hillBlockers, 0.25);
-      walkwayInfo[`hill_${key}`] = top.length;
-      // Under ~6 m² of open flat top: too small to walk about on.
-      if (top.length * 0.0625 < 6) {
-        const walkway = makeHillWalkway(top, bridgeKit);
-        if (walkway) {
-          root.add(walkway.group);
-          surfaces.push(walkway.deck);
-          walkways.push(walkway);
-        }
-      }
-      return { key: `hill_${key}`, mesh, surfaces, box: new Box3().setFromObject(mesh) };
-    });
-    if (work) {
-      nodes.push({ key: "work", mesh: work.mesh, surfaces: [work.mesh], box: new Box3().setFromObject(work.mesh) });
-    }
-    const centreOf = (node: IslandNode) => node.box.getCenter(new Vector3());
-    type Edge = { a: number; b: number; from: Landing; to: Landing; cost: number };
-    const edges: Edge[] = [];
-    const rejected: string[] = [];
-    const blockers = collectBlockers();
-    for (let i = 0; i < nodes.length; i += 1) {
-      for (let j = i + 1; j < nodes.length; j += 1) {
-        const cj = centreOf(nodes[j]);
-        const roughFrom = findEdgeLanding(nodes[i].surfaces, cj.x, cj.z, blockers);
-        const to = roughFrom ? findEdgeLanding(nodes[j].surfaces, roughFrom.x, roughFrom.z, blockers) : null;
-        const from = to ? findEdgeLanding(nodes[i].surfaces, to.x, to.z, blockers) : null;
-        const pair = `${nodes[i].key}-${nodes[j].key}`;
-        if (!from || !to) {
-          rejected.push(`${pair}: no landing`);
-          continue;
-        }
-        const run = Math.hypot(to.x - from.x, to.z - from.z);
-        const rise = Math.abs(to.y - from.y);
-        // Too steep to walk (agents step at most ~0.75 per 0.45).
-        if (rise > run * 1.2) {
-          rejected.push(`${pair}: steep ${rise.toFixed(1)}/${run.toFixed(1)}`);
-          continue;
-        }
-        if (!bridgeLineIsClear(from, to, [nodes[i], nodes[j]], nodes)) {
-          rejected.push(`${pair}: crosses an island`);
-          continue;
-        }
-        edges.push({ a: i, b: j, from, to, cost: run + rise * 2 });
-      }
-    }
-    edges.sort((one, two) => one.cost - two.cost);
-    const parent = nodes.map((_, index) => index);
-    const findRoot = (index: number): number =>
-      parent[index] === index ? index : (parent[index] = findRoot(parent[index]));
-    const built: Array<{ from: string; to: string; length: number; rise: number }> = [];
-    for (const edge of edges) {
-      const ra = findRoot(edge.a);
-      const rb = findRoot(edge.b);
-      if (ra === rb) continue;
-      parent[ra] = rb;
-      const from = new Vector3(edge.from.x, edge.from.y, edge.from.z);
-      const to = new Vector3(edge.to.x, edge.to.y, edge.to.z);
-      root.add(makeBridge(from, to, bridgeKit));
-      bridgeEnds.push({ x: edge.from.x, z: edge.from.z }, { x: edge.to.x, z: edge.to.z });
-      built.push({
-        from: nodes[edge.a].key,
-        to: nodes[edge.b].key,
-        length: Number(from.distanceTo(to).toFixed(2)),
-        rise: Number(Math.abs(to.y - from.y).toFixed(2)),
-      });
-      // The arch stands at the work island's end of its bridge(s).
-      const workIndex = nodes.findIndex((node) => node.key === "work");
-      if (edge.a === workIndex || edge.b === workIndex) {
-        const head = edge.a === workIndex ? edge.from : edge.to;
-        // (No arch: AO, 3 Dec 2026 — it crowded the bridge head.)
-        (root.userData.bridgeAngles ??= []).push(Math.atan2(head.z - deckZ, head.x - deckX));
-      }
-    }
-
-    for (const walkway of walkways) walkway.finishRail(bridgeEnds);
+    root.userData.bridgeAngles = work?.bridgeAngle == null ? [] : [work.bridgeAngle];
 
     // Star lamps round the work island's top, crystals between them.
     const bridgeAngles: number[] = root.userData.bridgeAngles ?? [];
@@ -1309,11 +686,9 @@ function buildIslandLinks(
         if (delta > Math.PI) delta = Math.PI * 2 - delta;
         return delta > 0.45;
       });
-    let lights = 0;
     for (const angle of LOFT_LAMP_ANGLES) {
       if (!awayFromBridges(angle)) continue;
-      const lamp = makeStarLamp(spinners, lights < 4);
-      lights += 1;
+      const lamp = makeStarLamp(spinners);
       lamp.position.set(
         deckX + Math.cos(angle) * LOFT_LAMP_RING,
         0,
@@ -1337,11 +712,7 @@ function buildIslandLinks(
     }
 
     publishLoftWorld({
-      bridges: built,
-      rejected,
-      hillTopSamples: walkwayInfo,
-      bridgeKit: Boolean(bridgeKit),
-      nodes: nodes.map((node) => node.key),
+      bridgeAngles,
       workFlatRadius: work?.flatRadius,
     });
 }
@@ -1375,14 +746,69 @@ const loftTrace = (step: string) => {
 };
 
 /** The islands, fish and work island (no bridges yet), from the loaded model. */
-function buildLoftWorld(scene: THREE.Object3D) {
+/**
+ * The work island and its one bridge from loft-work.glb (made in Blender, in
+ * scene units, so added as is). The island wears the hills' own material; the
+ * bridge casts no shadow; an invisible strip on the planks is what agents walk.
+ */
+function addWorkPieces(
+  root: THREE.Group,
+  scene: THREE.Object3D,
+  hillMaterial: THREE.Material | THREE.Material[] | undefined,
+): { mesh: THREE.Mesh; bottomY: number; flatRadius: number; bridgeAngle: number | null } | null {
+  const pieces = scene.clone(true);
+  const found: { island?: THREE.Mesh; walk?: THREE.Mesh } = {};
+  pieces.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    if (mesh.name.startsWith("loft_work_island")) {
+      found.island = mesh;
+      if (hillMaterial) mesh.material = hillMaterial;
+      mesh.userData.walkable = true;
+      mesh.receiveShadow = true;
+      mesh.castShadow = true;
+    } else if (mesh.name.startsWith("loft_work_bridge_walk")) {
+      found.walk = mesh;
+      mesh.material = new MeshBasicMaterial({ visible: false });
+      mesh.userData.walkable = true;
+      mesh.userData.railed = true;
+    } else {
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      mesh.userData.passUnder = true; // the walk strip above the planks is the ground
+    }
+  });
+  root.add(pieces);
+  pieces.updateWorldMatrix(true, true);
+  const island = found.island;
+  if (!island) return null;
+  island.geometry.computeBoundingBox();
+  const bottomY = new Box3().setFromObject(island).min.y;
+  // The bridge's head on the work island: the walk point nearest the deck centre.
+  let bridgeAngle: number | null = null;
+  if (found.walk) {
+    const [deckX, deckZ] = LOFT_DECK_CENTER;
+    const position = found.walk.geometry.getAttribute("position");
+    const point = new Vector3();
+    let best = Infinity;
+    for (let index = 0; index < position.count; index += 1) {
+      point.fromBufferAttribute(position, index).applyMatrix4(found.walk.matrixWorld);
+      const distance = Math.hypot(point.x - deckX, point.z - deckZ);
+      if (distance < best) {
+        best = distance;
+        bridgeAngle = Math.atan2(point.z - deckZ, point.x - deckX);
+      }
+    }
+  }
+  return { mesh: island, bottomY, flatRadius: LOFT_DECK_RADIUS, bridgeAngle };
+}
+
+function buildLoftWorld(scene: THREE.Object3D, workScene: THREE.Object3D) {
     const root = new Group();
     const spinners: Spinner[] = [];
     const islands = cloneSkinned(scene);
     islands.userData.isIslandsRoot = true;
     islands.traverse((child) => {
-      // The model's own rope bridge is too narrow to walk: a wider one replaces it.
-      if (child.name === "bridge" && /hill_3/.test(child.parent?.name ?? "")) child.visible = false;
       const mesh = child as THREE.Mesh;
       if (!mesh.isMesh) return;
       if (isSkyMesh(mesh)) mesh.visible = false;
@@ -1415,22 +841,19 @@ function buildLoftWorld(scene: THREE.Object3D) {
       if (match) hills[match[1]] = mesh;
     });
 
-    // The work island, its top at y = 0.
+    // The work island (top at y = 0) and its bridge, from the Blender file.
     const [deckX, deckZ] = LOFT_DECK_CENTER;
     const template = hills["2"] ?? Object.values(hills)[0];
-    const work = template ? makeWorkIsland(template) : null;
+    const work = addWorkPieces(root, workScene, template?.material);
     if (work) {
-      work.mesh.position.set(deckX, 0, deckZ);
-      root.add(work.mesh);
       const clouds = makeStarryClouds(work.bottomY * 0.82, LOFT_DECK_RADIUS * 0.32);
       clouds.position.set(deckX, 0, deckZ);
       root.add(clouds);
     }
 
     // Level the islands with the work island at the hill nearest to it.
-    const hillList = Object.entries(hills).sort(([a], [b]) => a.localeCompare(b));
-    const nearest = hillList
-      .map(([, mesh]) => findHillLanding(mesh, deckX, deckZ))
+    const nearest = Object.values(hills)
+      .map((mesh) => findHillLanding(mesh, deckX, deckZ))
       .filter((landing): landing is Landing => landing !== null)
       .sort(
         (one, two) =>
@@ -1442,7 +865,7 @@ function buildLoftWorld(scene: THREE.Object3D) {
     }
 
     loftTrace("islands memo end");
-    return { root, islands, spinners, hillList, work };
+    return { root, islands, spinners, work };
 }
 
 /**
@@ -1461,18 +884,22 @@ function LoftWorld() {
     const added: THREE.Object3D[] = [];
     const loader = new GLTFLoader();
     loftTrace("world load start");
-    Promise.all([loader.loadAsync(LOFT_SKY_URL), loader.loadAsync(LOFT_CLOUD_STATION_URL)])
-      .then(([sky, station]) => {
+    Promise.all([
+      loader.loadAsync(LOFT_SKY_URL),
+      loader.loadAsync(LOFT_CLOUD_STATION_URL),
+      loader.loadAsync(LOFT_WORK_URL),
+    ])
+      .then(([sky, station, workPieces]) => {
         if (cancelled || !holder) return;
         loftTrace("world loaded");
         const skyObject = buildLoftSky(sky.scene);
         holder.add(skyObject);
         added.push(skyObject);
-        const world = buildLoftWorld(station.scene);
+        const world = buildLoftWorld(station.scene, workPieces.scene);
         holder.add(world.root);
         added.push(world.root);
         holder.updateWorldMatrix(true, true);
-        buildIslandLinksOnce(world.root, world.spinners, world.hillList, world.work);
+        buildIslandLinksOnce(world.root, world.spinners, world.work);
         loftTrace("world links built");
         const { heights, kinds } = measureIslandGround(world.root);
         setLoftIslandGround(heights, kinds);
