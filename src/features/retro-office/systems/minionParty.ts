@@ -57,6 +57,7 @@ const isFree = (agent: RenderAgent) =>
   agent.status !== "working" &&
   agent.pingPongUntil === undefined &&
   agent.conversationGroupId === undefined &&
+  agent.loftHuddleId === undefined &&
   agent.interactionTarget === undefined;
 
 const centroid = (agents: RenderAgent[]) => ({

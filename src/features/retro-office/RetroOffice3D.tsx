@@ -174,7 +174,6 @@ import {
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
 import { buildLoftDeckFurniture } from "@/features/retro-office/core/loftDeck";
 import {
-  getLoftGroundY,
   getLoftIslandVersion,
   isLoftIslandReady,
   pickLoftRoamPoint,
@@ -186,6 +185,14 @@ import {
   applyMinionParty,
   createMinionPartyState,
 } from "@/features/retro-office/systems/minionParty";
+import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/systems/loftHuddle";
+import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
+import {
+  LOFT_OVERVIEW_ZOOM,
+  LoftCameraBar,
+  LoftCameraDirector,
+  setLoftShot,
+} from "@/features/retro-office/systems/loftCamera";
 import { ConversationChatterAudio } from "@/features/retro-office/systems/conversationChatterAudio";
 import {
   loadFurniture,
@@ -971,6 +978,7 @@ function useAgentTick(
 ) {
   const renderAgentsRef = useRef<RenderAgent[]>([]);
   const minionPartyRef = useRef(createMinionPartyState());
+  const loftHuddleRef = useRef(createLoftHuddleState());
   const renderAgentLookupRef = useRef<Map<string, RenderAgent>>(new Map());
   const deskByAgentRef = useRef<Map<string, number>>(new Map());
   const gymByAgentRef = useRef<Map<string, number>>(new Map());
@@ -2587,7 +2595,11 @@ function useAgentTick(
       grid,
       partyRef: minionPartyRef,
     });
-    const movedWithCollisions = applyAgentCollisionBumps({ agents: partied, now });
+    // Loft: free agents on the hill tops gather in small chat circles.
+    const huddled = IS_LOFT_STYLE
+      ? applyLoftHuddle({ agents: partied, now, grid, huddleRef: loftHuddleRef })
+      : partied;
+    const movedWithCollisions = applyAgentCollisionBumps({ agents: huddled, now });
 
     renderAgentsRef.current = movedWithCollisions;
     const renderAgentLookup = renderAgentLookupRef.current;
@@ -3298,7 +3310,7 @@ export function RetroOffice3D({
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
   // Loft pulls back a little so the whole round island and its dome are in view.
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? 27 : 56;
+  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : IS_LOFT_STYLE ? LOFT_OVERVIEW_ZOOM : 56;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3685,9 +3697,14 @@ export function RetroOffice3D({
     (agentId: string) => {
       const agent = renderAgentLookupRef.current.get(agentId);
       if (!agent || !orbitRef.current) return;
-      const [wx, , wz] = toWorld(agent.x, agent.y);
-      orbitRef.current.target.set(wx, IS_LOFT_STYLE ? getLoftGroundY(agent.x, agent.y) : 0, wz);
-      orbitRef.current.update();
+      if (IS_LOFT_STYLE) {
+        // Loft: ease the camera onto the agent and keep it in view as it walks.
+        setLoftShot("agent", agentId);
+      } else {
+        const [wx, , wz] = toWorld(agent.x, agent.y);
+        orbitRef.current.target.set(wx, 0, wz);
+        orbitRef.current.update();
+      }
       onAgentChatSelect?.(agentId);
     },
     [onAgentChatSelect, renderAgentLookupRef],
@@ -6044,6 +6061,17 @@ export function RetroOffice3D({
               focusPointRef={followFocusPointRef}
             />
 
+            {IS_LOFT_STYLE ? (
+              <>
+                <LoftCameraDirector
+                  orbitRef={orbitRef}
+                  agentLookupRef={renderAgentLookupRef}
+                  disabled={followAgentId !== null || editMode}
+                />
+                <LoftHuddleEffects agentLookupRef={renderAgentLookupRef} />
+              </>
+            ) : null}
+
             {/* E3 Idea 3: Spotlight effect on agent chip click. */}
             <SceneSpotlightEffect
               agentId={spotlightAgentId}
@@ -6643,6 +6671,9 @@ export function RetroOffice3D({
         ) : null}
       </div>
 
+      {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
+      {IS_LOFT_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
+
       {/* New Idea 2: Camera preset buttons — top left. */}
       {!readOnly && !immersiveOverlayActive ? (
         <div className="absolute top-3 left-3 z-20 flex flex-col items-start gap-2">
@@ -6765,6 +6796,7 @@ export function RetroOffice3D({
                     onMouseLeave={handleAgentUnhover}
                     onClick={() => {
                       setSpotlightAgentId(agent.id);
+                      if (IS_LOFT_STYLE) setLoftShot("agent", agent.id);
                       if (!isRemoteAgent) {
                         onAgentEdit?.(agent.id);
                       }

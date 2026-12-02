@@ -19,10 +19,13 @@ export const ISLAND_ROWS = Math.ceil(CANVAS_H / ISLAND_CELL);
 
 /** Height change (world units) between neighbouring cells still walked over. */
 const MAX_STEP = 0.55;
+/** Bridges may be ramps: a little steeper step allowed on bridge cells. */
+const MAX_STEP_BRIDGE = 0.75;
 /** Areas smaller than this many cells are ignored (bits of roof, ledges). */
 const MIN_AREA_CELLS = 6;
 
 let heights: Float32Array | null = null; // raw ray heights, NaN = no hill
+let cellKinds: Uint8Array | null = null; // 1 = hill top, 2 = work island / bridge
 let walkable: Uint8Array | null = null; // 1 = agent may stand here
 let areaOf: Int32Array | null = null; // area id per cell, -1 = none
 let areas: number[][] = []; // cell indices per area, largest first
@@ -59,10 +62,17 @@ export function setLoftIslandGround(rawHeights: Float32Array, kinds?: Uint8Array
       const index = cellIndex(column, row);
       const height = rawHeights[index];
       if (Number.isNaN(height)) continue;
+      const kind = kinds?.[index] ?? 1;
+      // Walkways and bridges have rails: no need to keep off their edges.
+      if (kind >= 3) {
+        mask[index] = 1;
+        continue;
+      }
+      const step = kind >= 2 ? MAX_STEP_BRIDGE : MAX_STEP;
       let ok = true;
       for (const [dc, dr] of NEIGHBOURS) {
         const other = rawHeights[cellIndex(column + dc, row + dr)];
-        if (Number.isNaN(other) || Math.abs(other - height) > MAX_STEP) {
+        if (Number.isNaN(other) || Math.abs(other - height) > step) {
           ok = false;
           break;
         }
@@ -90,7 +100,9 @@ export function setLoftIslandGround(rawHeights: Float32Array, kinds?: Uint8Array
         if (nc < 0 || nr < 0 || nc >= ISLAND_COLS || nr >= ISLAND_ROWS) continue;
         const next = cellIndex(nc, nr);
         if (!mask[next] || ids[next] !== -1) continue;
-        if (Math.abs(rawHeights[next] - rawHeights[index]) > MAX_STEP) continue;
+        const linkStep =
+          kinds && (kinds[next] >= 2 || kinds[index] >= 2) ? MAX_STEP_BRIDGE : MAX_STEP;
+        if (Math.abs(rawHeights[next] - rawHeights[index]) > linkStep) continue;
         ids[next] = id;
         stack.push(next);
       }
@@ -109,13 +121,34 @@ export function setLoftIslandGround(rawHeights: Float32Array, kinds?: Uint8Array
     }
   });
   heights = rawHeights;
+  cellKinds = kinds ?? null;
   walkable = finalMask;
   areaOf = finalIds;
   areas = kept;
   hillCellsOfArea = kept.map((cells) =>
-    cells.filter((index) => !kinds || kinds[index] === 1),
+    cells.filter((index) => !kinds || kinds[index] === 1 || kinds[index] === 3),
   );
   version += 1;
+  // Debug peek: `window.__loftNav` in the console.
+  (globalThis as { __loftNav?: unknown }).__loftNav = getLoftNavInfo();
+  // `window.__loftDump()`: the grid as text (. none, x ground not walkable,
+  // a-z walkable area, upper case = hill top).
+  (globalThis as { __loftDump?: () => string }).__loftDump = () => {
+    const lines: string[] = [];
+    for (let row = 0; row < ISLAND_ROWS; row += 1) {
+      let line = "";
+      for (let column = 0; column < ISLAND_COLS; column += 1) {
+        const index = cellIndex(column, row);
+        if (finalIds[index] >= 0) {
+          const letter = String.fromCharCode(97 + (finalIds[index] % 26));
+          const hill = kinds && (kinds[index] === 1 || kinds[index] === 3);
+          line += hill ? letter.toUpperCase() : letter;
+        } else line += Number.isNaN(rawHeights[index]) ? "." : "x";
+      }
+      if (/[^.]/.test(line)) lines.push(`${String(row).padStart(2)} ${line}`);
+    }
+    return lines.join(String.fromCharCode(10));
+  };
 }
 
 export const isLoftIslandReady = () => walkable !== null;
@@ -176,9 +209,32 @@ export function getLoftGroundY(x: number, y: number): number {
   if (!heights || !walkable) return 0;
   const { c, r } = toCell(x, y);
   const here = cellIndex(c, r);
-  if (walkable[here]) return heights[here];
-  const index = nearestWalkableIndex(x, y);
-  return index === -1 ? 0 : heights[index];
+  if (!walkable[here]) {
+    const index = nearestWalkableIndex(x, y);
+    return index === -1 ? 0 : heights[index];
+  }
+  // Blend the four nearest cell centres (on the same level) so agents glide
+  // down a bridge's sag instead of stepping cell by cell.
+  const base = heights[here];
+  const fx = x / ISLAND_CELL - 0.5;
+  const fy = y / ISLAND_CELL - 0.5;
+  const c0 = Math.floor(fx);
+  const r0 = Math.floor(fy);
+  const tx = fx - c0;
+  const ty = fy - r0;
+  let sum = 0;
+  let weights = 0;
+  for (const [dc, dr] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) {
+    const column = c0 + dc;
+    const row = r0 + dr;
+    if (column < 0 || row < 0 || column >= ISLAND_COLS || row >= ISLAND_ROWS) continue;
+    const index = cellIndex(column, row);
+    if (!walkable[index] || Math.abs(heights[index] - base) > 0.8) continue;
+    const weight = (dc ? tx : 1 - tx) * (dr ? ty : 1 - ty);
+    sum += heights[index] * weight;
+    weights += weight;
+  }
+  return weights > 0.001 ? sum / weights : base;
 }
 
 const randomCellOf = (cells: number[]) => {
@@ -211,4 +267,38 @@ export function pickLoftSpawnPoint(): { x: number; y: number } | null {
   if (areas.length === 0) return null;
   const hills = hillCellsOfArea[0];
   return randomCellOf(hills.length > 0 ? hills : areas[0]);
+}
+
+/** True when the canvas point stands on walkable island ground. */
+export function isLoftPointWalkable(x: number, y: number): boolean {
+  if (!walkable) return false;
+  const { c, r } = toCell(x, y);
+  return isLoftIslandCellWalkable(c, r);
+}
+
+/** True when the canvas point is on a walkable hill top (not the work island or a bridge). */
+export function isLoftHillPoint(x: number, y: number): boolean {
+  if (!isLoftPointWalkable(x, y)) return false;
+  if (!cellKinds) return true;
+  const { c, r } = toCell(x, y);
+  const kind = cellKinds[cellIndex(c, r)];
+  return kind === 1 || kind === 3;
+}
+
+/** A random walkable hill-top point, anywhere on the connected islands. */
+export function pickLoftHillPoint(): { x: number; y: number } | null {
+  if (areas.length === 0) return null;
+  const hills = hillCellsOfArea[0];
+  return hills.length > 0 ? randomCellOf(hills) : null;
+}
+
+/** Debug summary of the walkable ground: area sizes (cells), largest first. */
+export function getLoftNavInfo() {
+  return {
+    ready: walkable !== null,
+    areas: areas.map((cells, index) => ({
+      cells: cells.length,
+      hillCells: hillCellsOfArea[index]?.length ?? 0,
+    })),
+  };
 }

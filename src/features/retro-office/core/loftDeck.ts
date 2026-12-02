@@ -22,27 +22,32 @@ export const LOFT_ISLANDS_CENTER: [number, number] = [-6.4, 3.6];
 export const LOFT_ISLANDS_WIDTH = 17;
 
 /** The deck: centre and radius. Keep centre + radius inside ±15.3. */
-export const LOFT_DECK_CENTER: [number, number] = [7.6, -7.2];
-export const LOFT_DECK_RADIUS = 6.2;
+export const LOFT_DECK_CENTER: [number, number] = [8.6, -7.8];
+/**
+ * Radius of the work island's flat top (world units). The island itself is a
+ * copy of the cloud station's round hill (hill_2), scaled so its flattened
+ * top is this wide; its sloping sides reach a little further out.
+ */
+export const LOFT_DECK_RADIUS = 5.3;
 
 /** Camera looks between the islands and the deck. */
-export const LOFT_CAMERA_XZ: [number, number] = [0.6, -1.6];
+export const LOFT_CAMERA_XZ: [number, number] = [1.2, -2.0];
 
 /** Agents are drawn this much bigger in loft (desks are real size). */
 export const LOFT_AGENT_SCALE = 1.5;
 
 /**
- * The minimal desk (white frame, natural wood top), drawn from primitives.
+ * The celestial desk (dark wood, gold trim, holographic screen), drawn from primitives.
  * Relative to the chair's centre the desk top spans x DESK_X and z DESK_Z;
  * the chair faces south (+z) to the monitor.
  */
 export const LOFT_DESK_SPAN = {
-  x: [-0.85, 0.65] as [number, number],
-  z: [0.2, 0.9] as [number, number],
+  x: [-0.8, 0.6] as [number, number],
+  z: [0.2, 0.85] as [number, number],
 };
 
-const DESK_PITCH_X = 2.3;
-const DESK_ROW_Z = [-2.0, 0.9];
+const DESK_PITCH_X = 2.1;
+const DESK_ROW_Z = [-1.7, 0.9];
 const DESKS_PER_ROW = 4;
 
 /** Chair centres of the desks (world x, z), row by row, west to east. */
@@ -53,12 +58,14 @@ export const LOFT_DESK_SEATS: Array<[number, number]> = DESK_ROW_Z.flatMap((rowZ
   ]),
 );
 
-/** Small potted plants on the deck (world x, z): decor only, not blocked. */
-export const LOFT_DECK_PLANTS: Array<[number, number]> = [
-  [LOFT_DECK_CENTER[0] - 4.9, LOFT_DECK_CENTER[1] - 0.5],
-  [LOFT_DECK_CENTER[0] + 4.9, LOFT_DECK_CENTER[1] - 0.5],
-  [LOFT_DECK_CENTER[0], LOFT_DECK_CENTER[1] + 3.6],
-];
+/**
+ * Star lamp posts round the edge of the work island's top, as angles (radians,
+ * world x/z: 0 = +x) at LOFT_LAMP_RING from the centre. The bridge's angle is
+ * only known at run time, so a lamp that would stand in the bridge's way is
+ * skipped there.
+ */
+export const LOFT_LAMP_ANGLES = [0.35, 1.6, 2.75, 3.9, 5.1];
+export const LOFT_LAMP_RING = LOFT_DECK_RADIUS - 0.45;
 
 const toCanvas = (worldX: number, worldZ: number) => ({
   x: worldX / SCALE + CANVAS_W / 2,
