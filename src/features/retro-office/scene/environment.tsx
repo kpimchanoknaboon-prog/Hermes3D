@@ -313,19 +313,58 @@ function LoftShell() {
 }
 
 /**
- * Loft style backdrop from the "office sphere" model: its snow shell, scaled
- * in Blender around x 0, z -9.72 (radius ~23 at scale 1) and
- * turning slowly, plus its glowing planet hanging behind the office.
+ * Loft style backdrop: the snow shell from the "office sphere" model, turning
+ * slowly, inside the dreamy lavender sky of the "cloud station" model (AO's
+ * pick, 2 Dec 2026; sky only, no islands or fish). The sky sphere is cut out
+ * of that model in Blender and blown up round the whole scene.
  */
 const LOFT_SNOW_URL = "/office-assets/models/loft/snow.glb";
-const LOFT_PLANET_URL = "/office-assets/models/loft/planet.glb";
+const LOFT_SKY_URL = "/office-assets/models/loft/cloud-sky.glb";
+
+// Cloud station sky sphere: radius ~6.3, centred at (0.08, 0.12, -1.5) in the model.
+const SKY_SCALE = 30;
+const SKY_CENTER: [number, number, number] = [0.08, 0.12, -1.5];
+
+type SkyMesh = {
+  isMesh?: boolean;
+  renderOrder: number;
+  frustumCulled: boolean;
+  material: { depthWrite: boolean; fog: boolean; clone: () => SkyMesh["material"] };
+};
+
+function LoftCloudSky() {
+  const { scene } = useGLTF(LOFT_SKY_URL);
+  const sky = useMemo(() => {
+    const copy = scene.clone(true);
+    copy.traverse((child) => {
+      const mesh = child as unknown as SkyMesh;
+      if (!mesh.isMesh) return;
+      const material = mesh.material.clone();
+      material.depthWrite = false;
+      material.fog = false;
+      mesh.material = material;
+      mesh.renderOrder = -9;
+      mesh.frustumCulled = false;
+    });
+    return copy;
+  }, [scene]);
+  return (
+    <primitive
+      object={sky}
+      position={[
+        LOFT_OFFICE_CENTER_X - SKY_CENTER[0] * SKY_SCALE,
+        -SKY_CENTER[1] * SKY_SCALE,
+        LOFT_OFFICE_CENTER_Z - SKY_CENTER[2] * SKY_SCALE,
+      ]}
+      scale={SKY_SCALE}
+    />
+  );
+}
 
 function LoftBackdrop() {
   const snow = useGLTF(LOFT_SNOW_URL).scene;
-  const planet = useGLTF(LOFT_PLANET_URL).scene;
   const spin = useRef<THREE.Group>(null);
   const snowShell = useMemo(() => snow.clone(true), [snow]);
-  const planetBody = useMemo(() => planet.clone(true), [planet]);
   useFrame((_, delta) => {
     if (spin.current) spin.current.rotation.y += delta * 0.02;
   });
@@ -336,7 +375,9 @@ function LoftBackdrop() {
           <primitive object={snowShell} position={[0, 0, -LOFT_OFFICE_CENTER_Z]} />
         </group>
       </group>
-      <primitive object={planetBody} position={[LOFT_OFFICE_CENTER_X - 14, 6, LOFT_OFFICE_CENTER_Z - 16]} scale={5} />
+      <Suspense fallback={null}>
+        <LoftCloudSky />
+      </Suspense>
     </group>
   );
 }
