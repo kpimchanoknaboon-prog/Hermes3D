@@ -176,6 +176,7 @@ import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
 import { buildLoftDeckFurniture } from "@/features/retro-office/core/loftDeck";
 import {
   buildSkyDeskFurniture,
+  pickSkyLandmarkPoint,
   SKY_CAMERA_TARGET,
   SKY_OVERVIEW_ZOOM,
 } from "@/features/retro-office/core/skyStation";
@@ -193,6 +194,8 @@ import {
 } from "@/features/retro-office/systems/minionParty";
 import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/systems/loftHuddle";
 import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
+import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
+import { SkyAgentCard } from "@/features/retro-office/objects/skyAgentCard";
 import {
   LOFT_OVERVIEW_ZOOM,
   LoftCameraBar,
@@ -1020,6 +1023,8 @@ function useAgentTick(
   );
   const pickRoamPoint = useCallback((agentId: string, fromX = 0, fromY = 0) => {
     if (IS_ISLAND_STYLE) {
+      // Sky Station: half the walks go to see a landmark (windmill, tower...).
+      if (IS_SKY_STYLE && Math.random() < 0.5) return pickSkyLandmarkPoint();
       const point = pickLoftRoamPoint(fromX, fromY);
       if (point) return point;
     }
@@ -1210,7 +1215,11 @@ function useAgentTick(
         );
         nextQaRef.current += 1;
       }
-      const explicitDeskHold = Boolean(deskHoldByAgentId[agent.id]);
+      // Test switch (Sky Station): window.__skyDeskTest = true sends everyone to a desk.
+      const explicitDeskHold =
+        Boolean(deskHoldByAgentId[agent.id]) ||
+        (IS_SKY_STYLE &&
+          (globalThis as { __skyDeskTest?: boolean }).__skyDeskTest === true);
       // Loft has no gym or QA lab (compact office), so those trips are skipped there.
       const explicitGymHold = !IS_ISLAND_STYLE && Boolean(gymHoldByAgentId[agent.id]);
       const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]);
@@ -6083,6 +6092,7 @@ export function RetroOffice3D({
                   disabled={followAgentId !== null || editMode}
                 />
                 <LoftHuddleEffects agentLookupRef={renderAgentLookupRef} />
+                {IS_SKY_STYLE ? <SkyDeskMagic agentLookupRef={renderAgentLookupRef} /> : null}
               </>
             ) : null}
 
@@ -6688,6 +6698,9 @@ export function RetroOffice3D({
 
       {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
       {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
+      {IS_SKY_STYLE && !immersiveOverlayActive ? (
+        <SkyAgentCard agentLookupRef={renderAgentLookupRef} />
+      ) : null}
 
       {/* New Idea 2: Camera preset buttons — top left. */}
       {!readOnly && !immersiveOverlayActive ? (

@@ -73,6 +73,15 @@ const subscribe = (listener: () => void) => {
   return () => listeners.delete(listener);
 };
 const getShot = () => command?.shot ?? null;
+const getFollowedAgentId = () =>
+  command?.shot === "agent" ? (command.agentId ?? null) : null;
+
+/** The agent the camera is following after a click, or null. */
+export const useLoftFollowedAgentId = () =>
+  useSyncExternalStore(subscribe, getFollowedAgentId, () => null);
+
+/** Stop following the agent and go back to the overview. */
+export const stopLoftFollow = () => setLoftShot("overview");
 
 type OrbitLike = { target: THREE.Vector3; update: () => void };
 

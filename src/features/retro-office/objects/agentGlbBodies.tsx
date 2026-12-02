@@ -5,6 +5,7 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 
 /**
  * Optional GLB bodies for specific agents, matched by display name
@@ -206,6 +207,44 @@ export function AgentGlbBody({
     // Big happy grin while dancing (eases in and out).
     smileRef.current += ((dancing ? 1 : 0) - smileRef.current) * Math.min(1, delta * 6);
     face.apply(blink, mouth, currentClip.current?.toLowerCase() ?? "", smileRef.current);
+  });
+
+  // Sky Station: seated agents type. Small alternating wiggles of the
+  // forearms and hands, layered on the sit pose after the mixer has run.
+  const typingBones = useMemo(() => {
+    if (!IS_SKY_STYLE) return [];
+    // Only bones the sit clip drives: the mixer resets them every frame, so
+    // the wiggle added on top never builds up.
+    const sitName = names.find((candidate) => candidate.toLowerCase() === "sit");
+    const sitClip = sitName ? actions[sitName]?.getClip() : undefined;
+    if (!sitClip) return [];
+    const driven = new Set(sitClip.tracks.map((track) => track.name.split(".")[0]));
+    const found: Array<{ bone: THREE.Object3D; side: number; hand: boolean }> = [];
+    model.traverse((child) => {
+      if (!(child as THREE.Bone).isBone || !driven.has(child.name)) return;
+      const name = child.name.toLowerCase();
+      const side = name.includes("left") ? 1 : name.includes("right") ? -1 : 0;
+      if (!side) return;
+      if (/fore_?arm/.test(name)) found.push({ bone: child, side, hand: false });
+      else if (/hand$/.test(name)) found.push({ bone: child, side, hand: true });
+    });
+    return found;
+  }, [model, names, actions]);
+  const typingLevel = useRef(0);
+  useFrame(({ clock }, delta) => {
+    if (typingBones.length === 0) return;
+    const seated = currentClip.current?.toLowerCase() === "sit";
+    typingLevel.current += ((seated ? 1 : 0) - typingLevel.current) * Math.min(1, delta * 3);
+    if (typingLevel.current < 0.01) return;
+    const t = clock.elapsedTime * variety;
+    for (const { bone, side, hand } of typingBones) {
+      // Each hand taps in bursts, the two hands out of step.
+      const burst = 0.6 + 0.4 * Math.sin(t * 1.3 + side);
+      const tap = Math.sin(t * 13 + (side > 0 ? 0 : Math.PI)) * burst;
+      const amount = (hand ? 0.16 : 0.07) * typingLevel.current;
+      bone.rotation.x += tap * amount;
+      bone.rotation.z += tap * amount * 0.4 * side;
+    }
   });
 
   return <primitive object={fitted} />;

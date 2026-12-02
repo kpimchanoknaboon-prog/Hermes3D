@@ -1,4 +1,5 @@
 import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constants";
+import { snapToLoftIsland } from "@/features/retro-office/core/loftIsland";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
 
 /**
@@ -13,11 +14,9 @@ import type { FurnitureItem } from "@/features/retro-office/core/types";
  * sky-station-ground.json (one height per nav cell), so the page never rays
  * the model, not even once at load.
  *
- * Credits (Sketchfab, used under their licences):
- * - "Fantasy Handpainted Alchemist Desk" by SamSpam_ (CC BY-SA 4.0),
- *   https://sketchfab.com/3d-models/1b64fe492ab04e368c6a090f227b50e8
- * - "Stylized workplace - table-stool" by mnostva (CC BY 4.0),
- *   https://sketchfab.com/3d-models/9840188c3e214587b97b979a0c5b1263
+ * The 4 magical desks (dark purple wood, gold trim, crystal ball, pink-blue
+ * hologram, pastel velvet stool) are modelled in that file (mg_desk /
+ * mg_chair), AO 3 Dec 2026.
  */
 
 export const SKY_STATION_URL = "/models/sky-station.glb";
@@ -35,25 +34,28 @@ export const SKY_CAMERA_TARGET: [number, number, number] = [0, -0.6, 0];
 export const SKY_OVERVIEW_ZOOM = 25;
 
 /**
- * Chair centres (world x, z) of the 8 desk sets on the work island, rows of
- * 2, 3 and 3. Each chair faces +z to its desk. Laid out so every chair can be
- * reached on the nav grid: a gap between the two back desks, a walkway
- * between the rows and a clear aisle from the bridge (z 2.25 to 2.9).
- * Must match the sky_set_* objects in blender/sky-station.blend.
+ * Chair centres (world x, z) of the 4 desk sets on the work island, in an
+ * arc open towards the bridge: two at the back, one forward at each end.
+ * Each chair faces +z to its desk (the end desks are turned 14 degrees in
+ * the model only). Every chair is reachable on the nav grid, and each chair's
+ * nav cell lies outside its desk's (canvas y mod 25 >= 20). Must match the
+ * mg_set_* objects in blender/sky-station.blend.
  */
 export const SKY_DESK_SEATS: Array<[number, number]> = [
-  [-7.6, -0.9],
-  [-5.0, -0.9],
-  [-8.3, 0.9],
-  [-6.3, 0.9],
-  [-4.3, 0.9],
-  [-7.7, 3.2],
-  [-5.8, 3.2],
-  [-3.9, 3.2],
+  [-8.3, 1.3],
+  [-7.2, -0.5],
+  [-5.2, -0.5],
+  [-4.2, 1.3],
 ];
+/** Yaw (radians, about +y) of each desk set in the model. */
+export const SKY_DESK_YAW = [-14, 0, 0, 14].map((deg) => (deg * Math.PI) / 180);
+/** Desk centre from its chair, before the yaw (world z). */
+export const SKY_DESK_OFFSET = 0.48;
+/** Desk top height above the ground under the chair. */
+export const SKY_DESK_TOP = 0.78;
 
 /** Desk top relative to its chair (world units): x span and z span. */
-const DESK_SPAN = { x: [-0.55, 0.55] as [number, number], z: [0.15, 0.9] as [number, number] };
+const DESK_SPAN = { x: [-0.62, 0.62] as [number, number], z: [0.15, 0.81] as [number, number] };
 
 const toCanvas = (worldX: number, worldZ: number) => ({
   x: worldX / SCALE + CANVAS_W / 2,
@@ -79,4 +81,23 @@ export function buildSkyDeskFurniture(deskUids: string[]): FurnitureItem[] {
       facing: 0,
     };
   });
+}
+
+/**
+ * Places idle agents like to stop at (world x, z): the windmill, the foot of
+ * the tower's ladder, the middle of the main island and the east island.
+ */
+export const SKY_LANDMARKS: Array<{ name: string; at: [number, number] }> = [
+  { name: "windmill", at: [6.2, 2.4] },
+  { name: "tower", at: [7.8, -2.3] },
+  { name: "main island", at: [4.3, 2.6] },
+  { name: "east island", at: [8.6, -1.4] },
+];
+
+/** A spot (canvas) near a random landmark, on walkable ground. */
+export function pickSkyLandmarkPoint(): { x: number; y: number } {
+  const { at } = SKY_LANDMARKS[Math.floor(Math.random() * SKY_LANDMARKS.length)];
+  const jitter = () => (Math.random() - 0.5) * 1.0;
+  const spot = toCanvas(at[0] + jitter(), at[1] + jitter());
+  return snapToLoftIsland(spot.x, spot.y);
 }
