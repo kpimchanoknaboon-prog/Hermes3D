@@ -9,25 +9,28 @@ import type * as THREE from "three";
 import {
   Box3,
   BoxGeometry,
+  BufferAttribute,
+  Color,
   ConeGeometry,
   CylinderGeometry,
   Group,
   Mesh,
+  MeshPhysicalMaterial,
   MeshStandardMaterial,
   Raycaster,
+  SphereGeometry,
   TorusGeometry,
   Vector3,
 } from "three";
 import {
   LOFT_CAMERA_XZ,
   LOFT_DECK_CENTER,
-  LOFT_DECK_PROPS,
+  LOFT_DECK_PLANTS,
   LOFT_DECK_RADIUS,
-  LOFT_DESK_MODEL,
   LOFT_DESK_SEATS,
+  LOFT_DESK_SPAN,
   LOFT_ISLANDS_CENTER,
   LOFT_ISLANDS_WIDTH,
-  type LoftDeckProp,
 } from "@/features/retro-office/core/loftDeck";
 import {
   ISLAND_CELL,
@@ -448,23 +451,74 @@ function findHillLanding(
   return found[Math.max(0, found.length - 4)];
 }
 
-const DECK_TOP_COLOR = "#2a2233";
-const DECK_GLOW_COLOR = "#ff9fe0";
+const WOOD_PLANK = new MeshStandardMaterial({ color: "#c79a6b", roughness: 0.8 });
+const WOOD_DARK = new MeshStandardMaterial({ color: "#8f6545", roughness: 0.85 });
+const ROPE = new MeshStandardMaterial({ color: "#efe4d2", roughness: 0.95 });
 
-/** A flat plank bridge from a to b (world points, top surface), 2.2 wide. */
-function makeBridge(a: Vector3, b: Vector3): THREE.Mesh {
+/**
+ * A wooden plank bridge from a to b (world points, top surface), 2 wide:
+ * a board under the planks (so the walk is solid), planks across, posts and
+ * a rope rail on both sides. Only the board and planks are walkable.
+ */
+function makeBridge(a: Vector3, b: Vector3): THREE.Group {
   const length = a.distanceTo(b);
-  const geometry = new BoxGeometry(2.2, 0.16, length);
+  const bridge = new Group();
+  bridge.position.copy(a).add(b).multiplyScalar(0.5);
+  bridge.lookAt(b);
+  const width = 2;
+  const board = new Mesh(new BoxGeometry(width - 0.2, 0.08, length), WOOD_DARK);
+  board.position.y = -0.14;
+  board.userData.walkable = true;
+  bridge.add(board);
+  const plankDepth = 0.32;
+  const count = Math.max(2, Math.floor(length / (plankDepth + 0.06)));
+  const plankGeometry = new BoxGeometry(width, 0.09, plankDepth);
+  for (let index = 0; index < count; index += 1) {
+    const plank = new Mesh(plankGeometry, WOOD_PLANK);
+    plank.position.set(0, -0.05, -length / 2 + (index + 0.5) * (length / count));
+    plank.rotation.z = (index % 3 - 1) * 0.012; // a little uneven, hand made
+    plank.userData.walkable = true;
+    plank.castShadow = true;
+    plank.receiveShadow = true;
+    bridge.add(plank);
+  }
+  const postGeometry = new CylinderGeometry(0.06, 0.07, 0.75, 8);
+  const posts = Math.max(2, Math.round(length / 1.6) + 1);
+  for (const side of [-1, 1]) {
+    for (let index = 0; index < posts; index += 1) {
+      const post = new Mesh(postGeometry, WOOD_DARK);
+      post.position.set(side * (width / 2 - 0.02), 0.3, -length / 2 + (index / (posts - 1)) * length);
+      post.castShadow = true;
+      bridge.add(post);
+    }
+    const rope = new Mesh(new CylinderGeometry(0.025, 0.025, length, 6), ROPE);
+    rope.rotation.x = Math.PI / 2;
+    rope.position.set(side * (width / 2 - 0.02), 0.6, 0);
+    bridge.add(rope);
+  }
+  return bridge;
+}
+
+/** Pastel cone under the deck: pink at the top fading to lavender at the tip. */
+function makeDeckUnderside(radius: number, height: number): THREE.Mesh {
+  const geometry = new ConeGeometry(radius, height, 64, 6);
+  const top = new Color("#f3a6cf");
+  const tip = new Color("#9d86e3");
+  const positions = geometry.getAttribute("position");
+  const colors = new Float32Array(positions.count * 3);
+  const mixed = new Color();
+  for (let index = 0; index < positions.count; index += 1) {
+    // Cone y runs -h/2 (base) .. +h/2 (tip) before it is turned over.
+    const t = (positions.getY(index) + height / 2) / height;
+    mixed.copy(top).lerp(tip, t);
+    colors.set([mixed.r, mixed.g, mixed.b], index * 3);
+  }
+  geometry.setAttribute("color", new BufferAttribute(colors, 3));
   const mesh = new Mesh(
     geometry,
-    new MeshStandardMaterial({ color: "#7a5a8e", roughness: 0.75, metalness: 0.05 }),
+    new MeshStandardMaterial({ vertexColors: true, roughness: 0.7, emissive: "#2a1630", emissiveIntensity: 0.2 }),
   );
-  mesh.position.copy(a).add(b).multiplyScalar(0.5);
-  mesh.position.y -= 0.08;
-  mesh.lookAt(new Vector3(b.x, b.y - 0.08, b.z));
-  mesh.userData.walkable = true;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
+  mesh.rotation.x = Math.PI;
   return mesh;
 }
 
@@ -512,55 +566,70 @@ function LoftCloudIslands() {
       if (match) hills[match[1]] = mesh;
     });
     const [deckX, deckZ] = LOFT_DECK_CENTER;
-    const front = hills["1"] ? findHillLanding(hills["1"], deckX, deckZ) : null;
-    if (front) {
-      islands.position.y -= front.y;
+    // Landings of every hill on the side facing the deck, nearest first.
+    const landings = Object.values(hills)
+      .map((hill) => findHillLanding(hill, deckX, deckZ))
+      .filter((landing): landing is { x: number; z: number; y: number } => landing !== null)
+      .sort(
+        (one, two) =>
+          Math.hypot(one.x - deckX, one.z - deckZ) - Math.hypot(two.x - deckX, two.z - deckZ),
+      );
+    const near = landings[0] ?? null;
+    if (near) {
+      // The deck floor is y = 0: move the islands so the nearest landing is level with it.
+      islands.position.y -= near.y;
       root.updateWorldMatrix(true, true);
     }
 
-    // The deck: a flat round floor (top at y = 0) with a glowing rim and a
-    // rocky cone underneath, like the islands.
+    // The deck: an upside-down pastel cone with a pale frosted floor on top
+    // (top at y = 0) and a soft white rim.
     const deck = new Mesh(
-      new CylinderGeometry(LOFT_DECK_RADIUS, LOFT_DECK_RADIUS * 0.96, 0.4, 72),
-      new MeshStandardMaterial({ color: DECK_TOP_COLOR, roughness: 0.55, metalness: 0.15 }),
+      new CylinderGeometry(LOFT_DECK_RADIUS, LOFT_DECK_RADIUS * 0.97, 0.36, 72),
+      new MeshPhysicalMaterial({
+        color: "#eadcf1",
+        roughness: 0.35,
+        metalness: 0,
+        clearcoat: 0.6,
+        clearcoatRoughness: 0.3,
+        emissive: "#f1e4f6",
+        emissiveIntensity: 0.04,
+      }),
     );
-    deck.position.set(deckX, -0.2, deckZ);
+    deck.position.set(deckX, -0.18, deckZ);
     deck.userData.walkable = true;
     deck.receiveShadow = true;
     root.add(deck);
     const rim = new Mesh(
-      new TorusGeometry(LOFT_DECK_RADIUS - 0.05, 0.07, 8, 96),
-      new MeshStandardMaterial({
-        color: DECK_GLOW_COLOR,
-        emissive: DECK_GLOW_COLOR,
-        emissiveIntensity: 1.4,
-        toneMapped: false,
-      }),
+      new TorusGeometry(LOFT_DECK_RADIUS - 0.04, 0.09, 10, 120),
+      new MeshStandardMaterial({ color: "#fffaf4", emissive: "#fff3ea", emissiveIntensity: 0.6, roughness: 0.4 }),
     );
     rim.rotation.x = Math.PI / 2;
     rim.position.set(deckX, 0.02, deckZ);
     root.add(rim);
-    const underside = new Mesh(
-      new ConeGeometry(LOFT_DECK_RADIUS * 0.94, 5.5, 48),
-      new MeshStandardMaterial({ color: "#4a2c63", roughness: 0.9 }),
-    );
-    underside.rotation.x = Math.PI;
-    underside.position.set(deckX, -0.4 - 2.75, deckZ);
+    const underside = makeDeckUnderside(LOFT_DECK_RADIUS * 0.97, 6.5);
+    underside.position.set(deckX, -0.36 - 3.25, deckZ);
     root.add(underside);
 
-    // Bridges to the front hill (level) and the middle hill (a gentle ramp).
-    const bridgeTo = (landing: { x: number; z: number; y: number } | null) => {
-      if (!landing) return;
+    // A wooden bridge from the deck's edge to the nearest hill (level), and
+    // one to the next hill when it is close, so the hills stay reachable.
+    const bridgeTo = (landing: { x: number; z: number; y: number }) => {
       const out = new Vector3(landing.x - deckX, 0, landing.z - deckZ).normalize();
       const start = new Vector3(
-        deckX + out.x * (LOFT_DECK_RADIUS - 0.6),
+        deckX + out.x * (LOFT_DECK_RADIUS - 0.5),
         0,
-        deckZ + out.z * (LOFT_DECK_RADIUS - 0.6),
+        deckZ + out.z * (LOFT_DECK_RADIUS - 0.5),
       );
       root.add(makeBridge(start, new Vector3(landing.x, landing.y, landing.z)));
     };
-    bridgeTo(front ? { ...front, y: 0 } : null);
-    bridgeTo(hills["2"] ? findHillLanding(hills["2"], deckX, deckZ) : null);
+    if (near) bridgeTo({ ...near, y: 0 });
+    const second = landings[1];
+    if (near && second) {
+      const reach = Math.hypot(second.x - deckX, second.z - deckZ) - LOFT_DECK_RADIUS;
+      const nearReach = Math.hypot(near.x - deckX, near.z - deckZ) - LOFT_DECK_RADIUS;
+      if (reach < nearReach + 4 && Math.abs(second.y - near.y) < 1.5) {
+        bridgeTo({ ...second, y: second.y - near.y });
+      }
+    }
     return { root, islands };
   }, [gltf.scene]);
   useEffect(() => {
@@ -574,64 +643,97 @@ function LoftCloudIslands() {
   return <primitive object={world.root} />;
 }
 
-/** One gamer desk (desk, chair, monitors, PC) per seat on the deck. */
+const DESK_WHITE = new MeshStandardMaterial({ color: "#f4f2ee", roughness: 0.45 });
+const DESK_WOOD = new MeshStandardMaterial({ color: "#d4b08a", roughness: 0.6 });
+const SCREEN = new MeshStandardMaterial({
+  color: "#dfe9f7",
+  emissive: "#cfe0ff",
+  emissiveIntensity: 0.55,
+  roughness: 0.3,
+});
+const CUSHION = new MeshStandardMaterial({ color: "#efe3ea", roughness: 0.9 });
+const POT = new MeshStandardMaterial({ color: "#faf7f2", roughness: 0.5 });
+const LEAF = new MeshStandardMaterial({ color: "#9fc79a", roughness: 0.85 });
+
+/** One minimal desk set: wood top, white frame, white monitor and chair. */
+function makeMinimalDesk(): THREE.Group {
+  const group = new Group();
+  const add = (mesh: THREE.Mesh, x: number, y: number, z: number) => {
+    mesh.position.set(x, y, z);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    group.add(mesh);
+    return mesh;
+  };
+  const [x0, x1] = LOFT_DESK_SPAN.x;
+  const [z0, z1] = LOFT_DESK_SPAN.z;
+  const width = x1 - x0;
+  const depth = z1 - z0;
+  const cx = (x0 + x1) / 2;
+  const cz = (z0 + z1) / 2;
+  add(new Mesh(new BoxGeometry(width, 0.05, depth), DESK_WOOD), cx, 0.74, cz);
+  const legGeometry = new BoxGeometry(0.05, 0.72, depth - 0.08);
+  add(new Mesh(legGeometry, DESK_WHITE), x0 + 0.08, 0.36, cz);
+  add(new Mesh(legGeometry, DESK_WHITE), x1 - 0.08, 0.36, cz);
+  add(new Mesh(new BoxGeometry(width - 0.2, 0.05, 0.04), DESK_WHITE), cx, 0.62, z1 - 0.1);
+  // Monitor on a slim stand, facing the chair (north).
+  add(new Mesh(new BoxGeometry(0.22, 0.02, 0.16), DESK_WHITE), cx, 0.775, z1 - 0.2);
+  add(new Mesh(new BoxGeometry(0.04, 0.22, 0.04), DESK_WHITE), cx, 0.88, z1 - 0.18);
+  add(new Mesh(new BoxGeometry(0.78, 0.46, 0.04), DESK_WHITE), cx, 1.15, z1 - 0.16);
+  add(new Mesh(new BoxGeometry(0.72, 0.4, 0.01), SCREEN), cx, 1.15, z1 - 0.185);
+  add(new Mesh(new BoxGeometry(0.42, 0.02, 0.14), DESK_WHITE), cx, 0.775, z0 + 0.22);
+  // Chair at the origin: white shell, soft cushion, one stem and a round foot.
+  add(new Mesh(new CylinderGeometry(0.24, 0.26, 0.03, 20), DESK_WHITE), 0, 0.015, 0);
+  add(new Mesh(new CylinderGeometry(0.03, 0.03, 0.42, 10), DESK_WHITE), 0, 0.23, 0);
+  add(new Mesh(new BoxGeometry(0.46, 0.07, 0.44), CUSHION), 0, 0.47, 0);
+  add(new Mesh(new BoxGeometry(0.46, 0.5, 0.05), DESK_WHITE), 0, 0.76, -0.22);
+  return group;
+}
+
+/** One minimal desk per seat on the deck, plus a few potted plants. */
 function LoftDeckDesks() {
-  const { scene } = useGLTF(LOFT_DESK_MODEL.url);
-  const desks = useMemo(
-    () =>
-      LOFT_DESK_SEATS.map(([seatX, seatZ]) => {
-        const desk = scene.clone(true);
-        desk.traverse((child) => {
-          const mesh = child as THREE.Mesh;
-          if (!mesh.isMesh) return;
-          mesh.castShadow = true;
-          mesh.receiveShadow = true;
-        });
-        // Turned half round, the chair (at +chair in the model) goes north.
-        desk.rotation.y = Math.PI;
-        desk.position.set(
-          seatX + LOFT_DESK_MODEL.chair[0],
-          0,
-          seatZ + LOFT_DESK_MODEL.chair[1],
-        );
-        return desk;
-      }),
-    [scene],
-  );
+  const items = useMemo(() => {
+    const desks = LOFT_DESK_SEATS.map(([seatX, seatZ]) => {
+      const desk = makeMinimalDesk();
+      desk.position.set(seatX, 0, seatZ);
+      return desk;
+    });
+    const plants = LOFT_DECK_PLANTS.map(([x, z]) => {
+      const plant = new Group();
+      const pot = new Mesh(new CylinderGeometry(0.26, 0.2, 0.42, 20), POT);
+      pot.position.y = 0.21;
+      const leaves = new Mesh(new SphereGeometry(0.42, 16, 12), LEAF);
+      leaves.position.y = 0.72;
+      leaves.scale.set(1, 1.2, 1);
+      for (const mesh of [pot, leaves]) {
+        mesh.castShadow = true;
+        plant.add(mesh);
+      }
+      plant.position.set(x, 0, z);
+      return plant;
+    });
+    return [...desks, ...plants];
+  }, []);
   return (
     <>
-      {desks.map((desk, index) => (
-        <primitive key={index} object={desk} />
+      {items.map((item, index) => (
+        <primitive key={index} object={item} />
       ))}
     </>
   );
 }
 
-/** A decor model fitted to its size and stood on the deck. */
-function LoftDeckProp({ prop }: { prop: LoftDeckProp }) {
-  const { scene } = useGLTF(prop.url);
-  const model = useMemo(() => {
-    const inner = scene.clone(true);
-    inner.updateWorldMatrix(true, true);
-    const box = new Box3().setFromObject(inner);
-    const size = box.getSize(new Vector3());
-    const center = box.getCenter(new Vector3());
-    const scale = prop.width / Math.max(size.x, size.z);
-    inner.scale.setScalar(scale);
-    inner.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
-    inner.traverse((child) => {
-      const mesh = child as THREE.Mesh;
-      if (!mesh.isMesh) return;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    });
-    const holder = new Group();
-    holder.add(inner);
-    holder.position.set(prop.at[0], 0, prop.at[1]);
-    holder.rotation.y = prop.turn;
-    return holder;
-  }, [scene, prop]);
-  return <primitive object={model} />;
+/** Soft lights over the deck so the desks and agents read clearly at night. */
+function LoftDeckLights() {
+  const [deckX, deckZ] = LOFT_DECK_CENTER;
+  return (
+    <group>
+      <pointLight position={[deckX, 4.2, deckZ]} color="#fff4ea" intensity={16} distance={14} decay={1.6} />
+      <pointLight position={[deckX - 3.6, 3, deckZ + 1.5]} color="#ffe9f4" intensity={7} distance={8} decay={1.6} />
+      <pointLight position={[deckX + 3.6, 3, deckZ + 1.5]} color="#ffe9f4" intensity={7} distance={8} decay={1.6} />
+      <ambientLight color="#f3e8ff" intensity={0.25} />
+    </group>
+  );
 }
 
 function LoftBackdrop() {
@@ -653,10 +755,8 @@ function LoftBackdrop() {
       </Suspense>
       <Suspense fallback={null}>
         <LoftDeckDesks />
-        {LOFT_DECK_PROPS.map((prop) => (
-          <LoftDeckProp key={prop.key} prop={prop} />
-        ))}
       </Suspense>
+      <LoftDeckLights />
     </group>
   );
 }

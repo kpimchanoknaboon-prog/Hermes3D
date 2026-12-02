@@ -102,7 +102,6 @@ export const ITEM_FOOTPRINT: Record<string, [number, number]> = {
   loft_gamepad: [16, 16],
   loft_pc_tower: [26, 30],
   loft_hex_shelf: [60, 6],
-  loft_deck_prop: [60, 60],
 };
 
 export const getItemBaseSize = (item: FurnitureItem) => {
@@ -212,7 +211,6 @@ export const ITEM_METADATA: Record<string, { blocksNavigation: boolean; navPaddi
   loft_gamepad:      { blocksNavigation: false },
   loft_pc_tower:     { blocksNavigation: true  },
   loft_hex_shelf:    { blocksNavigation: false }, // wall-mounted
-  loft_deck_prop:    { blocksNavigation: true, navPadding: 6 }, // loft work-deck decor (logic only)
 };
 
 export const FURNITURE_ROTATION: Record<string, number> = {
