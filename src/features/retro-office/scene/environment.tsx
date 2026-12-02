@@ -1,7 +1,8 @@
 "use client";
 
-import { IS_PACK_STYLE, OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
-import { memo, useMemo, type ReactNode } from "react";
+import { IS_LOFT_STYLE, IS_PACK_STYLE, OFFICE_SURFACES } from "@/features/retro-office/core/officeStyle";
+import { useGLTF } from "@react-three/drei";
+import { memo, Suspense, useMemo, type ReactNode } from "react";
 import {
   CANVAS_H,
   CANVAS_W,
@@ -272,6 +273,31 @@ function PlanterFoliage({
   );
 }
 
+/**
+ * Loft style: the pastry-shop room (walls, windows, door, floors) from one GLB.
+ * Scaled and placed in Blender so its inner floor covers the local office
+ * (world x -16.2..16.2, z -16.2..-3.24) with the floor at y = 0 and walls
+ * about 1.8 high; the low cut-away wall faces the default camera (+z).
+ */
+const PASTRY_SHELL_URL = "/office-assets/models/pastry-shell.glb";
+
+function PastryShell() {
+  const { scene } = useGLTF(PASTRY_SHELL_URL);
+  const shell = useMemo(() => {
+    const clone = scene.clone(true);
+    clone.traverse((child) => {
+      const mesh = child as { isMesh?: boolean; castShadow?: boolean; receiveShadow?: boolean };
+      if (!mesh.isMesh) return;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+    });
+    return clone;
+  }, [scene]);
+  // Its floors sit at y = -0.026 in the file; lift them just above the
+  // district ground (y = -0.012) so the ground does not cover them.
+  return <primitive object={shell} position={[0, 0.035, 0]} />;
+}
+
 export const FloorAndWalls = memo(function FloorAndWalls({
   showRemoteOffice = true,
 }: {
@@ -371,20 +397,26 @@ export const FloorAndWalls = memo(function FloorAndWalls({
         />
       </mesh>
 
-      <mesh
-        position={[localOfficeCenterX, 0, localOfficeCenterZ]}
-        rotation={[-Math.PI / 2, 0, 0]}
-        receiveShadow
-      >
-        <planeGeometry args={[localOfficeWidth, localOfficeHeight, 22, 14]} />
-        <meshPhysicalMaterial
-          color={OFFICE_SURFACES.floor}
-          map={woodFloor.map}
-          roughnessMap={woodFloor.roughnessMap}
-          normalMap={woodFloor.normalMap}
-          {...FLOOR_FINISH}
-        />
-      </mesh>
+      {IS_LOFT_STYLE ? (
+        <Suspense fallback={null}>
+          <PastryShell />
+        </Suspense>
+      ) : (
+        <mesh
+          position={[localOfficeCenterX, 0, localOfficeCenterZ]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          receiveShadow
+        >
+          <planeGeometry args={[localOfficeWidth, localOfficeHeight, 22, 14]} />
+          <meshPhysicalMaterial
+            color={OFFICE_SURFACES.floor}
+            map={woodFloor.map}
+            roughnessMap={woodFloor.roughnessMap}
+            normalMap={woodFloor.normalMap}
+            {...FLOOR_FINISH}
+          />
+        </mesh>
+      )}
 
       {showRemoteOffice ? (
         <>
@@ -696,11 +728,13 @@ export const FloorAndWalls = memo(function FloorAndWalls({
         </>
       ) : null}
 
-      <PerimeterWall
-        center={[localOfficeCenterX, localNorthWallZ]}
-        length={localOfficeWidth}
-        axis="x"
-      />
+      {IS_LOFT_STYLE ? null : (
+        <PerimeterWall
+          center={[localOfficeCenterX, localNorthWallZ]}
+          length={localOfficeWidth}
+          axis="x"
+        />
+      )}
       {showRemoteOffice ? (
         <PerimeterWall
           center={[localOfficeCenterX, localNorthWallZ + remoteOfficeOffsetZ]}
@@ -708,11 +742,13 @@ export const FloorAndWalls = memo(function FloorAndWalls({
           axis="x"
         />
       ) : null}
-      <PerimeterWall
-        center={[localOfficeCenterX, localSouthWallZ]}
-        length={localOfficeWidth}
-        axis="x"
-      />
+      {IS_LOFT_STYLE ? null : (
+        <PerimeterWall
+          center={[localOfficeCenterX, localSouthWallZ]}
+          length={localOfficeWidth}
+          axis="x"
+        />
+      )}
       {showRemoteOffice ? (
         <PerimeterWall
           center={[localOfficeCenterX, localSouthWallZ + remoteOfficeOffsetZ]}
@@ -720,11 +756,13 @@ export const FloorAndWalls = memo(function FloorAndWalls({
           axis="x"
         />
       ) : null}
-      <PerimeterWall
-        center={[localWestWallX, localOfficeCenterZ]}
-        length={localOfficeHeight}
-        axis="z"
-      />
+      {IS_LOFT_STYLE ? null : (
+        <PerimeterWall
+          center={[localWestWallX, localOfficeCenterZ]}
+          length={localOfficeHeight}
+          axis="z"
+        />
+      )}
       {showRemoteOffice ? (
         <PerimeterWall
           center={[localWestWallX, localOfficeCenterZ + remoteOfficeOffsetZ]}
@@ -732,11 +770,13 @@ export const FloorAndWalls = memo(function FloorAndWalls({
           axis="z"
         />
       ) : null}
-      <PerimeterWall
-        center={[localEastWallX, localOfficeCenterZ]}
-        length={localOfficeHeight}
-        axis="z"
-      />
+      {IS_LOFT_STYLE ? null : (
+        <PerimeterWall
+          center={[localEastWallX, localOfficeCenterZ]}
+          length={localOfficeHeight}
+          axis="z"
+        />
+      )}
       {showRemoteOffice ? (
         <PerimeterWall
           center={[localEastWallX, localOfficeCenterZ + remoteOfficeOffsetZ]}
@@ -745,40 +785,48 @@ export const FloorAndWalls = memo(function FloorAndWalls({
         />
       ) : null}
 
-      <mesh position={[localOfficeCenterX, 0.03, localNorthWallZ + 0.04]}>
-        <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
-        <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
-      </mesh>
+      {IS_LOFT_STYLE ? null : (
+        <mesh position={[localOfficeCenterX, 0.03, localNorthWallZ + 0.04]}>
+          <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
+          <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
+        </mesh>
+      )}
       {showRemoteOffice ? (
         <mesh position={[localOfficeCenterX, 0.03, localNorthWallZ + 0.04 + remoteOfficeOffsetZ]}>
           <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
         </mesh>
       ) : null}
-      <mesh position={[localOfficeCenterX, 0.03, localSouthWallZ - 0.04]}>
-        <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
-        <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
-      </mesh>
+      {IS_LOFT_STYLE ? null : (
+        <mesh position={[localOfficeCenterX, 0.03, localSouthWallZ - 0.04]}>
+          <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
+          <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
+        </mesh>
+      )}
       {showRemoteOffice ? (
         <mesh position={[localOfficeCenterX, 0.03, localSouthWallZ - 0.04 + remoteOfficeOffsetZ]}>
           <boxGeometry args={[localOfficeWidth, 0.06, 0.04]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
         </mesh>
       ) : null}
-      <mesh position={[localWestWallX + 0.04, 0.03, localOfficeCenterZ]}>
-        <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
-        <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
-      </mesh>
+      {IS_LOFT_STYLE ? null : (
+        <mesh position={[localWestWallX + 0.04, 0.03, localOfficeCenterZ]}>
+          <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
+          <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
+        </mesh>
+      )}
       {showRemoteOffice ? (
         <mesh position={[localWestWallX + 0.04, 0.03, localOfficeCenterZ + remoteOfficeOffsetZ]}>
           <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
           <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
         </mesh>
       ) : null}
-      <mesh position={[localEastWallX - 0.04, 0.03, localOfficeCenterZ]}>
-        <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
-        <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
-      </mesh>
+      {IS_LOFT_STYLE ? null : (
+        <mesh position={[localEastWallX - 0.04, 0.03, localOfficeCenterZ]}>
+          <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />
+          <meshStandardMaterial color="#14151a" roughness={0.85} metalness={0.1} />
+        </mesh>
+      )}
       {showRemoteOffice ? (
         <mesh position={[localEastWallX - 0.04, 0.03, localOfficeCenterZ + remoteOfficeOffsetZ]}>
           <boxGeometry args={[0.04, 0.06, localOfficeHeight]} />

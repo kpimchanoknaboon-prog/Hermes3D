@@ -81,6 +81,7 @@ import {
   ensureOfficeAtm,
   ensureOfficeGymRoom,
   ensureOfficeKanbanBoard,
+  ensureOfficeLoftDecor,
   ensureOfficePackDecor,
   ensureOfficeZoneLayout,
   ensureOfficePhoneBooth,
@@ -160,7 +161,12 @@ import {
 } from "@/features/retro-office/core/speechTurns";
 import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
 import {
+  IS_LOFT_STYLE,
   IS_PACK_STYLE,
+  LOFT_ONLY_DECOR_TYPES,
+  NEXT_OFFICE_STYLE,
+  OFFICE_STYLE,
+  OFFICE_STYLE_LABEL,
   PACK_ONLY_DECOR_TYPES,
   setOfficeStyle,
 } from "@/features/retro-office/core/officeStyle";
@@ -2574,13 +2580,19 @@ const getAgentInitials = (name: string | null | undefined): string => {
 };
 
 /**
- * Pack style: add the Office Pack decor. Classic style: leave it out (only
- * from what is shown and saved now; switching back to pack adds it again).
+ * Each style adds its own decor and leaves out the other styles' decor (only
+ * from what is shown and saved now; switching back adds it again).
  */
-const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] =>
-  IS_PACK_STYLE
-    ? ensureOfficePackDecor(items)
-    : items.filter((item) => !PACK_ONLY_DECOR_TYPES.has(item.type));
+const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] => {
+  const withoutOtherDecor = items.filter(
+    (item) =>
+      (IS_PACK_STYLE || !PACK_ONLY_DECOR_TYPES.has(item.type)) &&
+      (IS_LOFT_STYLE || !LOFT_ONLY_DECOR_TYPES.has(item.type)),
+  );
+  if (IS_PACK_STYLE) return ensureOfficePackDecor(withoutOtherDecor);
+  if (IS_LOFT_STYLE) return ensureOfficeLoftDecor(withoutOtherDecor);
+  return withoutOtherDecor;
+};
 
 const buildInitialFurnitureLayout = (
   storageNamespace: string,
@@ -7693,16 +7705,12 @@ export function RetroOffice3D({
           ) : null}
           {!readOnly ? (
             <button
-              onClick={() => setOfficeStyle(IS_PACK_STYLE ? "classic" : "pack")}
-              title={
-                IS_PACK_STYLE
-                  ? "Switch to the original Hermes3D furniture"
-                  : "Switch to the Office Pack furniture"
-              }
+              onClick={() => setOfficeStyle(NEXT_OFFICE_STYLE[OFFICE_STYLE])}
+              title={`Switch to the ${OFFICE_STYLE_LABEL[NEXT_OFFICE_STYLE[OFFICE_STYLE]]} look`}
               suppressHydrationWarning
               className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
             >
-              <span suppressHydrationWarning>{IS_PACK_STYLE ? "Style: Pack" : "Style: Classic"}</span>
+              <span suppressHydrationWarning>{`Style: ${OFFICE_STYLE_LABEL[OFFICE_STYLE]}`}</span>
             </button>
           ) : null}
           {morningBrief.brief ? (

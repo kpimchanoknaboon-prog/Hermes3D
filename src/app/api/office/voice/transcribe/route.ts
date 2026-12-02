@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
 
-export const MAX_VOICE_UPLOAD_BYTES = 20 * 1024 * 1024;
+import { MAX_VOICE_UPLOAD_BYTES } from "@/lib/voice/limits";
 
 export async function POST(request: Request) {
   try {

@@ -8,7 +8,8 @@ if (Test-Path .next-new) { Remove-Item .next-new -Recurse -Force }
 # next build adds the side folder to tsconfig includes; keep tsconfig as it was.
 $tsconfig = [System.IO.File]::ReadAllText((Join-Path $PSScriptRoot 'tsconfig.json'))
 $env:NEXT_DIST_DIR = '.next-new'
-cmd /c "npm run build > `"$log`" 2>&1"
+# Webpack, not Turbopack: Turbopack cannot read the new Google Fonts URLs (Dec 2026).
+cmd /c "npx next build --webpack > `"$log`" 2>&1"
 $code = $LASTEXITCODE
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot 'tsconfig.json'), $tsconfig)
 Remove-Item Env:NEXT_DIST_DIR

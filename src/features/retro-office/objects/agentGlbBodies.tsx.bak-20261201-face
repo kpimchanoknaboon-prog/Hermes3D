@@ -1,0 +1,178 @@
+"use client";
+
+import { useAnimations, useGLTF } from "@react-three/drei";
+import { useFrame, useLoader } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
+import * as THREE from "three";
+import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+
+/**
+ * Optional GLB bodies for specific agents, matched by display name
+ * (lower-cased). The agent group still handles position, facing, bounce,
+ * nameplate and speech; this only swaps the voxel body for a model.
+ * Models: Sketchfab, CC-BY-4.0 (authors are kept in each file's asset.extras).
+ */
+export type AgentGlbBodySpec = {
+  file: string;
+  /** Model height in agent-local units (the voxel body is ~0.6). */
+  height: number;
+  rotX?: number;
+  rotY?: number;
+  /** Extra clips (AnimationClip JSON array) retargeted onto this rig. */
+  clips?: string;
+  /** Walk-speed multiplier over a regular agent (minions hurry). */
+  speedMultiplier?: number;
+  /**
+   * Ground speed (agent-local units per second) at which the walk clip's feet
+   * don't slide at timeScale 1. The clip is sped up / slowed to match motion.
+   */
+  strideSpeed?: number;
+  /** Joins the minion dance parties (needs a "dance" clip). */
+  partyDancer?: boolean;
+};
+
+const CHARACTER_BASE = "/office-assets/models/characters/";
+
+/** Minions scurry about faster than regular office workers. */
+const MINION_SPEED = 1.6;
+/** Ground speed (world units / s) at which a minion's walk clip doesn't skate. */
+const MINION_STRIDE = 0.5;
+
+export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
+  "ช่างซ่อม": { file: "neco-arc.glb", height: 0.55 },
+  // Mixamo idle / strut walk / sitting, retargeted offline onto this rig.
+  lead: {
+    file: "peter-griffin.glb",
+    height: 0.62,
+    clips: "peter-anims.json",
+  },
+  // Minion models supplied by AO, with each character's own baked animation clips.
+  pixel: {
+    file: "minion-stuart-animated.glb",
+    height: 0.48,
+    speedMultiplier: MINION_SPEED,
+    strideSpeed: MINION_STRIDE,
+    partyDancer: true,
+    // Stuart has no dance of his own: Mixamo "Northern Soul Spin", retargeted.
+    clips: "minion-stuart-dance.json",
+  },
+  memo: { file: "minion-kevin-animated.glb", height: 0.55, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true },
+  "รับงาน": { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true },
+};
+
+export const resolveAgentGlbBody = (
+  name: string | null | undefined,
+): AgentGlbBodySpec | null =>
+  name ? (AGENT_GLB_BODIES[name.trim().toLowerCase()] ?? null) : null;
+
+export function AgentGlbBody({
+  spec,
+  getState,
+  speaking = false,
+  hasError = false,
+}: {
+  spec: AgentGlbBodySpec;
+  getState: () => string | undefined;
+  speaking?: boolean;
+  hasError?: boolean;
+}) {
+  const gltf = useGLTF(CHARACTER_BASE + spec.file);
+  const { model, fitted } = useMemo(() => {
+    const model = cloneSkinned(gltf.scene);
+    model.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh) {
+        child.castShadow = true;
+        child.frustumCulled = false;
+      }
+    });
+    const rotator = new THREE.Group();
+    rotator.rotation.set(spec.rotX ?? 0, spec.rotY ?? 0, 0);
+    rotator.add(model);
+    const fitted = new THREE.Group();
+    fitted.add(rotator);
+    fitted.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(rotator, true);
+    if (!box.isEmpty()) {
+      const size = box.getSize(new THREE.Vector3());
+      const center = box.getCenter(new THREE.Vector3());
+      const k = spec.height / Math.max(size.y, 1e-6);
+      fitted.scale.setScalar(k);
+      fitted.position.set(-center.x * k, -box.min.y * k, -center.z * k);
+    }
+    return { model, fitted };
+  }, [gltf.scene, spec]);
+  const extraClipsJson = useLoader(
+    THREE.FileLoader,
+    spec.clips ? CHARACTER_BASE + spec.clips : CHARACTER_BASE + "none.json",
+  ) as string;
+  const clips = useMemo(() => {
+    if (!spec.clips) return gltf.animations;
+    const parsed = (JSON.parse(extraClipsJson) as Parameters<typeof THREE.AnimationClip.parse>[0][]).map((json) =>
+      THREE.AnimationClip.parse(json),
+    );
+    return [...gltf.animations, ...parsed];
+  }, [extraClipsJson, gltf.animations, spec.clips]);
+  const { actions, names } = useAnimations(clips, model);
+  const currentClip = useRef<string | null>(null);
+  // Per-instance variety so several copies of a rig never move in lockstep.
+  const variety = useMemo(() => 0.9 + Math.random() * 0.2, []);
+  const lastWorldPos = useRef<THREE.Vector3 | null>(null);
+  const smoothedSpeed = useRef(0);
+  const tmpPos = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, delta) => {
+    if (names.length === 0) return;
+    // Ground speed of this body (world units / s), smoothed.
+    fitted.getWorldPosition(tmpPos);
+    if (lastWorldPos.current && delta > 0) {
+      const dx = tmpPos.x - lastWorldPos.current.x;
+      const dz = tmpPos.z - lastWorldPos.current.z;
+      const instant = Math.hypot(dx, dz) / delta;
+      smoothedSpeed.current += (instant - smoothedSpeed.current) * Math.min(1, delta * 6);
+    } else {
+      lastWorldPos.current = new THREE.Vector3();
+    }
+    lastWorldPos.current.copy(tmpPos);
+    const playing = currentClip.current ? actions[currentClip.current] : null;
+    if (playing) {
+      if (spec.strideSpeed && currentClip.current?.toLowerCase() === "walk") {
+        // Match leg cadence to actual motion so the feet don't skate.
+        const stride = spec.strideSpeed;
+        playing.timeScale = THREE.MathUtils.clamp(
+          (smoothedSpeed.current / stride) * variety,
+          0.6,
+          3,
+        );
+      } else {
+        playing.timeScale = variety;
+      }
+    }
+    const state = getState();
+    const stateClip =
+      state === "walking" ? "walk" :
+      state === "sitting" ? "sit" :
+      state === "dancing" ? "dance" :
+      speaking ? "talk" :
+      hasError ? "scratch" : null;
+    const findClip = (name: string | null) =>
+      names.find((candidate) => candidate.toLowerCase() === name);
+    const wanted = findClip(stateClip) ?? findClip("idle") ?? names[0];
+    if (wanted === currentClip.current) return;
+    const next = actions[wanted];
+    if (!next) return;
+    if (currentClip.current) actions[currentClip.current]?.fadeOut(0.2);
+    if (wanted.toLowerCase() === "sit") {
+      // Sit down once and stay seated.
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    }
+    next.reset().fadeIn(0.2).play();
+    if (wanted.toLowerCase() !== "sit") {
+      // Start looping clips at a random point so agents stay out of sync.
+      next.time = Math.random() * next.getClip().duration;
+    }
+    currentClip.current = wanted;
+  });
+
+  return <primitive object={fitted} />;
+}

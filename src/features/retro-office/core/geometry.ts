@@ -94,6 +94,14 @@ export const ITEM_FOOTPRINT: Record<string, [number, number]> = {
   wall_art_b: [30, 4],
   wall_art_c: [30, 4],
   window_blinds: [90, 6],
+  loft_robot: [24, 30],
+  loft_cat_rug: [60, 60],
+  loft_knight: [26, 20],
+  loft_ball: [14, 14],
+  loft_rc_robot: [16, 28],
+  loft_gamepad: [16, 16],
+  loft_pc_tower: [26, 30],
+  loft_hex_shelf: [60, 6],
 };
 
 export const getItemBaseSize = (item: FurnitureItem) => {
@@ -194,6 +202,15 @@ export const ITEM_METADATA: Record<string, { blocksNavigation: boolean; navPaddi
   wall_art_b:        { blocksNavigation: false },
   wall_art_c:        { blocksNavigation: false },
   window_blinds:     { blocksNavigation: false },
+  // ── loft decor ────────────────────────────────────────────────────────────
+  loft_robot:        { blocksNavigation: true  },
+  loft_cat_rug:      { blocksNavigation: false }, // flat rug, cat is small
+  loft_knight:       { blocksNavigation: true  },
+  loft_ball:         { blocksNavigation: false },
+  loft_rc_robot:     { blocksNavigation: false },
+  loft_gamepad:      { blocksNavigation: false },
+  loft_pc_tower:     { blocksNavigation: true  },
+  loft_hex_shelf:    { blocksNavigation: false }, // wall-mounted
 };
 
 export const FURNITURE_ROTATION: Record<string, number> = {

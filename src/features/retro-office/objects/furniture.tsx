@@ -1,6 +1,6 @@
 "use client";
 
-import { IS_PACK_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_LOFT_STYLE, IS_PACK_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useGLTF } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -27,6 +27,8 @@ import type { InteractiveFurnitureModelProps } from "@/features/retro-office/obj
  */
 type PackFit = {
   file: string;
+  /** Folder of the file; defaults to the Office Pack folder. */
+  base?: string;
   target: [number, number, number, number, number, number];
   rotY?: number;
 };
@@ -87,10 +89,45 @@ const FURNITURE_PACK_MODELS: Record<string, PackFit> = {
   },
 };
 
-/** Office Pack models are only used in the "pack" office style. */
+const LOFT_BASE = "/office-assets/models/loft/";
+
+/**
+ * Loft style: gamer-room props (decimated in Blender, origin bottom-centre).
+ * Same auto-fit as the Office Pack; new decor types use footprint * SCALE.
+ */
+const FURNITURE_LOFT_MODELS: Record<string, PackFit> = {
+  chair: {
+    file: "gaming-chair.glb",
+    base: LOFT_BASE,
+    target: [0, 0, -0.31, 0.33, 0.61, 0],
+  },
+  computer: {
+    file: "monitor.glb",
+    base: LOFT_BASE,
+    target: [0, 0, -0.1, 0.39, 0.29, 0],
+  },
+  loft_robot: { file: "robot.glb", base: LOFT_BASE, target: [0, 0, 0, 0.432, 0.85, 0.54] },
+  loft_cat_rug: { file: "cat-rug.glb", base: LOFT_BASE, target: [0, 0, 0, 1.08, 0.4, 1.08] },
+  loft_knight: { file: "knight.glb", base: LOFT_BASE, target: [0, 0, 0, 0.468, 0.75, 0.36] },
+  loft_ball: { file: "ball.glb", base: LOFT_BASE, target: [0, 0, 0, 0.252, 0.3, 0.252] },
+  loft_rc_robot: { file: "rc-robot.glb", base: LOFT_BASE, target: [0, 0, 0, 0.288, 0.45, 0.504] },
+  loft_gamepad: { file: "gamepad.glb", base: LOFT_BASE, target: [0, 0, 0, 0.288, 0.12, 0.288] },
+  loft_pc_tower: { file: "pc-tower.glb", base: LOFT_BASE, target: [0, 0, 0, 0.468, 0.6, 0.54] },
+  // Wall-mounted on the north wall; the shelf's front faces +X in the file.
+  loft_hex_shelf: {
+    file: "hex-shelf.glb",
+    base: LOFT_BASE,
+    target: [0, 0, 0, 1.08, 0.95, 0.108],
+    rotY: -Math.PI / 2,
+  },
+};
+
+/** GLB swaps for the current office style ("classic" uses none). */
 export const FURNITURE_PACK: Record<string, PackFit> = IS_PACK_STYLE
   ? FURNITURE_PACK_MODELS
-  : {};
+  : IS_LOFT_STYLE
+    ? FURNITURE_LOFT_MODELS
+    : {};
 
 
 export const FURNITURE_GLB: Record<string, string> = {
@@ -117,7 +154,7 @@ export const FURNITURE_GLB: Record<string, string> = {
   ...Object.fromEntries(
     Object.entries(FURNITURE_PACK).map(([type, fit]) => [
       type,
-      PACK_BASE + fit.file,
+      (fit.base ?? PACK_BASE) + fit.file,
     ]),
   ),
 };

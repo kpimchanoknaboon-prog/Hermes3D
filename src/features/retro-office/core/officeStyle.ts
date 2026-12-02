@@ -2,18 +2,20 @@
  * Which look the office uses:
  * - "classic": the original Hermes3D furniture, wood floor and warm walls.
  * - "pack": Office Pack GLB furniture + decor, grey carpet and cool walls.
+ * - "loft": pastry-shop shell (walls/floor GLB) with gamer-room props.
  *
  * Kept in localStorage; switching reloads the page so every module-level
  * constant (furniture models, floor/wall colours) picks up the new look.
  */
-export type OfficeStyle = "classic" | "pack";
+export type OfficeStyle = "classic" | "pack" | "loft";
 
 const STORAGE_KEY = "hermes3d.officeStyle";
 
 const readStyle = (): OfficeStyle => {
   if (typeof window === "undefined") return "classic";
   try {
-    return window.localStorage.getItem(STORAGE_KEY) === "pack" ? "pack" : "classic";
+    const stored = window.localStorage.getItem(STORAGE_KEY);
+    return stored === "pack" || stored === "loft" ? stored : "classic";
   } catch {
     return "classic";
   }
@@ -21,6 +23,20 @@ const readStyle = (): OfficeStyle => {
 
 export const OFFICE_STYLE: OfficeStyle = readStyle();
 export const IS_PACK_STYLE = OFFICE_STYLE === "pack";
+export const IS_LOFT_STYLE = OFFICE_STYLE === "loft";
+
+/** Order the style button cycles through. */
+export const NEXT_OFFICE_STYLE: Record<OfficeStyle, OfficeStyle> = {
+  classic: "pack",
+  pack: "loft",
+  loft: "classic",
+};
+
+export const OFFICE_STYLE_LABEL: Record<OfficeStyle, string> = {
+  classic: "Classic",
+  pack: "Pack",
+  loft: "Loft",
+};
 
 export const setOfficeStyle = (style: OfficeStyle) => {
   try {
@@ -45,7 +61,21 @@ export const PACK_ONLY_DECOR_TYPES = new Set([
   "window_blinds",
 ]);
 
+/** Decor that only exists in the Loft look (gamer-room props). */
+export const LOFT_ONLY_DECOR_TYPES = new Set([
+  "loft_robot",
+  "loft_cat_rug",
+  "loft_knight",
+  "loft_ball",
+  "loft_rc_robot",
+  "loft_gamepad",
+  "loft_pc_tower",
+  "loft_hex_shelf",
+]);
+
 /** Floor and wall finish for each look. */
 export const OFFICE_SURFACES = IS_PACK_STYLE
   ? { floor: "#6f7182", wall: "#e3e5ea", perimeterWall: "#e3e5ea" }
-  : { floor: "#e8d5b8", wall: "#e9e4da", perimeterWall: "#e9dfd0" };
+  : IS_LOFT_STYLE
+    ? { floor: "#9a6a44", wall: "#d9d6d2", perimeterWall: "#d9d6d2" }
+    : { floor: "#e8d5b8", wall: "#e9e4da", perimeterWall: "#e9dfd0" };
