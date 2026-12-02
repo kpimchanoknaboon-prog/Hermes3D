@@ -8,6 +8,7 @@
 // mapping, SMAA, follow-cam depth of field).
 
 import { Environment, RoundedBox, Stars } from "@react-three/drei";
+import { IS_LOFT_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useSkyMode } from "@/features/retro-office/core/skyMode";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -259,7 +260,8 @@ function FloatingIsland({
   width: number;
   depth: number;
 }) {
-  const margin = 1.4;
+  // Loft: tighter, so the railing corners stay inside the round dome floor.
+  const margin = IS_LOFT_STYLE ? 0.6 : 1.4;
   const w = width + margin * 2;
   const d = depth + margin * 2;
   const railHeight = 0.42;
@@ -277,7 +279,9 @@ function FloatingIsland({
         <planeGeometry args={[w - 0.1, d - 0.1]} />
         <meshStandardMaterial color="#dfe3ee" roughness={0.9} metalness={0} />
       </mesh>
-      {/* Main slab. */}
+      {/* Main slab + underside. Loft skips them: the dome island is the base
+          there, and the slab's white corners poked out through its underside. */}
+      {IS_LOFT_STYLE ? null : (<>
       <RoundedBox args={[w, 1.1, d]} radius={0.45} smoothness={4} position={[0, -0.6, 0]} receiveShadow>
         <meshStandardMaterial color="#e4e8f3" roughness={0.75} metalness={0} />
       </RoundedBox>
@@ -285,6 +289,7 @@ function FloatingIsland({
       <RoundedBox args={[w * 0.9, 0.9, d * 0.86]} radius={0.4} smoothness={4} position={[0, -1.45, 0]}>
         <meshStandardMaterial color="#aab3cc" roughness={0.85} metalness={0} />
       </RoundedBox>
+      </>)}
       {/* Glass railing + slim white cap. */}
       {rails.map((rail, index) => (
         <group key={index}>
