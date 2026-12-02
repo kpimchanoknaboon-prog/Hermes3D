@@ -277,8 +277,8 @@ function PlanterFoliage({
 
 /**
  * Loft style: the "office sphere" island from one GLB: its dark plank floor
- * with the half-ball underneath, and its glass dome cut to a 2.2-high ring
- * (no roof). Stretched in Blender to an ellipse (x radius 23, z radius 11)
+ * (grooves flattened) with the half-ball underneath, and its full glass dome
+ * (AO kept the roof, 2 Dec 2026). Stretched in Blender to an ellipse (x radius 23, z radius 11)
  * centred on the local office (x 0, z -9.72), floor at y = 0.01.
  */
 const LOFT_SHELL_URL = "/office-assets/models/loft/sphere-shell.glb";
