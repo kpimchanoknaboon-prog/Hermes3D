@@ -2,8 +2,8 @@
 
 blender -b -P blender/crewmate2_build.py -- <src.glb> <out.glb> [preview.png]
 
-- Body faces get material "crew_body" with the red turned to grey, so the
-  office tints it per agent; the visor/rim keep their colours ("crew_visor").
+- Body faces get a plain white "crew_body" the office tints per agent;
+  the visor/rim keep their texture ("crew_visor").
 - Rig: root > body, root > leg_l / leg_r, weights by height.
 - Clips: idle, walk, sit (sit plays once and holds; the seat is 0.17-0.2
   world high and the crewmate is 0.7 world tall).
@@ -39,36 +39,35 @@ for v in me.vertices:
     v.co = Vector(((v.co.x - (x0 + x1) / 2) * k, (v.co.y - (y0 + y1) / 2) * k, (v.co.z - z0) * k))
 me.update()
 
-# --- texture: red -> grey (shade kept), everything else as it is
+# --- materials. Body: plain white "crew_body" (no texture: the office tints
+# it, the light shades it, so no blotches). Visor/rim: the original texture
+# with its red turned black, so any red at the rim's edge reads as rim.
 src = bpy.data.images['Image_0']
 W, H = src.size
 px = list(src.pixels)
 def is_red(r, g, b):
     return r > 0.08 and r > g * 1.8 and r > b * 1.8
-reds = sorted(px[i] for i in range(0, len(px), 4) if is_red(px[i], px[i + 1], px[i + 2]))
-ref = reds[int(len(reds) * 0.9)]
+def is_visor(r, g, b):
+    # the black rim, the blue glass, its white highlight
+    return max(r, g, b) < 0.18 or b > r + 0.1 or min(r, g, b) > 0.55
 out = px[:]
 for i in range(0, len(px), 4):
-    r, g, b = px[i], px[i + 1], px[i + 2]
-    if is_red(r, g, b):
-        s = min(1.0, r / ref) * 0.96
-        out[i] = out[i + 1] = out[i + 2] = s
-body_img = bpy.data.images.new('crew_tex', W, H, alpha=False)
-body_img.pixels = out
-body_img.pack()
+    if is_red(px[i], px[i + 1], px[i + 2]):
+        out[i] = out[i + 1] = out[i + 2] = 0.03
+visor_img = bpy.data.images.new('crew_visor_tex', W, H, alpha=False)
+visor_img.pixels = out
+visor_img.pack()
 
 base = me.materials[0]
-def make(name, rough):
-    m = base.copy(); m.name = name
-    for n in m.node_tree.nodes:
-        if n.type == 'TEX_IMAGE' and n.image is src:
-            n.image = body_img
-    bsdf = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-    if not bsdf.inputs['Roughness'].is_linked:
-        bsdf.inputs['Roughness'].default_value = rough
-    return m
-mat_body = make('crew_body', 0.55)
-mat_visor = make('crew_visor', 0.2)
+mat_visor = base.copy(); mat_visor.name = 'crew_visor'
+for n in mat_visor.node_tree.nodes:
+    if n.type == 'TEX_IMAGE' and n.image is src:
+        n.image = visor_img
+mat_body = bpy.data.materials.new('crew_body')
+mat_body.use_nodes = True
+bsdf = next(n for n in mat_body.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+bsdf.inputs['Base Color'].default_value = (1, 1, 1, 1)
+bsdf.inputs['Roughness'].default_value = 0.5
 me.materials.clear()
 me.materials.append(mat_body)
 me.materials.append(mat_visor)
@@ -78,11 +77,12 @@ def sample(u, v):
     return px[i], px[i + 1], px[i + 2]
 nb = 0
 for p in me.polygons:
-    votes = sum(1 for l in p.loop_indices if is_red(*sample(uv[l].uv.x, uv[l].uv.y)))
+    votes = sum(1 for l in p.loop_indices if is_visor(*sample(uv[l].uv.x, uv[l].uv.y)))
     cu = sum(uv[l].uv.x for l in p.loop_indices) / p.loop_total
     cv = sum(uv[l].uv.y for l in p.loop_indices) / p.loop_total
-    votes += 1 if is_red(*sample(cu, cv)) else 0
-    p.material_index = 0 if votes >= 2 else 1
+    votes += 1 if is_visor(*sample(cu, cv)) else 0
+    # the visor sits on the upper body; dark spots lower down (soles) are body
+    p.material_index = 1 if votes >= 2 and p.center.z > 0.45 else 0
     nb += p.material_index == 0
 print('BODY faces', nb, 'of', len(me.polygons))
 
@@ -186,7 +186,7 @@ print('SIT lift', round(lift, 3))
 if PREVIEW:
     import os
     sc.render.engine = 'BLENDER_WORKBENCH'
-    sc.display.shading.color_type = 'TEXTURE'
+    sc.display.shading.color_type = "MATERIAL"
     sc.render.resolution_x = 360; sc.render.resolution_y = 360
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
     cam.data.type = 'ORTHO'; cam.data.ortho_scale = 1.6

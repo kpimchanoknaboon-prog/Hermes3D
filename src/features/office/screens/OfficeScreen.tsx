@@ -183,6 +183,7 @@ import {
   type VoiceSendPayload,
 } from "@/hooks/useVoiceRecorder";
 import { useVoiceReplyPlayback } from "@/hooks/useVoiceReplyPlayback";
+import { agentSpeaksReplies } from "@/lib/voiceReply/voiceAgents";
 import {
   buildOfficeAnimationState,
   clearOfficeAnimationTriggerHold,
@@ -3908,8 +3909,9 @@ export function OfficeScreen({
     },
   });
 
-  useFinalizedAssistantReplyListener(state.agents, ({ text }) => {
+  useFinalizedAssistantReplyListener(state.agents, ({ agentId, text }) => {
     if (!voiceRepliesLoaded || !voiceRepliesEnabled) return;
+    if (!agentSpeaksReplies(state.agents.find((agent) => agent.agentId === agentId))) return;
     enqueueVoiceReply({
       text,
       provider: voiceRepliesPreference.provider,
