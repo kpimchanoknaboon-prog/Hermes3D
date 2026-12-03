@@ -31,6 +31,10 @@ const load = () => {
   if (hats) return hats;
   try {
     hats = JSON.parse(window.localStorage.getItem(KEY) ?? "{}") as Record<string, string>;
+    // Renamed 3 Dec 2026: ช่างซ่อม -> dev, รับงาน -> admin.
+    for (const [from, to] of [["ช่างซ่อม", "dev"], ["รับงาน", "admin"]]) {
+      if (hats[from] !== undefined && hats[to] === undefined) hats[to] = hats[from];
+    }
   } catch {
     hats = {};
   }

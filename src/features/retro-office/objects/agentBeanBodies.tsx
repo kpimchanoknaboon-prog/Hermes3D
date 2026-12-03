@@ -26,8 +26,10 @@ export const AGENT_BEAN_BODIES: Record<string, AgentBeanBodySpec> = {
   pixel: { body: "#b9a6f2", cheek: "#ff9fb6", outfit: "beret", accent: "#e0474c", accent2: "#3d7be0", height: 0.5 },
   // Fixer: mint mochi, orange hard hat + tool belt.
   "ช่างซ่อม": { body: "#7fd9c0", cheek: "#ff9f9f", outfit: "hardhat", accent: "#ff9d1c", accent2: "#6b4a2b", height: 0.52 },
+  dev: { body: "#7fd9c0", cheek: "#ff9f9f", outfit: "hardhat", accent: "#ff9d1c", accent2: "#6b4a2b", height: 0.52 },
   // Intake desk: peach mochi, headset with mic + bow tie.
   "รับงาน": { body: "#ffb38a", cheek: "#ff7f8f", outfit: "headset", accent: "#2f3542", accent2: "#3db1e8", height: 0.48 },
+  admin: { body: "#ffb38a", cheek: "#ff7f8f", outfit: "headset", accent: "#2f3542", accent2: "#3db1e8", height: 0.48 },
 };
 
 export const resolveAgentBeanBody = (

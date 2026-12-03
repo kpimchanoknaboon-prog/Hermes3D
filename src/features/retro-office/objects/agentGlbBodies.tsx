@@ -50,6 +50,7 @@ const MINION_STRIDE = 0.5;
 
 export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
   "ช่างซ่อม": { file: "neco-arc.glb", height: 0.55 },
+  dev: { file: "neco-arc.glb", height: 0.55 },
   // Mixamo idle / strut walk / sitting, retargeted offline onto this rig.
   lead: {
     file: "peter-griffin.glb",
@@ -69,6 +70,7 @@ export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
   },
   memo: { file: "minion-kevin-animated.glb", height: 0.55, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "kevin-meshes" },
   "รับงาน": { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "jerry-bones" },
+  admin: { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "jerry-bones" },
 };
 
 /**
@@ -87,7 +89,10 @@ const CREWMATE_TEAM_COLOURS: Record<string, string> = {
   pixel: "#ed54ba",
   memo: "#4aa8f0",
   "รับงาน": "#5b2a9e",
-  "ช่างซ่อม": "#2fae5a",
+  admin: "#5b2a9e",
+  // dev (was ช่างซ่อม, green): red since 3 Dec 2026.
+  "ช่างซ่อม": "#d83a34",
+  dev: "#d83a34",
 };
 /** The agent's own colour (team colour, else a stable one from the name). */
 export const agentTeamColour = (name: string | null | undefined): string => {
