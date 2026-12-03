@@ -27,25 +27,47 @@ const NAME_GAP = 0.008;
 
 /**
  * Troika only wraps at spaces and dashes, and Thai has no spaces between
- * words, so a Thai reply broke into long uneven runs. Put a hair space
- * (U+200A, about 1/24 em) between Thai words so lines break at word ends.
+ * words, so a Thai reply broke into long uneven runs (and hair spaces between
+ * words showed as full gaps). So the lines are laid out here: split into
+ * words (Intl.Segmenter), measure them on a canvas, and break into lines of
+ * about equal length (balanced, not greedy) with newlines.
  */
-const thaiSegmenter =
+const wordSegmenter =
   typeof Intl !== "undefined" && "Segmenter" in Intl
     ? new Intl.Segmenter("th", { granularity: "word" })
     : null;
-const THAI = /[฀-๿]/;
-export const wrapThai = (value: string) => {
-  if (!thaiSegmenter || !THAI.test(value)) return value;
-  let out = "";
-  let previousThai = false;
-  for (const { segment } of thaiSegmenter.segment(value)) {
-    const thai = THAI.test(segment);
-    if (thai && previousThai) out += " ";
-    out += segment;
-    previousThai = thai;
+let measureCtx: CanvasRenderingContext2D | null = null;
+const measure = (value: string) => {
+  if (!measureCtx) {
+    measureCtx = document.createElement("canvas").getContext("2d");
+    if (measureCtx) measureCtx.font = '100px "Noto Sans Thai", "Noto Sans", Tahoma, sans-serif';
   }
-  return out;
+  return measureCtx ? measureCtx.measureText(value).width / 100 : value.length * 0.5;
+};
+export const balanceLines = (value: string, fontSize: number, maxWidth: number) => {
+  if (!wordSegmenter) return value;
+  const words = [...wordSegmenter.segment(value)].map(({ segment }) => segment);
+  const widths = words.map((word) => measure(word) * fontSize);
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  if (total <= maxWidth) return value;
+  const target = total / Math.ceil(total / maxWidth);
+  const lines: string[] = [];
+  let line = "";
+  let width = 0;
+  words.forEach((word, index) => {
+    const w = widths[index];
+    const blank = word.trim() === "";
+    if (line && !blank && (width + w > maxWidth || width + w / 2 > target)) {
+      lines.push(line.trimEnd());
+      line = "";
+      width = 0;
+    }
+    if (!line && blank) return;
+    line += word;
+    width += w;
+  });
+  if (line.trim()) lines.push(line.trimEnd());
+  return lines.join("\n");
 };
 const INK = "#111111";
 /** Off-white: pure white crosses the scene's bloom threshold and glows over
@@ -251,7 +273,7 @@ export function SkeldBubble({
   }
 
   const contentW = Math.max(nameSize.w, msgSize.w);
-  const wrapped = wrapThai(text);
+  const wrapped = useMemo(() => balanceLines(text, MSG_FONT, MSG_MAX_W), [text]);
   const width = PAD + ICON + GAP + contentW + PAD;
   const textH = nameSize.h + NAME_GAP + msgSize.h;
   const height = PAD * 2 + Math.max(ICON, textH);
@@ -294,7 +316,7 @@ export function SkeldBubble({
         outlineColor={INK}
         anchorX="left"
         anchorY="top"
-        maxWidth={MSG_MAX_W}
+        maxWidth={MSG_MAX_W * 1.2}
         lineHeight={MSG_LINE}
         renderOrder={99999}
         material-depthTest={false}
