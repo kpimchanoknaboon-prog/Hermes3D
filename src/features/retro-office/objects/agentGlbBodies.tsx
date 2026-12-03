@@ -2,7 +2,8 @@
 
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useAgentHat } from "@/features/retro-office/state/agentHats";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
@@ -34,6 +35,8 @@ export type AgentGlbBodySpec = {
   face?: "kevin-meshes" | "stuart-bones" | "jerry-bones";
   /** Colour for the material named "crew_body" (Skeld crewmates). */
   tint?: string;
+  /** The Skeld: whose hat to show (the agent's name). */
+  hatOwner?: string;
   /** Size and place the model in this clip's first pose, not its rest pose. */
   fitClip?: string;
 };
@@ -107,6 +110,7 @@ const crewmateSpec = (name: string): AgentGlbBodySpec => {
       rotY: 0,
       strideSpeed: 0.35,
       tint: agentTeamColour(name),
+      hatOwner: name,
       // Its rest pose is not its standing pose.
       fitClip: "idle",
     };
@@ -121,6 +125,15 @@ export const resolveAgentGlbBody = (
   if (IS_SKELD_STYLE) return crewmateSpec((name ?? "").trim().toLowerCase());
   return name ? (AGENT_GLB_BODIES[name.trim().toLowerCase()] ?? null) : null;
 };
+
+/** A hat mesh from crewmate2.glb ("hat_<id>", or a primitive under it). */
+const hatIdOf = (object: THREE.Object3D): string | null => {
+  for (const node of [object, object.parent]) {
+    if (node?.name.startsWith("hat_")) return node.name.slice(4);
+  }
+  return null;
+};
+const isHat = (object: THREE.Object3D) => hatIdOf(object) !== null;
 
 export function AgentGlbBody({
   spec,
@@ -169,7 +182,11 @@ export function AgentGlbBody({
     model.traverse((child) => {
       if ((child as THREE.SkinnedMesh).isSkinnedMesh) (child as THREE.SkinnedMesh).skeleton.update();
     });
-    const box = new THREE.Box3().setFromObject(rotator, true);
+    // Fit to the crewmate alone: the hats are hidden extras.
+    const box = new THREE.Box3();
+    model.traverse((child) => {
+      if ((child as THREE.Mesh).isMesh && !isHat(child)) box.union(new THREE.Box3().setFromObject(child, true));
+    });
     if (fitMixer) {
       fitMixer.stopAllAction();
       fitMixer.uncacheRoot(model);
@@ -183,6 +200,13 @@ export function AgentGlbBody({
     }
     return { model, fitted, baseY: fitted.position.y };
   }, [gltf.animations, gltf.scene, spec]);
+  const hat = useAgentHat(spec.hatOwner);
+  useEffect(() => {
+    model.traverse((child) => {
+      const id = hatIdOf(child);
+      if (id !== null && (child as THREE.Mesh).isMesh) child.visible = id === hat;
+    });
+  }, [model, hat]);
   const extraClipsJson = useLoader(
     THREE.FileLoader,
     spec.clips ? CHARACTER_BASE + spec.clips : CHARACTER_BASE + "none.json",

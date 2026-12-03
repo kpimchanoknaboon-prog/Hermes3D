@@ -10,7 +10,7 @@ blender -b -P blender/crewmate2_build.py -- <src.glb> <out.glb> [preview.png]
 - Faces +glTF Z (Blender -Y), feet at 0, 1.0 tall.
 """
 import bpy, bmesh, sys, math
-from mathutils import Vector
+from mathutils import Vector, Matrix
 
 args = sys.argv[sys.argv.index('--') + 1:]
 SRC, OUT = args[0], args[1]
@@ -121,6 +121,73 @@ for v in me.vertices:
     if t > 0: groups['body'].add([v.index], t, 'REPLACE')
     if t < 1: groups[leg].add([v.index], 1 - t, 'REPLACE')
 
+# --- hats (AO, 3 Dec 2026): accessories from "Among Us characters with
+# accessories" by Martha_3D (OBJ, 3D-print models). Each hat is fitted onto
+# our crewmate's head, cut to ~1500 faces (~3000 tris), given a plain colour, skinned to
+# the body bone and exported hidden-by-default as "hat_<id>"; the office
+# shows the one picked per agent. HATS_DIR = the unzipped folder.
+import os
+HATS_DIR = os.environ.get('HATS_DIR')
+HATS = [
+    ('beanie', 'Among Us Astronauta.obj', ['Casco_Astronauta', 'Trayectoria_NURBS'], (0.85, 0.28, 0.28)),
+    ('jester', 'Among Us Bufon.obj', ['Duende'], (0.56, 0.27, 0.68)),
+    ('cap', 'Among Us Gorra.obj', ['Gorra'], (0.17, 0.44, 0.82)),
+    ('glove', 'Among Us Guante.obj', ['Guante'], (0.95, 0.78, 0.29)),
+    ('plunger', 'Among Us Destapacaños.obj', ['Destapacaños'], (0.71, 0.21, 0.18)),
+    ('egg', 'Among Us Huevito.obj', ['Huevito'], (1.0, 0.95, 0.84)),
+    ('paper', 'Among Us Papel de Baño.obj', ['Papel_de_baño'], (0.96, 0.96, 0.96)),
+    ('crown', 'Among Us Rey.obj', ['Corona'], (0.95, 0.72, 0.12)),
+    ('viking', 'Among Us Vikingo.obj', ['Casco_Vikingo', 'Esfera.002'], (0.66, 0.66, 0.68)),
+    ('fez', 'Among Us Arabe.obj', ['Cilindro'], (0.75, 0.22, 0.17)),
+    ('hardhat', 'Among Us Ingeniero.obj', ['Casco'], (0.96, 0.77, 0.09)),
+    ('antenna', 'Among Us Ojitos.obj', ['Gusano'], (0.2, 0.2, 0.2)),
+]
+if HATS_DIR:
+    cvs = [v.co for v in me.vertices]
+    crew_w = max(v.x for v in cvs) - min(v.x for v in cvs)
+    for hat_id, fname, names, colour in HATS:
+        before = set(bpy.data.objects)
+        bpy.ops.wm.obj_import(filepath=os.path.join(HATS_DIR, fname))
+        new = [o for o in bpy.data.objects if o not in before]
+        parts = [o for o in new if o.name in names]
+        # the body: the tallest object standing on the ground
+        body_src = max((o for o in new if o not in parts), key=lambda o: o.dimensions.z)
+        bv = [body_src.matrix_world @ Vector(c) for c in body_src.bound_box]
+        bz0, bz1 = min(v.z for v in bv), max(v.z for v in bv)
+        bcx = (min(v.x for v in bv) + max(v.x for v in bv)) / 2
+        bcy = (min(v.y for v in bv) + max(v.y for v in bv)) / 2
+        k = 1.0 / (bz1 - bz0)
+        s = crew_w / ((max(v.x for v in bv) - min(v.x for v in bv)) * k)
+        for o in parts:
+            bpy.context.view_layer.objects.active = o
+            if len(o.data.polygons) > 1500:
+                m = o.modifiers.new('cut', 'DECIMATE'); m.ratio = 1500 / len(o.data.polygons)
+                bpy.ops.object.modifier_apply(modifier=m.name)
+            mw = o.matrix_world.copy()
+            for v in o.data.vertices:
+                w = mw @ v.co
+                v.co = Vector(((w.x - bcx) * k * s, (w.y - bcy) * k * s, 1.0 + ((w.z - bz0) * k - 1.0) * s))
+            o.matrix_world = Matrix()
+        for o in new:
+            if o not in parts:
+                bpy.data.objects.remove(o)
+        bpy.ops.object.select_all(action='DESELECT')
+        for o in parts: o.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]
+        if len(parts) > 1: bpy.ops.object.join()
+        hat = bpy.context.view_layer.objects.active
+        hat.name = 'hat_' + hat_id; hat.data.name = 'hat_' + hat_id
+        mat = bpy.data.materials.new('hat_' + hat_id); mat.use_nodes = True
+        hb = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        hb.inputs['Base Color'].default_value = (*colour, 1); hb.inputs['Roughness'].default_value = 0.55
+        hat.data.materials.clear(); hat.data.materials.append(mat)
+        for poly in hat.data.polygons: poly.use_smooth = True
+        hat.parent = arm
+        hm = hat.modifiers.new('rig', 'ARMATURE'); hm.object = arm
+        hat.vertex_groups.new(name='body').add(list(range(len(hat.data.vertices))), 1.0, 'REPLACE')
+        print('HAT', hat_id, len(hat.data.polygons), 'faces')
+    bpy.ops.object.select_all(action='DESELECT')
+
 # --- clips (30 fps)
 sc = bpy.context.scene
 sc.render.fps = 30
@@ -184,12 +251,13 @@ clip('sit', [
 print('SIT lift', round(lift, 3))
 
 if PREVIEW:
-    import os
     sc.render.engine = 'BLENDER_WORKBENCH'
     sc.display.shading.color_type = "MATERIAL"
     sc.render.resolution_x = 360; sc.render.resolution_y = 360
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
     cam.data.type = 'ORTHO'; cam.data.ortho_scale = 1.6
+    for o in bpy.data.objects:
+        if o.name.startswith('hat_') and o.name != os.environ.get('HAT_PREVIEW', 'hat_crown'): o.hide_render = True
     for act_name, frame in (('idle', 1), ('walk', 7), ('sit', 12)):
         arm.animation_data.action = bpy.data.actions[act_name]
         sc.frame_set(frame)
@@ -202,6 +270,8 @@ if PREVIEW:
 
 bpy.ops.object.select_all(action="DESELECT")
 arm.select_set(True); ob.select_set(True)
+for o in bpy.data.objects:
+    if o.name.startswith('hat_'): o.select_set(True)
 bpy.ops.export_scene.gltf(filepath=OUT, export_format='GLB', use_selection=True,
                           export_animations=True, export_animation_mode='NLA_TRACKS',
                           export_skins=True, export_image_format='WEBP', export_draco_mesh_compression_enable=True,

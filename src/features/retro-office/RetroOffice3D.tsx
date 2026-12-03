@@ -1,5 +1,6 @@
 "use client";
 
+import { SkeldHatPicker } from "@/features/retro-office/objects/hatPicker";
 import {
   Pencil,
   Check,
@@ -6806,6 +6807,9 @@ export function RetroOffice3D({
       {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
       {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
       {IS_SKELD_STYLE && !immersiveOverlayActive ? <SkeldCredits /> : null}
+      {IS_SKELD_STYLE && !immersiveOverlayActive ? (
+        <SkeldHatPicker names={agents.map((agent) => agent.name).filter((name): name is string => Boolean(name))} />
+      ) : null}
       {IS_SKY_STYLE && !immersiveOverlayActive ? (
         <SkyAgentCard agentLookupRef={renderAgentLookupRef} />
       ) : null}
