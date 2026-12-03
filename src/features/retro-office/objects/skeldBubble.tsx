@@ -17,10 +17,10 @@ const RADIUS = 0.05;
 const TAIL_W = 0.07;
 const TAIL_H = 0.05;
 const PAD = 0.045;
-const ICON = 0.22;
+const ICON = 0.25;
 const GAP = 0.035;
-const NAME_FONT = 0.075;
-const MSG_FONT = 0.075;
+const NAME_FONT = 0.088;
+const MSG_FONT = 0.088;
 const MSG_MAX_W = 1.5;
 const INK = "#111111";
 /** Off-white: pure white crosses the scene's bloom threshold and glows over
@@ -242,6 +242,8 @@ export function SkeldBubble({
         fontSize={NAME_FONT}
         fontWeight="bold"
         color={INK}
+        outlineWidth={0.005}
+        outlineColor={INK}
         anchorX="left"
         anchorY="top"
         renderOrder={99999}
@@ -259,6 +261,8 @@ export function SkeldBubble({
         position={[textX, top - nameSize.h - 0.012, 0.002]}
         fontSize={MSG_FONT}
         color={INK}
+        outlineWidth={0.0025}
+        outlineColor={INK}
         anchorX="left"
         anchorY="top"
         maxWidth={MSG_MAX_W}
