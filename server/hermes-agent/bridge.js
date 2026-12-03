@@ -446,6 +446,39 @@ function createHermesAgentUpstream(options) {
         });
         return;
 
+      // Office-only signals (AO, 3 Dec 2026): the agent's task checklist,
+      // a heart when someone says "good bot", and warnings (credits, model).
+      case "todo.updated": {
+        const todos = Array.isArray(payload?.todos) ? payload.todos : [];
+        emitEvent("office.todo", {
+          agentId: parseSessionKey(sessionKey).agentId,
+          todos: todos.slice(0, 12).map((item) => ({
+            content: asString(item?.content).slice(0, 80),
+            status: asString(item?.status, "pending"),
+          })),
+        });
+        return;
+      }
+
+      case "reaction":
+        emitEvent("office.reaction", {
+          agentId: parseSessionKey(sessionKey).agentId,
+          kind: asString(payload?.kind, "vibe"),
+        });
+        return;
+
+      case "notification.show": {
+        const level = asString(payload?.level, "info");
+        if (level !== "warn" && level !== "warning" && level !== "error") return;
+        emitEvent("office.notice", {
+          agentId: parseSessionKey(sessionKey).agentId,
+          text: asString(payload?.text).slice(0, 140),
+          level,
+          ttlMs: Number(payload?.ttl_ms) > 0 ? Math.min(Number(payload.ttl_ms), 20000) : 8000,
+        });
+        return;
+      }
+
       case "reasoning.delta":
       case "thinking.delta":
         if (!run) return;

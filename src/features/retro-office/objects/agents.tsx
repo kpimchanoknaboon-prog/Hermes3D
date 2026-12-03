@@ -3,6 +3,7 @@ import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
 import { SkeldBubble, SkeldNameLabel } from "@/features/retro-office/objects/skeldBubble";
+import { SkeldHearts, SkeldNotice, SkeldTodoCard } from "@/features/retro-office/objects/skeldSignals";
 import {
   AgentBeanBody,
   resolveAgentBeanBody,
@@ -1315,6 +1316,13 @@ export const AgentModel = memo(function AgentModel({
       <AgentEmotionBadge status={status} height={nameplateHeight} x={nameplatePill.width / 2 + 0.09} />
       {IS_SKELD_STYLE && !activeSpeechBubble && nameplateText ? (
         <SkeldNameLabel name={nameplateText} y={nameplateHeight} />
+      ) : null}
+      {IS_SKELD_STYLE ? (
+        <>
+          <SkeldTodoCard agentId={agentId} y={nameplateHeight + 0.1} x={0.2} />
+          <SkeldHearts agentId={agentId} y={nameplateHeight + 0.05} />
+          {!activeSpeechBubble ? <SkeldNotice agentId={agentId} bottom={speechBubbleBottom} /> : null}
+        </>
       ) : null}
       {!IS_SKELD_STYLE && !activeSpeechBubble && nameplateText ? (
         <Billboard position={[0, nameplateHeight, 0]}>

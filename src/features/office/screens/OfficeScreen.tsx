@@ -1,5 +1,6 @@
 "use client";
 
+import { handleOfficeSignal } from "@/features/retro-office/state/officeSignals";
 import {
   type ReactNode,
   useCallback,
@@ -2625,6 +2626,7 @@ export function OfficeScreen({
     );
     const unsubscribeEvent = client.onEvent((event) => {
       lastGatewayActivityAtRef.current = Date.now();
+      handleOfficeSignal(event);
       setHermesLogEntries((previous) => {
         const next = [...previous, formatHermesEventLogEntry(event)];
         return next.slice(-MAX_HERMES_LOG_ENTRIES);

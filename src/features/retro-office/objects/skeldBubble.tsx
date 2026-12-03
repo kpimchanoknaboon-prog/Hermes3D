@@ -69,13 +69,13 @@ export const balanceLines = (value: string, fontSize: number, maxWidth: number) 
   if (line.trim()) lines.push(line.trimEnd());
   return lines.join("\n");
 };
-const INK = "#111111";
+export const INK = "#111111";
 /** Off-white: pure white crosses the scene's bloom threshold and glows over
  * the rim and the text (it read grey and outline-less). */
 const PAPER = "#ececec";
 /** The chat box's thin grey rim, as in the game's chat. */
-const CHAT_RIM = "#8a8a8a";
-const CHAT_BORDER = 0.012;
+export const CHAT_RIM = "#8a8a8a";
+export const CHAT_BORDER = 0.012;
 
 const roundedRect = (width: number, height: number, radius: number) => {
   const r = Math.min(radius, width / 2, height / 2);
@@ -148,17 +148,17 @@ const crewHeadTexture = (colour: string) => {
   return texture;
 };
 
-type Measured = { textRenderInfo?: { blockBounds?: number[] } };
-const widthOf = (troika: Measured) => {
+export type Measured = { textRenderInfo?: { blockBounds?: number[] } };
+export const widthOf = (troika: Measured) => {
   const bounds = troika.textRenderInfo?.blockBounds;
   return bounds ? { w: bounds[2] - bounds[0], h: bounds[3] - bounds[1] } : null;
 };
 
 // Drawn over the scene like the other labels.
-const overlay = { depthTest: false, depthWrite: false, transparent: true, toneMapped: false } as const;
+export const overlay = { depthTest: false, depthWrite: false, transparent: true, toneMapped: false } as const;
 
 /** A white box with a black rim and a tail, its tail tip at y = 0. */
-function Box({
+export function Box({
   width,
   height,
   order,
@@ -245,6 +245,7 @@ export function SkeldBubble({
   const [nameSize, setNameSize] = useState({ w: 0.2, h: NAME_FONT });
   const [msgSize, setMsgSize] = useState({ w: 0.4, h: MSG_FONT * 1.3 });
   const head = useMemo(() => crewHeadTexture(colour), [colour]);
+  const wrapped = useMemo(() => balanceLines(text, MSG_FONT, MSG_MAX_W), [text]);
 
   if (kind !== "speech") {
     const width = 0.17;
@@ -273,7 +274,6 @@ export function SkeldBubble({
   }
 
   const contentW = Math.max(nameSize.w, msgSize.w);
-  const wrapped = useMemo(() => balanceLines(text, MSG_FONT, MSG_MAX_W), [text]);
   const width = PAD + ICON + GAP + contentW + PAD;
   const textH = nameSize.h + NAME_GAP + msgSize.h;
   const height = PAD * 2 + Math.max(ICON, textH);
