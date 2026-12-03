@@ -10,6 +10,7 @@ import {
   SKY_DESK_SEATS,
   SKY_DESK_TOP,
   SKY_DESK_YAW,
+  SKY_SIZE,
 } from "@/features/retro-office/core/skyStation";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 
@@ -115,6 +116,7 @@ export function SkyDeskMagic({
         seat[1] + Math.cos(yaw) * SKY_DESK_OFFSET,
       );
       group.rotation.y = yaw;
+      group.scale.setScalar(SKY_SIZE);
       const light = new THREE.PointLight(PINK, 0, 3.2, 1.6);
       light.position.set(0, 0.7, 0);
       group.add(light);

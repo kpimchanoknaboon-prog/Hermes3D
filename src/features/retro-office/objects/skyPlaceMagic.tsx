@@ -9,6 +9,7 @@ import {
   SKY_DESK_OFFSET,
   SKY_DESK_SEATS,
   SKY_DESK_YAW,
+  SKY_SIZE,
 } from "@/features/retro-office/core/skyStation";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 import { focusLoftPlace } from "@/features/retro-office/systems/loftCamera";
@@ -82,9 +83,9 @@ export const SKY_CLICK_PLACES: SkyClickPlace[] = [
       at,
       // The work island's top (the chairs stand at about -0.25 in Blender).
       groundY: () => -0.28,
-      height: 0.8,
-      hitRadius: 0.6,
-      hitHeight: 1.0,
+      height: 0.8 * SKY_SIZE,
+      hitRadius: 0.6 * SKY_SIZE,
+      hitHeight: 1.0 * SKY_SIZE,
       color: "#ff8fd8",
       targets: ["desk"],
       seat,
@@ -207,7 +208,7 @@ export function SkyPlaceMagic({
     });
     // Beam from the server's link crystal up to the big crystal on the tower.
     const link = SKY_PLACES.find((place) => place.id === "server")!;
-    const from = new THREE.Vector3(link.at[0], link.groundY + 1.1, link.at[1]);
+    const from = new THREE.Vector3(link.at[0], link.groundY + 1.1 * SKY_SIZE, link.at[1]);
     const to = new THREE.Vector3(...SKY_SERVER_CORE);
     const length = from.distanceTo(to);
     const beamMaterial = new THREE.MeshBasicMaterial({
@@ -231,7 +232,7 @@ export function SkyPlaceMagic({
     });
     const coreHalo = new THREE.Sprite(coreHaloMaterial);
     coreHalo.position.copy(to);
-    coreHalo.scale.setScalar(1.8);
+    coreHalo.scale.setScalar(1.8 * SKY_SIZE);
     root.add(coreHalo);
     return { root, effects, links: [{ beam, beamMaterial, coreHaloMaterial }] };
   }, []);
@@ -311,7 +312,7 @@ export function SkyPlaceMagic({
           document.body.style.cursor = "";
         }}
       >
-        <sphereGeometry args={[0.8, 12, 8]} />
+        <sphereGeometry args={[0.8 * SKY_SIZE, 12, 8]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} colorWrite={false} />
       </mesh>
     </group>

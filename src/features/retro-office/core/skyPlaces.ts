@@ -1,4 +1,5 @@
 import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constants";
+import { SKY_SIZE } from "@/features/retro-office/core/skyStation";
 import type {
   FacingPoint,
   GymRoute,
@@ -58,8 +59,8 @@ export const SKY_PLACES: SkyPlace[] = [
     emoji: "📞",
     use: "ส่งข้อความ / โทร / ใช้เสียง",
     at: [3.2, 3.6],
-    height: 1.7,
-    radius: 0.42,
+    height: 1.7 * SKY_SIZE,
+    radius: 0.42 * SKY_SIZE,
     targets: ["phone_booth", "sms_booth"],
   },
   {
@@ -69,8 +70,8 @@ export const SKY_PLACES: SkyPlace[] = [
     emoji: "✨",
     use: "ฝึก / เรียกใช้ Skill",
     at: [5.35, 1.6],
-    height: 0.6,
-    radius: 0.75,
+    height: 0.6 * SKY_SIZE,
+    radius: 0.75 * SKY_SIZE,
     targets: ["gym"],
   },
   {
@@ -80,8 +81,8 @@ export const SKY_PLACES: SkyPlace[] = [
     emoji: "🔮",
     use: "ตรวจงาน / แก้บั๊ก (QA)",
     at: [6.9, 2.15],
-    height: 1.3,
-    radius: 0.35,
+    height: 1.3 * SKY_SIZE,
+    radius: 0.35 * SKY_SIZE,
     targets: ["qa_lab"],
   },
   {
@@ -91,8 +92,8 @@ export const SKY_PLACES: SkyPlace[] = [
     emoji: "🗝️",
     use: "บันทึกความจำ / คลังทักษะ",
     at: [9.2, -1.95],
-    height: 0.9,
-    radius: 0.5,
+    height: 0.9 * SKY_SIZE,
+    radius: 0.5 * SKY_SIZE,
     targets: ["gym"],
   },
   {
@@ -102,8 +103,8 @@ export const SKY_PLACES: SkyPlace[] = [
     emoji: "💠",
     use: "รันคำสั่ง / Tools / GitHub",
     at: [7.3, -3.05],
-    height: 1.4,
-    radius: 0.4,
+    height: 1.4 * SKY_SIZE,
+    radius: 0.4 * SKY_SIZE,
     targets: ["server_room"],
   },
   {
@@ -113,14 +114,14 @@ export const SKY_PLACES: SkyPlace[] = [
     emoji: "⭐",
     use: "ประชุม Standup",
     at: [2.5, 1.75],
-    height: 0.4,
-    radius: 0.8,
+    height: 0.4 * SKY_SIZE,
+    radius: 0.8 * SKY_SIZE,
     targets: ["meeting_room"],
   },
 ];
 
 /** The server's big floating crystal on the birdcage tower island (world x, y, z). */
-export const SKY_SERVER_CORE: [number, number, number] = [3.15, 6.0, -3.45];
+export const SKY_SERVER_CORE: [number, number, number] = [3.15, 5.08 + 0.92 * SKY_SIZE, -3.45];
 
 export const getSkyPlace = (id: SkyPlaceId) => SKY_PLACES.find((place) => place.id === id)!;
 
@@ -137,22 +138,32 @@ const stand = (at: World, look: World): FacingPoint => ({
   facing: facingTo(at, look),
 });
 
-const COMMS_PHONE = stand([2.7, 3.35], getSkyPlace("comms").at);
-const COMMS_TEXT = stand([2.72, 3.85], getSkyPlace("comms").at);
-const QA_STAND = stand([6.42, 1.85], getSkyPlace("qa").at);
+/** A stand point first set for full-size props, pulled in to match their 2/3 size. */
+const near = (item: World, at: World): World => [
+  item[0] + (at[0] - item[0]) * 0.75,
+  item[1] + (at[1] - item[1]) * 0.75,
+];
+
+const COMMS_PHONE = stand(near(getSkyPlace("comms").at, [2.7, 3.35]), getSkyPlace("comms").at);
+const COMMS_TEXT = stand(near(getSkyPlace("comms").at, [2.72, 3.85]), getSkyPlace("comms").at);
+const QA_STAND = stand(near(getSkyPlace("qa").at, [6.42, 1.85]), getSkyPlace("qa").at);
 const SERVER_STAND = stand([7.65, -2.6], getSkyPlace("server").at);
 
 const GYM_CENTRE = getSkyPlace("gym").at;
-const VAULT_SPOTS: World[] = [
-  [8.45, -1.65],
-  [8.45, -2.3],
-];
-const RING_SPOTS: World[] = [
-  [4.95, 1.6],
-  [5.85, 1.5],
-  [5.35, 2.05],
-  [5.6, 1.15],
-];
+const VAULT_SPOTS: World[] = (
+  [
+    [8.45, -1.65],
+    [8.45, -2.3],
+  ] as World[]
+).map((spot) => near(getSkyPlace("vault").at, spot));
+const RING_SPOTS: World[] = (
+  [
+    [4.95, 1.6],
+    [5.85, 1.5],
+    [5.35, 2.05],
+    [5.6, 1.15],
+  ] as World[]
+).map((spot) => near(getSkyPlace("gym").at, spot));
 
 /**
  * Gym trips (skills, memory): the rune ring and the memory chest take turns,
@@ -181,8 +192,8 @@ const STANDUP_CENTRE = getSkyPlace("standup").at;
 export const SKY_MEETING_SEATS: FacingPoint[] = [0, 1, 2, 3, 4, 5].map((index) => {
   const angle = (index / 6) * Math.PI * 2 + 0.3;
   const at: World = [
-    STANDUP_CENTRE[0] + Math.sin(angle) * 0.6,
-    STANDUP_CENTRE[1] + Math.cos(angle) * 0.6,
+    STANDUP_CENTRE[0] + Math.sin(angle) * 0.48,
+    STANDUP_CENTRE[1] + Math.cos(angle) * 0.48,
   ];
   return stand(at, STANDUP_CENTRE);
 });
@@ -239,6 +250,8 @@ export const SKY_BLOCKED_CELLS: number[] = (() => {
   const block = (at: World, radius: number) => {
     const centre = toCanvas(at);
     const reach = radius / SCALE;
+    // Always the cell under the middle, however small the prop.
+    cells.add(Math.floor(centre.y / 25) * 72 + Math.floor(centre.x / 25));
     for (let row = 0; row < 72; row += 1) {
       for (let column = 0; column < 72; column += 1) {
         const x = column * 25 + 12.5;
@@ -247,9 +260,9 @@ export const SKY_BLOCKED_CELLS: number[] = (() => {
       }
     }
   };
-  block(getSkyPlace("comms").at, 0.3);
-  block(getSkyPlace("qa").at, 0.28);
-  block(getSkyPlace("vault").at, 0.38);
-  block(getSkyPlace("server").at, 0.25);
+  block(getSkyPlace("comms").at, 0.3 * SKY_SIZE);
+  block(getSkyPlace("qa").at, 0.28 * SKY_SIZE);
+  block(getSkyPlace("vault").at, 0.38 * SKY_SIZE);
+  block(getSkyPlace("server").at, 0.25 * SKY_SIZE);
   return [...cells];
 })();

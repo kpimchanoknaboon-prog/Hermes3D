@@ -50,12 +50,20 @@ export const SKY_DESK_SEATS: Array<[number, number]> = [
 /** Yaw (radians, about +y) of each desk set in the model. */
 export const SKY_DESK_YAW = [-14, 0, 0, 14].map((deg) => (deg * Math.PI) / 180);
 /** Desk centre from its chair, before the yaw (world z). */
-export const SKY_DESK_OFFSET = 0.48;
+/**
+ * Sky Station props and agents are 2/3 of their first size (AO, 3 Dec 2026):
+ * agents at 1x instead of 1.5x, desks, chairs and equipment shrunk to match.
+ */
+export const SKY_SIZE = 2 / 3;
+export const SKY_DESK_OFFSET = 0.48 * SKY_SIZE;
 /** Desk top height above the ground under the chair. */
-export const SKY_DESK_TOP = 0.78;
+export const SKY_DESK_TOP = 0.78 * SKY_SIZE;
 
 /** Desk top relative to its chair (world units): x span and z span. */
-const DESK_SPAN = { x: [-0.62, 0.62] as [number, number], z: [0.15, 0.81] as [number, number] };
+const DESK_SPAN = {
+  x: [-0.62 * SKY_SIZE, 0.62 * SKY_SIZE] as [number, number],
+  z: [0.15 * SKY_SIZE, 0.81 * SKY_SIZE] as [number, number],
+};
 
 const toCanvas = (worldX: number, worldZ: number) => ({
   x: worldX / SCALE + CANVAS_W / 2,
@@ -77,7 +85,7 @@ export function buildSkyDeskFurniture(deskUids: string[]): FurnitureItem[] {
       x: seat.x - 40,
       y: seat.y + 5,
       w: 40 + DESK_SPAN.x[1] / SCALE,
-      h: (DESK_SPAN.z[1] - 0.08) / SCALE,
+      h: (DESK_SPAN.z[1] - 0.05) / SCALE,
       facing: 0,
     };
   });

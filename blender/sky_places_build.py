@@ -163,11 +163,15 @@ def frame(web_at, web_front, sink_r=0.25):
     return T(x, y, z) @ Matrix.Rotation(rot, 4, 'Z'), Vector((x, y, z))
 
 
+# Everything is built at 2/3 size (AO, 3 Dec 2026: smaller agents and props).
+K = 2.0 / 3.0
+
 MATS = ['mg_stone', 'mg_gold', 'mg_goldglow', 'mg_crystal', 'mg_holo', 'mg_holo2', 'mg_wood', 'mg_starfloor', 'mg_velvet']
 
 
 def build_comms():
-    F, o = frame((3.2, 3.6), (2.71, 3.6), 0.3)
+    F, o = frame((3.2, 3.6), (2.71, 3.6), 0.3 * K)
+    F = F @ S(K, K, K)
     p = Part(MATS)
     p.cone(0.34, 0.36, 0.24, 'mg_stone', F @ T(0, 0, 0.0), 32)
     p.torus(0.345, 0.025, 'mg_gold', F @ T(0, 0, 0.12))
@@ -188,18 +192,19 @@ def build_comms():
 def build_gym():
     x, y = 5.35, -1.6
     p = Part(MATS)
-    p.disc_on_ground((x, y), [(0.56, 'mg_stone'), (0.63, 'mg_goldglow'), (0.71, 'mg_stone'), (0.78, 'mg_gold')])
+    p.disc_on_ground((x, y), [(0.56 * K, 'mg_stone'), (0.63 * K, 'mg_goldglow'), (0.71 * K, 'mg_stone'), (0.78 * K, 'mg_gold')])
     o = Vector((x, y, ground(x, y)))
     for a in (100, 190, 280, 10):
-        cx, cy = x + 0.95 * math.cos(math.radians(a)), y + 0.95 * math.sin(math.radians(a))
+        cx, cy = x + 0.95 * K * math.cos(math.radians(a)), y + 0.95 * K * math.sin(math.radians(a))
         g = ground(cx, cy)
-        p.cone(0.07, 0.05, 0.22, 'mg_stone', T(cx, cy, g + 0.02), 10)
-        p.crystal(0.055, 0.2, 0.06, 'mg_holo', T(cx, cy, g + 0.36) @ R(a, 'Z'))
+        p.cone(0.07 * K, 0.05 * K, 0.22 * K, 'mg_stone', T(cx, cy, g + 0.02 * K), 10)
+        p.crystal(0.055 * K, 0.2 * K, 0.06 * K, 'mg_holo', T(cx, cy, g + 0.36 * K) @ R(a, 'Z'))
     return p.finish('sky_place_gym', o)
 
 
 def build_qa():
-    F, o = frame((6.9, 2.15), (6.42, 1.85), 0.26)
+    F, o = frame((6.9, 2.15), (6.42, 1.85), 0.26 * K)
+    F = F @ S(K, K, K)
     p = Part(MATS)
     p.cone(0.26, 0.24, 0.22, 'mg_stone', F, 32)
     p.torus(0.25, 0.022, 'mg_gold', F @ T(0, 0, 0.11))
@@ -214,7 +219,7 @@ def build_qa():
 
 def build_vault():
     F, o = frame((9.2, -1.95), (8.7, -1.95), 0.15)
-    F = F @ S(1.25, 1.25, 1.25)
+    F = F @ S(1.25 * K, 1.25 * K, 1.25 * K)
     p = Part(MATS)
     p.box(0.66, 0.44, 0.42, 'mg_wood', F @ T(0, 0, 0.11))
     p.cone(0.22, 0.22, 0.66, 'mg_wood', F @ T(0, 0, 0.32) @ R(90, 'Y') @ S(0.8, 1, 1), 16)
@@ -230,7 +235,7 @@ def build_vault():
 
 def build_server_link():
     F, o = frame((7.3, -3.05), (7.65, -2.6), 0.2)
-    F = F @ S(1.4, 1.4, 1.4)
+    F = F @ S(1.4 * K, 1.4 * K, 1.4 * K)
     p = Part(MATS)
     p.cone(0.2, 0.18, 0.3, 'mg_stone', F, 24)
     p.torus(0.19, 0.02, 'mg_gold', F @ T(0, 0, 0.15))
@@ -243,6 +248,7 @@ def build_server_core(at=(3.15, -3.45)):
     x, y = at[0], -at[1]
     g = ground(x, y)
     base = g + 0.45
+    # Built full size, then shrunk round its ground point.
     p = Part(MATS)
     p.cone(0.06, 0.5, 0.55, 'mg_stone', T(x, y, base), 10)
     p.torus(0.5, 0.03, 'mg_gold', T(x, y, base + 0.28))
@@ -252,11 +258,34 @@ def build_server_core(at=(3.15, -3.45)):
     p.torus(0.72, 0.02, 'mg_holo', T(x, y, base + 0.75) @ R(18, 'X'), 48, 6)
     p.torus(0.86, 0.015, 'mg_holo2', T(x, y, base + 0.65) @ R(-24, 'Y'), 48, 6)
     obj = p.finish('sky_place_server_core', Vector((x, y, g)))
+    obj.scale = (K, K, K)
     return obj, g
 
 
 def build_standup():
     x, y = 2.5, -1.75
     p = Part(MATS)
-    p.disc_on_ground((x, y), [(0.2, 'mg_goldglow'), (0.68, 'mg_starfloor'), (0.75, 'mg_goldglow'), (0.84, 'mg_stone')])
+    p.disc_on_ground((x, y), [(0.2 * K, 'mg_goldglow'), (0.68 * K, 'mg_starfloor'), (0.75 * K, 'mg_goldglow'), (0.84 * K, 'mg_stone')])
     return p.finish('sky_place_standup', Vector((x, y, ground(x, y))))
+
+
+def shrink_desks():
+    # Each desk set shrinks round its chair, so the seats stay where they are.
+    for i in range(4):
+        chair = bpy.data.objects['mg_set_%d_chair' % i]
+        desk = bpy.data.objects['mg_set_%d_desk' % i]
+        if chair.get('k_done'):
+            continue
+        c = chair.matrix_world.translation.copy()
+        desk_world = desk.matrix_world.copy()
+        offset = desk_world.translation - c
+        for obj, pos in ((chair, c), (desk, c + offset * K)):
+            mw = obj.matrix_world.copy()
+            loc, rot, scl = mw.decompose()
+            obj.matrix_world = Matrix.LocRotScale(pos, rot, scl * K)
+        chair['k_done'] = 1
+
+
+def build_all():
+    shrink_desks()
+    build_comms(); build_gym(); build_qa(); build_vault(); build_server_link(); build_server_core(); build_standup()

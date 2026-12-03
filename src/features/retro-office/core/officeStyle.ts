@@ -16,7 +16,9 @@ const readStyle = (): OfficeStyle => {
   if (typeof window === "undefined") return "classic";
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    return stored === "pack" || stored === "loft" || stored === "sky" ? stored : "classic";
+    // Pack and Loft were taken out of the menu (AO, 3 Dec 2026): anyone still
+    // on them lands in Sky Station.
+    return stored === "pack" || stored === "loft" || stored === "sky" ? "sky" : "classic";
   } catch {
     return "classic";
   }
@@ -34,8 +36,8 @@ export const IS_ISLAND_STYLE = IS_LOFT_STYLE || IS_SKY_STYLE;
 
 /** Order the style button cycles through. */
 export const NEXT_OFFICE_STYLE: Record<OfficeStyle, OfficeStyle> = {
-  classic: "pack",
-  pack: "loft",
+  classic: "sky",
+  pack: "sky",
   loft: "sky",
   sky: "classic",
 };
@@ -48,7 +50,7 @@ export const OFFICE_STYLE_LABEL: Record<OfficeStyle, string> = {
 };
 
 /** Styles offered in the top bar, in order. */
-export const OFFICE_STYLES: OfficeStyle[] = ["classic", "pack", "loft", "sky"];
+export const OFFICE_STYLES: OfficeStyle[] = ["classic", "sky"];
 
 export const setOfficeStyle = (style: OfficeStyle) => {
   try {

@@ -18,19 +18,24 @@ import {
 } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
-import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 import { LOFT_AGENT_SCALE } from "@/features/retro-office/core/loftDeck";
+import { SKY_SIZE } from "@/features/retro-office/core/skyStation";
 import type {
   JanitorActor,
   RenderAgent,
 } from "@/features/retro-office/core/types";
 import { AgentModelProps } from "@/features/retro-office/objects/types";
 
-/** Loft agents are drawn bigger to match the real-size desks on the deck. */
+/**
+ * Loft agents are drawn bigger to match the real-size desks on the deck;
+ * Sky Station's are 2/3 of that (1x), to match its smaller props.
+ */
+const ISLAND_AGENT_SCALE = AGENT_SCALE * LOFT_AGENT_SCALE * (IS_SKY_STYLE ? SKY_SIZE : 1);
 const LOFT_SCALED_AGENT: [number, number, number] = [
-  AGENT_SCALE * LOFT_AGENT_SCALE,
-  AGENT_SCALE * LOFT_AGENT_SCALE,
-  AGENT_SCALE * LOFT_AGENT_SCALE,
+  ISLAND_AGENT_SCALE,
+  ISLAND_AGENT_SCALE,
+  ISLAND_AGENT_SCALE,
 ];
 
 const MAX_NAMEPLATE_TEXT_LENGTH = 10;
