@@ -210,6 +210,8 @@ export function SkeldBubble({
           fontSize={kind === "dots" ? 0.09 : 0.1}
           fontWeight="bold"
           color={kind === "dots" ? INK : "#e0251b"}
+          outlineWidth={0.006}
+          outlineColor={kind === "dots" ? INK : "#e0251b"}
           anchorX="center"
           anchorY="middle"
           renderOrder={99999}
