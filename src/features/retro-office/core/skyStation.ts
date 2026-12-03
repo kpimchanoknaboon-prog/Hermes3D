@@ -1,8 +1,8 @@
 import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constants";
 import { snapToLoftIsland } from "@/features/retro-office/core/loftIsland";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
-import { IS_BATCAVE_STYLE } from "@/features/retro-office/core/officeStyle";
-import * as BAT from "@/features/retro-office/core/batcave";
+import { IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
+import * as AU from "@/features/retro-office/core/skeld";
 
 /**
  * Sky Station style (AO, 3 Dec 2026): its own scene, kept apart from Loft.
@@ -21,11 +21,11 @@ import * as BAT from "@/features/retro-office/core/batcave";
  * mg_chair), AO 3 Dec 2026.
  */
 
-// The Batcave (core/batcave.ts) is built the same way: its numbers replace
+// The Skeld (core/skeld.ts) is built the same way: its numbers replace
 // Sky Station's here and in core/skyPlaces.ts when that style is on.
-export const SKY_STATION_URL = IS_BATCAVE_STYLE ? BAT.BATCAVE_URL : "/models/sky-station.glb";
-export const SKY_STATION_GROUND_URL = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_GROUND_URL
+export const SKY_STATION_URL = IS_SKELD_STYLE ? AU.SKELD_URL : "/models/sky-station.glb";
+export const SKY_STATION_GROUND_URL = IS_SKELD_STYLE
+  ? AU.SKELD_GROUND_URL
   : "/models/sky-station-ground.json";
 /** Draco decoder files (copied from three/examples/jsm/libs/draco/gltf). */
 export const SKY_DRACO_PATH = "/draco/";
@@ -33,20 +33,20 @@ export const SKY_DRACO_PATH = "/draco/";
 export const SKY_BACKDROP_URL = "/office-assets/models/loft/cloud-sky.glb";
 
 /** World x/z centres of the islands (from the Blender scene). */
-export const SKY_WORK_ISLAND_CENTER: [number, number] = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_WORK_CENTER
+export const SKY_WORK_ISLAND_CENTER: [number, number] = IS_SKELD_STYLE
+  ? AU.SKELD_WORK_CENTER
   : [-6.35, 1.9];
-export const SKY_MAIN_ISLAND_CENTER: [number, number] = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_TURNTABLE_CENTER
+export const SKY_MAIN_ISLAND_CENTER: [number, number] = IS_SKELD_STYLE
+  ? AU.SKELD_STORAGE_CENTER
   : [4.3, 2.6];
 /** Heights the "work" and "main island" camera shots look at. */
-export const SKY_WORK_SHOT_Y = IS_BATCAVE_STYLE ? BAT.BATCAVE_WORK_SHOT_Y : 0;
-export const SKY_MAIN_SHOT_Y = IS_BATCAVE_STYLE ? BAT.BATCAVE_TURNTABLE_SHOT_Y : -1.4;
+export const SKY_WORK_SHOT_Y = IS_SKELD_STYLE ? AU.SKELD_WORK_SHOT_Y : 0;
+export const SKY_MAIN_SHOT_Y = IS_SKELD_STYLE ? AU.SKELD_STORAGE_SHOT_Y : -1.4;
 /** Where the overview camera looks: the middle of the whole scene. */
-export const SKY_CAMERA_TARGET: [number, number, number] = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_CAMERA_TARGET
+export const SKY_CAMERA_TARGET: [number, number, number] = IS_SKELD_STYLE
+  ? AU.SKELD_CAMERA_TARGET
   : [0, -0.6, 0];
-export const SKY_OVERVIEW_ZOOM = IS_BATCAVE_STYLE ? BAT.BATCAVE_OVERVIEW_ZOOM : 25;
+export const SKY_OVERVIEW_ZOOM = IS_SKELD_STYLE ? AU.SKELD_OVERVIEW_ZOOM : 25;
 
 /**
  * Chair centres (world x, z) of the 4 desk sets on the work island, in an
@@ -56,8 +56,8 @@ export const SKY_OVERVIEW_ZOOM = IS_BATCAVE_STYLE ? BAT.BATCAVE_OVERVIEW_ZOOM : 
  * nav cell lies outside its desk's (canvas y mod 25 >= 20). Must match the
  * mg_set_* objects in blender/sky-station.blend.
  */
-export const SKY_DESK_SEATS: Array<[number, number]> = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_DESK_SEATS
+export const SKY_DESK_SEATS: Array<[number, number]> = IS_SKELD_STYLE
+  ? AU.SKELD_DESK_SEATS
   : [
       [-8.3, 1.3],
       [-7.2, -0.5],
@@ -65,8 +65,8 @@ export const SKY_DESK_SEATS: Array<[number, number]> = IS_BATCAVE_STYLE
       [-4.2, 1.3],
     ];
 /** Yaw (radians, about +y) of each desk set in the model. */
-export const SKY_DESK_YAW = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_DESK_YAW
+export const SKY_DESK_YAW = IS_SKELD_STYLE
+  ? AU.SKELD_DESK_YAW
   : [-14, 0, 0, 14].map((deg) => (deg * Math.PI) / 180);
 /** Desk centre from its chair, before the yaw (world z). */
 /**
@@ -114,8 +114,8 @@ export function buildSkyDeskFurniture(deskUids: string[]): FurnitureItem[] {
  * Places idle agents like to stop at (world x, z): the windmill, the foot of
  * the tower's ladder, the middle of the main island and the east island.
  */
-export const SKY_LANDMARKS: Array<{ name: string; at: [number, number] }> = IS_BATCAVE_STYLE
-  ? BAT.BATCAVE_LANDMARKS
+export const SKY_LANDMARKS: Array<{ name: string; at: [number, number] }> = IS_SKELD_STYLE
+  ? AU.SKELD_LANDMARKS
   : [
       { name: "windmill", at: [6.2, 2.4] },
       { name: "tower", at: [7.8, -2.3] },

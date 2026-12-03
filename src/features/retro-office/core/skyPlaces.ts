@@ -1,7 +1,7 @@
 import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constants";
 import { SKY_SIZE } from "@/features/retro-office/core/skyStation";
-import { IS_BATCAVE_STYLE } from "@/features/retro-office/core/officeStyle";
-import { BATCAVE_PLACE_SPOTS as BAT } from "@/features/retro-office/core/batcave";
+import { IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
+import { SKELD_PLACE_SPOTS as AU } from "@/features/retro-office/core/skeld";
 import type {
   FacingPoint,
   GymRoute,
@@ -123,83 +123,83 @@ const SKY_STATION_PLACES: SkyPlace[] = [
 ];
 
 /**
- * The Batcave's places are real props of the model (core/batcave.ts); the
- * Thai names say what each one is there.
+ * The Skeld's places are rooms of the ship (core/skeld.ts); the Thai names
+ * say which room each one is.
  */
-const BATCAVE_PLACES: SkyPlace[] = [
+const SKELD_PLACES: SkyPlace[] = [
   {
     id: "comms",
-    groundY: BAT.comms.groundY,
-    name: "แบทคอมพิวเตอร์",
+    groundY: AU.comms.groundY,
+    name: "ห้องสื่อสาร (Comms)",
     emoji: "📞",
     use: "ส่งข้อความ / โทร / ใช้เสียง",
-    at: BAT.comms.at,
-    height: 1.6,
+    at: AU.comms.at,
+    height: 0.6,
     radius: 0.9,
     targets: ["phone_booth", "sms_booth"],
   },
   {
     id: "gym",
-    groundY: BAT.gym.groundY,
-    name: "ลานฝึกข้างแบทโมบิล",
+    groundY: AU.gym.groundY,
+    name: "ห้องเครื่องปฏิกรณ์ (Reactor)",
     emoji: "✨",
     use: "ฝึก / เรียกใช้ Skill",
-    at: BAT.gym.at,
+    at: AU.gym.at,
     height: 0.4,
     radius: 0.6,
     targets: ["gym"],
   },
   {
     id: "qa",
-    groundY: BAT.qa.groundY,
-    name: "โต๊ะแกดเจ็ต",
+    groundY: AU.qa.groundY,
+    name: "เครื่องสแกน MedBay",
     emoji: "🔍",
     use: "ตรวจงาน / แก้บั๊ก (QA)",
-    at: BAT.qa.at,
+    at: AU.qa.at,
     height: 0.6,
     radius: 0.75,
     targets: ["qa_lab"],
   },
   {
     id: "vault",
-    groundY: BAT.vault.groundY,
-    name: "ลังเก็บของ",
+    groundY: AU.vault.groundY,
+    name: "ลังในห้องเก็บของ (Storage)",
     emoji: "🗝️",
     use: "บันทึกความจำ / คลังทักษะ",
-    at: BAT.vault.at,
+    at: AU.vault.at,
     height: 0.5,
     radius: 0.4,
     targets: ["gym"],
   },
   {
     id: "server",
-    groundY: BAT.server.groundY,
-    name: "เสาพลังงาน",
+    groundY: AU.server.groundY,
+    name: "ห้องไฟฟ้า (Electrical)",
     emoji: "💠",
     use: "รันคำสั่ง / Tools / GitHub",
-    at: BAT.server.at,
+    at: AU.server.at,
     height: 1.0,
     radius: 0.6,
     targets: ["server_room"],
   },
   {
     id: "standup",
-    groundY: BAT.standup.groundY,
-    name: "ลานประชุมแท่นหมุน",
+    groundY: AU.standup.groundY,
+    name: "โต๊ะปุ่มฉุกเฉิน (Cafeteria)",
     emoji: "⭐",
     use: "ประชุม Standup",
-    at: BAT.standup.at,
+    at: AU.standup.at,
     height: 0.4,
-    radius: 0.8,
+    radius: 1.0,
     targets: ["meeting_room"],
   },
 ];
 
-export const SKY_PLACES: SkyPlace[] = IS_BATCAVE_STYLE ? BATCAVE_PLACES : SKY_STATION_PLACES;
+export const SKY_PLACES: SkyPlace[] = IS_SKELD_STYLE ? SKELD_PLACES : SKY_STATION_PLACES;
 
 /** The server's big floating crystal on the birdcage tower island (world x, y, z). */
-export const SKY_SERVER_CORE: [number, number, number] = IS_BATCAVE_STYLE
-  ? BAT.server.core
+export const SKY_SERVER_CORE: [number, number, number] = IS_SKELD_STYLE
+  ? AU.server.core
   : [3.15, 5.08 + 0.92 * SKY_SIZE, -3.45];
 
 export const getSkyPlace = (id: SkyPlaceId) => SKY_PLACES.find((place) => place.id === id)!;
@@ -219,39 +219,39 @@ const stand = (at: World, look: World): FacingPoint => ({
 
 /**
  * A stand point first set for full-size props, pulled in to match their 2/3
- * size. The Batcave's points are final as written.
+ * size. The Skeld's points are final as written.
  */
 const near = (item: World, at: World): World =>
-  IS_BATCAVE_STYLE
+  IS_SKELD_STYLE
     ? at
     : [item[0] + (at[0] - item[0]) * 0.75, item[1] + (at[1] - item[1]) * 0.75];
 
 const COMMS_PHONE = stand(
-  IS_BATCAVE_STYLE ? BAT.comms.phone : near(getSkyPlace("comms").at, [2.7, 3.35]),
+  IS_SKELD_STYLE ? AU.comms.phone : near(getSkyPlace("comms").at, [2.7, 3.35]),
   getSkyPlace("comms").at,
 );
 const COMMS_TEXT = stand(
-  IS_BATCAVE_STYLE ? BAT.comms.text : near(getSkyPlace("comms").at, [2.72, 3.85]),
+  IS_SKELD_STYLE ? AU.comms.text : near(getSkyPlace("comms").at, [2.72, 3.85]),
   getSkyPlace("comms").at,
 );
 const QA_STAND = stand(
-  IS_BATCAVE_STYLE ? BAT.qa.stand : near(getSkyPlace("qa").at, [6.42, 1.85]),
+  IS_SKELD_STYLE ? AU.qa.stand : near(getSkyPlace("qa").at, [6.42, 1.85]),
   getSkyPlace("qa").at,
 );
-const SERVER_STAND = stand(IS_BATCAVE_STYLE ? BAT.server.stand : [7.65, -2.6], getSkyPlace("server").at);
+const SERVER_STAND = stand(IS_SKELD_STYLE ? AU.server.stand : [7.65, -2.6], getSkyPlace("server").at);
 
 const GYM_CENTRE = getSkyPlace("gym").at;
 const VAULT_SPOTS: World[] = (
-  IS_BATCAVE_STYLE
-    ? BAT.vault.spots
+  IS_SKELD_STYLE
+    ? AU.vault.spots
     : ([
         [8.45, -1.65],
         [8.45, -2.3],
       ] as World[])
 ).map((spot) => near(getSkyPlace("vault").at, spot));
 const RING_SPOTS: World[] = (
-  IS_BATCAVE_STYLE
-    ? BAT.gym.ring
+  IS_SKELD_STYLE
+    ? AU.gym.ring
     : ([
         [4.95, 1.6],
         [5.85, 1.5],
@@ -283,7 +283,7 @@ export const isSkyVaultSpot = (x: number, y: number) =>
 export const SKY_QA_STATIONS: QaLabStationLocation[] = [{ ...QA_STAND, stationType: "console" }];
 
 const STANDUP_CENTRE = getSkyPlace("standup").at;
-const STANDUP_RADIUS = IS_BATCAVE_STYLE ? BAT.standup.radius : 0.48;
+const STANDUP_RADIUS = IS_SKELD_STYLE ? AU.standup.radius : 0.48;
 /** Stand-up seats: a ring round the star dais, everyone facing the middle. */
 export const SKY_MEETING_SEATS: FacingPoint[] = [0, 1, 2, 3, 4, 5].map((index) => {
   const angle = (index / 6) * Math.PI * 2 + 0.3;
@@ -327,17 +327,17 @@ export const skyQaLabRoute = (target: FacingPoint): QaLabRoute => ({
 });
 
 /** Janitors: in over the work island's bridge, round the equipment, out again. */
-export const SKY_JANITOR_GATE: FacingPoint = IS_BATCAVE_STYLE
-  ? stand(BAT.janitorGate, [0, 3.4])
+export const SKY_JANITOR_GATE: FacingPoint = IS_SKELD_STYLE
+  ? stand(AU.janitorGate, [10, -0.68])
   : stand([-2.9, 2.5], [0, 2.5]);
-export const SKY_JANITOR_STOPS: FacingPoint[] = IS_BATCAVE_STYLE
+export const SKY_JANITOR_STOPS: FacingPoint[] = IS_SKELD_STYLE
   ? [
-      stand([-5.5, 3.4], [-1.8, 4.0]),
-      stand(BAT.vault.spots[1], getSkyPlace("vault").at),
-      stand(BAT.qa.stand, getSkyPlace("qa").at),
-      stand([-2.6, 1.3], getSkyPlace("comms").at),
-      stand([3.6, -1.2], BAT.standup.at),
-      stand([-7.0, 3.4], [-8.3, 3.4]),
+      stand([5.29, -1.46], [5.29, -2.2]),
+      stand(AU.vault.spots[1], getSkyPlace("vault").at),
+      stand(AU.qa.stand, getSkyPlace("qa").at),
+      stand(AU.comms.text, getSkyPlace("comms").at),
+      stand([0.87, -3.63], AU.standup.at),
+      stand(AU.server.stand, getSkyPlace("server").at),
     ]
   : [
       stand([2.0, 2.6], STANDUP_CENTRE),
@@ -353,8 +353,8 @@ export const SKY_JANITOR_STOPS: FacingPoint[] = IS_BATCAVE_STYLE
  * through it. Only the parts that stand on walkable ground are listed.
  */
 export const SKY_BLOCKED_CELLS: number[] = (() => {
-  // The Batcave's props are already left out of its ground file.
-  if (IS_BATCAVE_STYLE) return [];
+  // The Skeld's props and desks are already left out of its ground file.
+  if (IS_SKELD_STYLE) return [];
   const cells = new Set<number>();
   const block = (at: World, radius: number) => {
     const centre = toCanvas(at);

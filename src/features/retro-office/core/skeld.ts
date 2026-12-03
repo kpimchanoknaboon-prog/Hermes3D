@@ -1,0 +1,95 @@
+/**
+ * The Skeld style (AO, 3 Dec 2026), in place of the Batcave: built the same
+ * way as Sky Station, so all the Sky Station machinery (desks, desk magic,
+ * places, landmarks, camera shots, agent cards) runs on it. Only the numbers
+ * differ; they live here and core/skyStation.ts + core/skyPlaces.ts pick them
+ * when the style is on.
+ *
+ * Map: "Among Us - Map 'The Skeld'" by Pablopcb, Sketchfab
+ * (https://sketchfab.com/3d-models/among-us-map-the-skeld-59a93886f9e74ff6836dff0c269da45f),
+ * CC-BY-4.0. In blender/skeld.blend it is scaled x3.6 and centred on the
+ * origin, floor at y 0. The four corner tables of the Cafeteria are taken out
+ * and the 4 desk sets (Sky Station's magical desks, recoloured white and
+ * teal; objects au_set_*) stand where they were; the middle table with the
+ * emergency button stays for stand-ups. Exported as public/models/skeld.glb
+ * (Draco + WebP). The walkable floor (one connected area, walls and props left
+ * out, the desk tops too) is rayed in Blender and shipped as skeld-ground.json.
+ *
+ * Agents in this style are crewmates (objects/agentGlbBodies.tsx), from
+ * "Among Us Pack" by hemsacheeng, Sketchfab
+ * (https://sketchfab.com/3d-models/among-us-pack-f042f6f09ea84c069e54b3b7e2365146),
+ * CC-BY-4.0.
+ *
+ * Every number is world x/z (three.js: x right, z towards the camera).
+ */
+
+type World = [number, number];
+
+export const SKELD_URL = "/models/skeld.glb";
+export const SKELD_GROUND_URL = "/models/skeld-ground.json";
+
+/** The Cafeteria (desks) and Storage. */
+export const SKELD_WORK_CENTER: World = [0.87, -4.6];
+export const SKELD_STORAGE_CENTER: World = [0.2, 4.6];
+/** Heights for the camera shots of those two. */
+export const SKELD_WORK_SHOT_Y = 0;
+export const SKELD_STORAGE_SHOT_Y = 0;
+export const SKELD_CAMERA_TARGET: [number, number, number] = [0, 0, 0.4];
+export const SKELD_OVERVIEW_ZOOM = 30;
+
+/**
+ * Chairs of the 4 desk sets, where the Cafeteria's corner tables were, desks
+ * towards the camera (yaw 0). Must match au_set_*_chair in skeld.blend.
+ * Each chair cell is walkable and canvas y mod 25 >= 20 (outside its desk).
+ */
+export const SKELD_DESK_SEATS: World[] = [
+  [-0.803, -6.354],
+  [2.545, -6.354],
+  [-0.803, -3.204],
+  [2.545, -3.204],
+];
+export const SKELD_DESK_YAW = [0, 0, 0, 0];
+
+export const SKELD_LANDMARKS: Array<{ name: string; at: World }> = [
+  { name: "navigation", at: [13.0, -0.7] },
+  { name: "upper engine", at: [-10.57, -3.37] },
+  { name: "lower engine", at: [-10.57, 5.18] },
+  { name: "admin", at: [4.28, 1.12] },
+  { name: "shields", at: [7.43, 4.5] },
+  { name: "security", at: [-7.87, -0.67] },
+  { name: "o2", at: [5.29, -1.46] },
+];
+
+/** Where each Hermes3D function lives on the ship (rooms of the map). */
+export const SKELD_PLACE_SPOTS = {
+  /** Communications: the console at the back of the room. */
+  comms: { at: [4.05, 7.2] as World, groundY: 0, phone: [3.6, 6.6] as World, text: [4.5, 6.6] as World },
+  /** Reactor: a ring of 4 on its floor. */
+  gym: {
+    at: [-12.83, -0.6] as World,
+    groundY: 0,
+    ring: [
+      [-13.28, -0.6],
+      [-12.38, -0.6],
+      [-12.83, -1.05],
+      [-12.83, -0.15],
+    ] as World[],
+  },
+  /** MedBay: the scanner. */
+  qa: { at: [-3.6, -0.56] as World, groundY: 0, stand: [-4.3, -0.56] as World },
+  /** Storage: the crates in the middle. */
+  vault: {
+    at: [0.0, 4.5] as World,
+    groundY: 0,
+    spots: [
+      [-1.12, 3.83],
+      [1.12, 4.28],
+    ] as World[],
+  },
+  /** Electrical: the wiring panel; its crystal floats above it. */
+  server: { at: [-4.5, 1.35] as World, groundY: 0, stand: [-4.5, 2.0] as World, core: [-4.5, 1.4, 1.35] as [number, number, number] },
+  /** Cafeteria: round the emergency-button table. */
+  standup: { at: [0.87, -4.58] as World, groundY: 0, radius: 0.95 },
+  /** Janitors come in from Navigation. */
+  janitorGate: [13.05, -0.68] as World,
+};

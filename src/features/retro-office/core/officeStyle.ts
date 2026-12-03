@@ -4,13 +4,14 @@
  * - "pack": Office Pack GLB furniture + decor, grey carpet and cool walls.
  * - "loft": pastry-shop shell (walls/floor GLB), black furniture, snow + planet.
  * - "sky": Sky Station, one Blender scene (scene/skyStation.tsx), kept apart from Loft.
- * - "batcave": the Batcave (AO, 3 Dec 2026), built exactly like Sky Station
- *   (one Blender scene + ground file) with its own layout in core/batcave.ts.
+ * - "skeld": Among Us' The Skeld (AO, 3 Dec 2026, in place of the Batcave),
+ *   built exactly like Sky Station (one Blender scene + ground file) with its
+ *   own layout in core/skeld.ts; every agent is a crewmate.
  *
  * Kept in localStorage; switching reloads the page so every module-level
  * constant (furniture models, floor/wall colours) picks up the new look.
  */
-export type OfficeStyle = "classic" | "pack" | "loft" | "sky" | "batcave";
+export type OfficeStyle = "classic" | "pack" | "loft" | "sky" | "skeld";
 
 const STORAGE_KEY = "hermes3d.officeStyle";
 
@@ -20,7 +21,8 @@ const readStyle = (): OfficeStyle => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
     // Pack and Loft were taken out of the menu (AO, 3 Dec 2026): anyone still
     // on them lands in Sky Station.
-    if (stored === "batcave") return "batcave";
+    // The Batcave was replaced by the Skeld (AO, 3 Dec 2026).
+    if (stored === "skeld" || stored === "batcave") return "skeld";
     return stored === "pack" || stored === "loft" || stored === "sky" ? "sky" : "classic";
   } catch {
     return "classic";
@@ -30,13 +32,13 @@ const readStyle = (): OfficeStyle => {
 export const OFFICE_STYLE: OfficeStyle = readStyle();
 export const IS_PACK_STYLE = OFFICE_STYLE === "pack";
 export const IS_LOFT_STYLE = OFFICE_STYLE === "loft";
-export const IS_BATCAVE_STYLE = OFFICE_STYLE === "batcave";
+export const IS_SKELD_STYLE = OFFICE_STYLE === "skeld";
 /**
- * Scenes built the Sky Station way (Sky Station and the Batcave): one Blender
+ * Scenes built the Sky Station way (Sky Station and the Skeld): one Blender
  * model, its ground file, desks, places and camera shots. Which scene's
  * numbers are used is picked in core/skyStation.ts and core/skyPlaces.ts.
  */
-export const IS_SKY_STYLE = OFFICE_STYLE === "sky" || IS_BATCAVE_STYLE;
+export const IS_SKY_STYLE = OFFICE_STYLE === "sky" || IS_SKELD_STYLE;
 /**
  * Styles where the agents live on floating islands instead of an office floor
  * (Loft and Sky Station): the island walking, desks, huddles and camera shots.
@@ -48,8 +50,8 @@ export const NEXT_OFFICE_STYLE: Record<OfficeStyle, OfficeStyle> = {
   classic: "sky",
   pack: "sky",
   loft: "sky",
-  sky: "batcave",
-  batcave: "classic",
+  sky: "skeld",
+  skeld: "classic",
 };
 
 export const OFFICE_STYLE_LABEL: Record<OfficeStyle, string> = {
@@ -57,11 +59,11 @@ export const OFFICE_STYLE_LABEL: Record<OfficeStyle, string> = {
   pack: "Pack",
   loft: "Loft",
   sky: "Sky Station",
-  batcave: "Batcave",
+  skeld: "Among Us",
 };
 
 /** Styles offered in the top bar, in order. */
-export const OFFICE_STYLES: OfficeStyle[] = ["classic", "sky", "batcave"];
+export const OFFICE_STYLES: OfficeStyle[] = ["classic", "sky", "skeld"];
 
 export const setOfficeStyle = (style: OfficeStyle) => {
   try {

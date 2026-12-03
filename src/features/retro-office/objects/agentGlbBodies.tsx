@@ -5,7 +5,7 @@ import { useFrame, useLoader } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 
 /**
  * Optional GLB bodies for specific agents, matched by display name
@@ -32,6 +32,10 @@ export type AgentGlbBodySpec = {
   partyDancer?: boolean;
   /** How this rig blinks and moves its mouth (see buildFaceRig). */
   face?: "kevin-meshes" | "stuart-bones" | "jerry-bones";
+  /** Colour for the material named "crew_body" (Skeld crewmates). */
+  tint?: string;
+  /** Size and place the model in this clip's first pose, not its rest pose. */
+  fitClip?: string;
 };
 
 const CHARACTER_BASE = "/office-assets/models/characters/";
@@ -64,10 +68,51 @@ export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
   "รับงาน": { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "jerry-bones" },
 };
 
+/**
+ * The Skeld style (AO, 3 Dec 2026): every agent is a crewmate, one rig from
+ * "Among Us Pack" by hemsacheeng (Sketchfab, CC-BY-4.0) with its walk clip
+ * and a standing "idle" made from its first frame. The suit colour comes from
+ * the agent's name, so each agent keeps its colour across reloads.
+ */
+const CREWMATE_COLOURS = [
+  "#c51111", "#132ed1", "#117f2d", "#ed54ba", "#ef7d0d", "#f5f557",
+  "#3f474e", "#d6e0f0", "#6b2fbb", "#71491e", "#38fedc", "#50ef39",
+];
+/** The regular team gets set colours, all different; anyone else by name hash. */
+const CREWMATE_TEAM_COLOURS: Record<string, string> = {
+  lead: "#c51111",
+  pixel: "#ed54ba",
+  memo: "#38fedc",
+  "รับงาน": "#f5f557",
+  "ช่างซ่อม": "#ef7d0d",
+};
+const crewmateSpecs = new Map<string, AgentGlbBodySpec>();
+const crewmateSpec = (name: string): AgentGlbBodySpec => {
+  let spec = crewmateSpecs.get(name);
+  if (!spec) {
+    let hash = 0;
+    for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+    spec = {
+      file: "crewmate.glb",
+      height: 0.5,
+      // The model faces -z; agents face +z.
+      rotY: Math.PI,
+      strideSpeed: 0.35,
+      tint: CREWMATE_TEAM_COLOURS[name] ?? CREWMATE_COLOURS[hash % CREWMATE_COLOURS.length],
+      // Its rest pose is not its standing pose.
+      fitClip: "idle",
+    };
+    crewmateSpecs.set(name, spec);
+  }
+  return spec;
+};
+
 export const resolveAgentGlbBody = (
   name: string | null | undefined,
-): AgentGlbBodySpec | null =>
-  name ? (AGENT_GLB_BODIES[name.trim().toLowerCase()] ?? null) : null;
+): AgentGlbBodySpec | null => {
+  if (IS_SKELD_STYLE) return crewmateSpec((name ?? "").trim().toLowerCase());
+  return name ? (AGENT_GLB_BODIES[name.trim().toLowerCase()] ?? null) : null;
+};
 
 export function AgentGlbBody({
   spec,
@@ -85,8 +130,15 @@ export function AgentGlbBody({
     const model = cloneSkinned(gltf.scene);
     model.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
-        child.castShadow = true;
-        child.frustumCulled = false;
+        const mesh = child as THREE.Mesh;
+        mesh.castShadow = true;
+        mesh.frustumCulled = false;
+        const material = mesh.material as THREE.MeshStandardMaterial;
+        if (spec.tint && material?.name === "crew_body") {
+          const tinted = material.clone();
+          tinted.color.set(spec.tint);
+          mesh.material = tinted;
+        }
       }
     });
     const rotator = new THREE.Group();
@@ -94,8 +146,23 @@ export function AgentGlbBody({
     rotator.add(model);
     const fitted = new THREE.Group();
     fitted.add(rotator);
+    const fitClip = spec.fitClip
+      ? gltf.animations.find((clip) => clip.name === spec.fitClip)
+      : undefined;
+    const fitMixer = fitClip ? new THREE.AnimationMixer(model) : null;
+    if (fitMixer && fitClip) {
+      fitMixer.clipAction(fitClip).play();
+      fitMixer.update(0);
+    }
     fitted.updateMatrixWorld(true);
+    model.traverse((child) => {
+      if ((child as THREE.SkinnedMesh).isSkinnedMesh) (child as THREE.SkinnedMesh).skeleton.update();
+    });
     const box = new THREE.Box3().setFromObject(rotator, true);
+    if (fitMixer) {
+      fitMixer.stopAllAction();
+      fitMixer.uncacheRoot(model);
+    }
     if (!box.isEmpty()) {
       const size = box.getSize(new THREE.Vector3());
       const center = box.getCenter(new THREE.Vector3());
@@ -104,7 +171,7 @@ export function AgentGlbBody({
       fitted.position.set(-center.x * k, -box.min.y * k, -center.z * k);
     }
     return { model, fitted };
-  }, [gltf.scene, spec]);
+  }, [gltf.animations, gltf.scene, spec]);
   const extraClipsJson = useLoader(
     THREE.FileLoader,
     spec.clips ? CHARACTER_BASE + spec.clips : CHARACTER_BASE + "none.json",

@@ -12,7 +12,7 @@ import {
   orthoZoomToDistance,
 } from "@/features/retro-office/systems/cameraLighting";
 import { LOFT_ISLAND_CAMERA_TARGET } from "@/features/retro-office/scene/environment";
-import { IS_BATCAVE_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 import {
   SKY_CAMERA_TARGET,
   SKY_MAIN_ISLAND_CENTER,
@@ -251,9 +251,9 @@ export function LoftCameraDirector({
 
 const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = [
   { key: "1", shot: "overview", label: "Overview", title: "All islands and the work island" },
-  { key: "2", shot: "work", label: "Work", title: "The work island and its desks" },
-  IS_BATCAVE_STYLE
-    ? { key: "3", shot: "islands", label: "Batmobile", title: "The car turntable" }
+  { key: "2", shot: "work", label: IS_SKELD_STYLE ? "Cafeteria" : "Work", title: "The work island and its desks" },
+  IS_SKELD_STYLE
+    ? { key: "3", shot: "islands", label: "Storage", title: "Storage, Electrical and Admin" }
     : IS_SKY_STYLE
     ? { key: "3", shot: "islands", label: "Main island", title: "The main island across the bridge" }
     : { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
