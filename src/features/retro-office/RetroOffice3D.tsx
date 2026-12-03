@@ -10,6 +10,7 @@ import {
 } from "@/features/retro-office/state/hudMenu";
 import {
   BarChart3,
+  ClipboardList,
   LayoutDashboard,
   Store,
   Footprints,
@@ -361,7 +362,7 @@ const OFFICE_STYLE_THAI: Partial<Record<string, string>> = {
   classic: "คลาสสิก",
   pack: "ออฟฟิศแพ็ก",
   loft: "ลอฟต์",
-  sky: "เกาะลอยฟ้า",
+  sky: "ลอยฟ้า",
   skeld: "Among Us",
 };
 function HudSwitch({ on }: { on: boolean }) {
@@ -6984,7 +6985,7 @@ export function RetroOffice3D({
               </div>
             </button>
           ) : null}
-          {kanbanBoardItem ? (
+          {kanbanBoardItem && !IS_SKELD_STYLE ? (
             <button
               type="button"
               onClick={() => openKanbanBoard(kanbanBoardItem)}
@@ -8127,13 +8128,13 @@ export function RetroOffice3D({
               </div>
               <div className="mx-1 my-1 h-px bg-white/10" />
               <div className="px-2.5 pb-1 pt-1 text-[11px] text-white/40">ฉาก</div>
-              <div suppressHydrationWarning className="mx-1 mb-1 grid grid-cols-3 gap-1">
+              <div suppressHydrationWarning className="mx-1 mb-1 flex flex-wrap gap-1">
                 {OFFICE_STYLES.map((style) => (
                   <button
                     key={style}
                     onClick={() => (style === OFFICE_STYLE ? undefined : setOfficeStyle(style))}
                     suppressHydrationWarning
-                    className={`truncate rounded-md px-1.5 py-1.5 text-[12px] transition-colors ${
+                    className={`rounded-md px-2.5 py-1.5 text-[12px] transition-colors ${
                       style === OFFICE_STYLE ? "bg-white/90 text-[#15171b]" : "bg-white/5 text-white/70 hover:bg-white/12"
                     }`}
                   >
@@ -8214,6 +8215,18 @@ export function RetroOffice3D({
                 </button>
               ) : null}
               <div className="mx-1 my-1 h-px bg-white/10" />
+              {kanbanBoardItem ? (
+                <button
+                  className={HUD_ITEM}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    openKanbanBoard(kanbanBoardItem);
+                  }}
+                >
+                  <ClipboardList size={15} className={HUD_ICON} />
+                  บอร์ดงาน
+                </button>
+              ) : null}
               <button className={HUD_ITEM} onClick={() => requestHudPanel("hq")}>
                 <LayoutDashboard size={15} className={HUD_ICON} />
                 ศูนย์ควบคุม (งาน/ประวัติ)
@@ -8348,8 +8361,9 @@ export function RetroOffice3D({
           {/* Ideas 3 + 6 + 8: Mini status bar — bottom left. */}
           <div className="absolute bottom-3 left-3 flex flex-col items-start gap-1.5 z-10 pointer-events-none select-none">
             {/* Idea 3: Activity feed entries — newest on bottom. */}
+            {/* Off (AO, 3 Dec 2026): the status lines popped up all the time. */}
             {statusFeedEvents
-              .slice(0, 4)
+              .slice(0, 0)
               .reverse()
               .map((ev) => (
                 <div
@@ -8363,15 +8377,15 @@ export function RetroOffice3D({
             {/* Ideas 6 + 8: Gateway status, agent counts, vibe score. */}
             <div className="flex items-center gap-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1 text-[10px] font-mono">
               <span className="text-amber-500/60">
-                {agents.filter((a) => a.status === "working").length} working
+                ทำงาน {agents.filter((a) => a.status === "working").length}
               </span>
               <span className="opacity-30">·</span>
               <span className="text-amber-500/60">
-                {agents.filter((a) => a.status === "idle").length} idle
+                ว่าง {agents.filter((a) => a.status === "idle").length}
               </span>
               <span className="opacity-30">·</span>
               <span className="text-amber-500/60">
-                {agents.filter((a) => a.status === "error").length} error
+                มีปัญหา {agents.filter((a) => a.status === "error").length}
               </span>
               {/* New Idea 6: Vibe score with animated EQ bars. */}
               {(() => {
@@ -8380,7 +8394,7 @@ export function RetroOffice3D({
                 ).length;
                 const ratio = workingCount / Math.max(agents.length, 1);
                 const label =
-                  ratio < 0.2 ? "quiet" : ratio < 0.6 ? "active" : "buzzing";
+                  ratio < 0.2 ? "เงียบ" : ratio < 0.6 ? "คึกคัก" : "ยุ่งมาก";
                 const animDur = ratio < 0.2 ? "1.8s" : ratio < 0.6 ? "1s" : "0.5s";
                 return (
                   <>
@@ -8408,14 +8422,14 @@ export function RetroOffice3D({
                 <>
                   <span className="opacity-30">·</span>
                   <span className="text-amber-400/40">
-                    drag · scroll · space+drag · dbl-click
+                    ลาก = หมุน · ล้อเมาส์ = ซูม
                   </span>
                 </>
               )}
               {spaceDown && (
                 <>
                   <span className="opacity-30">·</span>
-                  <span className="text-amber-300/80">pan mode</span>
+                  <span className="text-amber-300/80">โหมดเลื่อนจอ</span>
                 </>
               )}
             </div>

@@ -73,11 +73,13 @@ export function AgentActionMenu({
       if (box) {
         const ax = agentMenuAnchor.ok ? agentMenuAnchor.x : x;
         const ay = agentMenuAnchor.ok ? agentMenuAnchor.y : y;
+        // Beside the agent, not over it (its chat box sits above its head):
+        // to the right, or the left near the right edge; kept on screen.
         const height = box.offsetHeight;
         const width = box.offsetWidth;
-        const below = ay - height - 14 < 8;
-        const left = Math.min(Math.max(8, ax - width / 2), window.innerWidth - width - 8);
-        const top = below ? ay + 40 : ay - height - 14;
+        const right = ax + 70 + width < window.innerWidth - 8;
+        const left = right ? ax + 70 : Math.max(8, ax - 70 - width);
+        const top = Math.min(Math.max(70, ay - 5), window.innerHeight - height - 70);
         box.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(8, top))}px)`;
       }
       frame = requestAnimationFrame(place);
