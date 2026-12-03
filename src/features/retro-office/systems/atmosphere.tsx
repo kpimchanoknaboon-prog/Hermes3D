@@ -588,7 +588,8 @@ export function ScenePostFx({
       {showDof && full ? (
         <FollowFocusUpdater dofRef={dofRef} focusPointRef={followFocusPointRef} />
       ) : null}
-      <EffectComposer multisampling={0}>
+      {/* The Skeld: 4x MSAA, so edges are smooth (AO, 3 Dec 2026). */}
+      <EffectComposer multisampling={IS_SKELD_STYLE ? 4 : 0}>
         {full && config.ambientOcclusion ? (
           <N8AO
             halfRes
@@ -624,7 +625,7 @@ export function ScenePostFx({
         ) : (
           <></>
         )}
-        {full ? <Vignette eskil={false} offset={0.26} darkness={0.55} /> : <></>}
+        {full && !IS_SKELD_STYLE ? <Vignette eskil={false} offset={0.26} darkness={0.55} /> : <></>}
         <ToneMapping mode={IS_SKELD_STYLE ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
         {full && config.smaa ? <SMAA /> : <></>}
       </EffectComposer>

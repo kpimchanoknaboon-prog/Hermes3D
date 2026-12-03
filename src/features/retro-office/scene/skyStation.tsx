@@ -78,7 +78,10 @@ function prepareStation(scene: THREE.Object3D) {
       if (material?.name === "au_hull_side") mesh.visible = false;
       // The lamps glow like the reference (Sketchfab's bloom): the model's
       // own emissive colours, brighter, so only they pass the bloom threshold.
-      if (material?.emissive && material.emissive.getHex() !== 0) material.emissiveIntensity = 3;
+      if (material?.emissive && material.emissive.getHex() !== 0) material.emissiveIntensity = 2;
+      // Matte like the reference: no hard white glints from the top light
+      // (the tables and floors were shining; measured, 3 Dec 2026).
+      if (material && "roughness" in material) material.roughness = Math.max(material.roughness, 0.75);
       // Storage's floor is metal; with no Sketchfab reflections it came out
       // dark (50,62,67 vs 71,84,86 measured), so it takes more of the top light.
       if (material?.name === "piso_alm") material.metalness = 0.35;
@@ -260,7 +263,7 @@ function SkeldLights() {
       {/* Light from below only: the hull sides come out dark brown like the
           reference (measured 20-25,11-15 vs 23,16), floors are not touched. */}
       <hemisphereLight args={["#000000", "#ffdcd6", 2]} />
-      <directionalLight position={[0.5, 20, 0.5]} color="#ffffff" intensity={4.6} />
+      <directionalLight position={[0.5, 20, 0.5]} color="#ffffff" intensity={3.6} />
       {/* Neutral image light, like the Sketchfab viewer the reference comes from. */}
       <Suspense fallback={null}>
         <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.12} />
