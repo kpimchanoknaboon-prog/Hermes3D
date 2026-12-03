@@ -78,8 +78,12 @@ function prepareStation(scene: THREE.Object3D) {
         material.roughness = Math.max(material.roughness, 0.6);
         // Darker floors like the game: Cafeteria warm slate, the rest cool grey.
         // The ship's sides (added in Blender) a little lighter than space.
-        if (material.name === "au_hull_side") material.color.setRGB(0.16, 0.17, 0.2);
+        // Medium grey so the hull reads against space (AO, 3 Dec 2026).
+        if (material.name === "au_hull_side") material.color.set("#525B66");
+        if (material.name === "0080_Dar") material.color.set("#4A525D");
         if (material.name.startsWith("piso")) {
+          // Matte, so the room lights don't leave white hot spots.
+          material.roughness = 0.92;
           material.color.setRGB(
             ...((material.name.startsWith("piso_caf") ? [0.42, 0.38, 0.34] : [0.55, 0.56, 0.6]) as [number, number, number]),
           );
@@ -241,7 +245,7 @@ function SkeldSiren() {
   });
   return (
     <group position={[x, 0, z]}>
-      <pointLight position={[0, 1.2, 0]} color="#ffe2b0" intensity={3} distance={3.5} decay={1.6} />
+      <pointLight position={[0, 1.6, 0]} color="#ffe2b0" intensity={1.6} distance={3.2} decay={1.8} />
       <pointLight ref={light} position={[0, 0.7, 0]} color="#ff2a2a" intensity={0} distance={6} decay={1.4} />
       <mesh position={[0, 0.42, 0]}>
         <sphereGeometry args={[0.09, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
@@ -254,7 +258,7 @@ function SkeldSiren() {
 /**
  * The Skeld (AO, 3 Dec 2026): black space with a faint nebula, dim even
  * light and coloured light from each room's equipment, like the game.
- * Tone mapping is ACES at exposure 0.9 (RetroOffice3D).
+ * Tone mapping is ACES at exposure 1.2 (RetroOffice3D).
  */
 function SkeldLights() {
   const nebula = useMemo(() => nebulaTexture(), []);
@@ -274,8 +278,8 @@ function SkeldLights() {
         </bufferGeometry>
         <pointsMaterial color="#dfe8ff" size={0.3} sizeAttenuation depthWrite={false} fog={false} />
       </points>
-      <ambientLight color="#c8d4ff" intensity={0.38} />
-      <hemisphereLight args={["#c8d8ff", "#20242e", 0.38]} />
+      <ambientLight color="#c8d4ff" intensity={0.49} />
+      <hemisphereLight args={["#c8d8ff", "#20242e", 0.49]} />
       <directionalLight position={[6, 14, 8]} color="#dfe6ff" intensity={0.7} />
       {SKELD_ROOM_LIGHTS.map((room, index) => (
         <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity} distance={room.distance} decay={1.5} />
