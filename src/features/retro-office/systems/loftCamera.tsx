@@ -12,12 +12,14 @@ import {
   orthoZoomToDistance,
 } from "@/features/retro-office/systems/cameraLighting";
 import { LOFT_ISLAND_CAMERA_TARGET } from "@/features/retro-office/scene/environment";
-import { IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_BATCAVE_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 import {
   SKY_CAMERA_TARGET,
   SKY_MAIN_ISLAND_CENTER,
+  SKY_MAIN_SHOT_Y,
   SKY_OVERVIEW_ZOOM,
   SKY_WORK_ISLAND_CENTER,
+  SKY_WORK_SHOT_Y,
 } from "@/features/retro-office/core/skyStation";
 
 /**
@@ -53,8 +55,8 @@ const LOFT_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
 /** Sky Station: the same keys; "islands" is the main island (hill_1). */
 const SKY_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
   overview: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
-  work: { target: [SKY_WORK_ISLAND_CENTER[0], 0, SKY_WORK_ISLAND_CENTER[1]], zoom: 46 },
-  islands: { target: [SKY_MAIN_ISLAND_CENTER[0], -1.4, SKY_MAIN_ISLAND_CENTER[1]], zoom: 44 },
+  work: { target: [SKY_WORK_ISLAND_CENTER[0], SKY_WORK_SHOT_Y, SKY_WORK_ISLAND_CENTER[1]], zoom: 46 },
+  islands: { target: [SKY_MAIN_ISLAND_CENTER[0], SKY_MAIN_SHOT_Y, SKY_MAIN_ISLAND_CENTER[1]], zoom: 44 },
 };
 const SHOTS = IS_SKY_STYLE ? SKY_SHOTS : LOFT_SHOTS;
 /** Distance (world) of the camera from a followed agent. */
@@ -250,7 +252,9 @@ export function LoftCameraDirector({
 const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = [
   { key: "1", shot: "overview", label: "Overview", title: "All islands and the work island" },
   { key: "2", shot: "work", label: "Work", title: "The work island and its desks" },
-  IS_SKY_STYLE
+  IS_BATCAVE_STYLE
+    ? { key: "3", shot: "islands", label: "Batmobile", title: "The car turntable" }
+    : IS_SKY_STYLE
     ? { key: "3", shot: "islands", label: "Main island", title: "The main island across the bridge" }
     : { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
   { key: "4", shot: "orbit", label: "Orbit", title: "Slow turn round the scene (click or any key stops it)" },

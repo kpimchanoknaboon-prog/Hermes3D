@@ -3,10 +3,11 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import type * as THREE from "three";
-import { AnimationMixer } from "three";
+import { AnimationMixer, BackSide } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { setLoftIslandGround } from "@/features/retro-office/core/loftIsland";
+import { IS_BATCAVE_STYLE } from "@/features/retro-office/core/officeStyle";
 import { SKY_BLOCKED_CELLS } from "@/features/retro-office/core/skyPlaces";
 import {
   SKY_BACKDROP_URL,
@@ -90,7 +91,8 @@ function SkyStationWorld() {
     const loader = getLoader();
     skyTrace("load start");
     Promise.all([
-      loader.loadAsync(SKY_BACKDROP_URL),
+      // The Batcave has no cloud sky: a dark cave void is drawn instead.
+      IS_BATCAVE_STYLE ? Promise.resolve(null) : loader.loadAsync(SKY_BACKDROP_URL),
       loader.loadAsync(SKY_STATION_URL),
       fetch(SKY_STATION_GROUND_URL).then((response) => {
         if (!response.ok) throw new Error(`ground ${response.status}`);
@@ -99,9 +101,11 @@ function SkyStationWorld() {
     ])
       .then(([backdrop, station, ground]) => {
         if (cancelled || !holder) return;
-        const sky = placeBackdrop(backdrop.scene);
-        holder.add(sky);
-        added.push(sky);
+        if (backdrop) {
+          const sky = placeBackdrop(backdrop.scene);
+          holder.add(sky);
+          added.push(sky);
+        }
         prepareStation(station.scene);
         holder.add(station.scene);
         added.push(station.scene);
@@ -132,8 +136,43 @@ function SkyStationWorld() {
   return <group ref={groupRef} />;
 }
 
+/**
+ * Batcave: a near-black void round the cave (hides the day sky and the night
+ * stars) and cave lights, since its materials are lit (PBR), unlike Sky
+ * Station's painted islands.
+ */
+function BatcaveLights() {
+  const [workX, workZ] = SKY_WORK_ISLAND_CENTER;
+  const [carX, carZ] = SKY_MAIN_ISLAND_CENTER;
+  return (
+    <group>
+      <mesh renderOrder={-9} frustumCulled={false}>
+        <sphereGeometry args={[100, 24, 12]} />
+        <meshBasicMaterial color="#06070a" side={BackSide} depthWrite={false} fog={false} />
+      </mesh>
+      <ambientLight color="#8fa6c8" intensity={0.35} />
+      {/* Batcomputer glow on the desks. */}
+      <pointLight position={[-2.0, 0.6, -0.6]} color="#9cc8ff" intensity={10} distance={9} decay={1.5} />
+      <pointLight position={[workX, 1.6, workZ + 1.4]} color="#fff2dc" intensity={6} distance={8} decay={1.5} />
+      {/* Lower deck and the bridge. */}
+      <pointLight position={[-2.6, 0.4, 4.4]} color="#ffd8a8" intensity={6} distance={8} decay={1.5} />
+      <pointLight position={[-6.4, 0.4, 3.4]} color="#c9d6ff" intensity={3} distance={6} decay={1.6} />
+      {/* The car turntable. */}
+      <pointLight position={[carX, 1.6, carZ]} color="#e6eeff" intensity={10} distance={12} decay={1.4} />
+    </group>
+  );
+}
+
 /** Everything the Sky Station style draws in place of the office. */
 export function SkyStationBackdrop() {
+  if (IS_BATCAVE_STYLE) {
+    return (
+      <group>
+        <SkyStationWorld />
+        <BatcaveLights />
+      </group>
+    );
+  }
   const [workX, workZ] = SKY_WORK_ISLAND_CENTER;
   const [mainX, mainZ] = SKY_MAIN_ISLAND_CENTER;
   return (
