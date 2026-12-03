@@ -190,7 +190,6 @@ const SKELD_ROOM_LIGHTS: Array<{ at: [number, number, number]; color: string; in
   { at: [-11.3, 1.0, 5.6], color: "#ff9a40", intensity: 5, distance: 4.5 }, // Lower engine
   { at: [4.3, 1.0, 1.0], color: "#ff6fb8", intensity: 5, distance: 4.5 }, // Admin table
   { at: [4.6, 1.0, -0.2], color: "#5dff9a", intensity: 4, distance: 3.5 }, // Admin screens
-  { at: [7.6, 1.0, 4.8], color: "#ff9a3c", intensity: 3.5, distance: 4.5 }, // Shields
   { at: [-4.4, 1.0, 1.4], color: "#ffd75a", intensity: 4, distance: 4 }, // Electrical
   { at: [-3.6, 1.0, -0.6], color: "#6ff0d0", intensity: 4, distance: 4 }, // MedBay scanner
   { at: [13.2, 1.0, -0.7], color: "#7aa8ff", intensity: 5, distance: 4.5 }, // Navigation
@@ -230,6 +229,24 @@ function SkeldSiren() {
  */
 function SkeldLights() {
   const { scene, gl, camera } = useThree();
+  // The hull (0080_Dar) takes no image light, so its sides stay dark like the
+  // reference; a material with its own envMap uses its own intensity.
+  const hullDone = useRef<unknown>(null);
+  useFrame(() => {
+    // The map and the image light load separately: retry until both are in.
+    const environment = scene.environment;
+    if (!environment || hullDone.current === environment) return;
+    scene.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      const material = mesh.isMesh ? (mesh.material as THREE.MeshStandardMaterial) : null;
+      if (material?.name === "0080_Dar") {
+        material.envMap = environment;
+        material.envMapIntensity = 0;
+        material.needsUpdate = true;
+        hullDone.current = environment;
+      }
+    });
+  });
   useEffect(() => {
     // Debug handle for tuning the look against the reference: window.__skeldR3f.
     (globalThis as { __skeldR3f?: unknown }).__skeldR3f = { scene, gl, camera };
@@ -239,8 +256,11 @@ function SkeldLights() {
       <SkeldSpace />
       {/* Matched to the reference by measuring: light mostly from straight
           above, so floors are lit and the hull sides stay dark. */}
-      <ambientLight color="#fff2e6" intensity={0.2} />
-      <directionalLight position={[0.5, 20, 0.5]} color="#fff4ea" intensity={5} />
+      <ambientLight color="#fff2e6" intensity={0.15} />
+      {/* Light from below only: the hull sides come out dark brown like the
+          reference (measured 20-25,11-15 vs 23,16), floors are not touched. */}
+      <hemisphereLight args={["#000000", "#ffdcd6", 2]} />
+      <directionalLight position={[0.5, 20, 0.5]} color="#ffffff" intensity={4.6} />
       {/* Neutral image light, like the Sketchfab viewer the reference comes from. */}
       <Suspense fallback={null}>
         <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.12} />
