@@ -3,6 +3,7 @@
 import { Billboard, Text } from "@react-three/drei";
 import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
+import { drawCrewHead } from "@/lib/avatars/crewPortrait";
 
 /**
  * The Skeld's labels in the game's own look (AO, 3 Dec 2026, from in-game
@@ -16,14 +17,16 @@ const BORDER = 0.024;
 const RADIUS = 0.05;
 const TAIL_W = 0.07;
 const TAIL_H = 0.05;
-const PAD = 0.045;
+const PAD = 0.065;
 const ICON = 0.25;
-const GAP = 0.035;
+const GAP = 0.05;
 const NAME_FONT = 0.088;
 const MSG_FONT = 0.088;
-const MSG_MAX_W = 1.7;
-const MSG_LINE = 1.1;
-const NAME_GAP = 0.008;
+/** One line's width: two lines of this hold the ~120-letter reply. */
+const MSG_MAX_W = 2.6;
+/** Thai marks sit above and below the line: 1.1 let them touch. */
+const MSG_LINE = 1.55;
+const NAME_GAP = 0.025;
 const TOKEN_FONT = 0.05;
 const formatTokens = (tokens: number) =>
   tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 10000 ? 0 : 1)}k` : String(Math.round(tokens));
@@ -47,12 +50,40 @@ const measure = (value: string) => {
   }
   return measureCtx ? measureCtx.measureText(value).width / 100 : value.length * 0.5;
 };
-export const balanceLines = (value: string, fontSize: number, maxWidth: number) => {
+export const balanceLines = (value: string, fontSize: number, maxWidth: number, maxLines = 0) => {
   if (!wordSegmenter) return value;
-  const words = [...wordSegmenter.segment(value)].map(({ segment }) => segment);
-  const widths = words.map((word) => measure(word) * fontSize);
-  const total = widths.reduce((sum, width) => sum + width, 0);
+  let words = [...wordSegmenter.segment(value)].map(({ segment }) => segment);
+  let widths = words.map((word) => measure(word) * fontSize);
+  let total = widths.reduce((sum, width) => sum + width, 0);
   if (total <= maxWidth) return value;
+  if (maxLines === 2) {
+    // Chat box (AO 3 Dec 2026): never more than two lines, both about the
+    // same length. Too long: cut at a word and end with "…".
+    const room = maxWidth * 2 * 0.96 - measure("…") * fontSize;
+    if (total > room) {
+      let used = 0;
+      let keep = 0;
+      while (keep < words.length && used + widths[keep] <= room) used += widths[keep++];
+      words = [...words.slice(0, keep), "…"];
+      widths = words.map((word) => measure(word) * fontSize);
+      total = widths.reduce((sum, width) => sum + width, 0);
+    }
+    // The break that makes the longer of the two lines shortest.
+    let best = 0;
+    let bestWidth = Infinity;
+    let left = 0;
+    for (let index = 1; index < words.length; index += 1) {
+      left += widths[index - 1];
+      if (words[index].trim() === "" || words[index] === "…") continue;
+      const longer = Math.max(left, total - left);
+      if (longer < bestWidth) {
+        bestWidth = longer;
+        best = index;
+      }
+    }
+    if (!best) return words.join("");
+    return `${words.slice(0, best).join("").trimEnd()}\n${words.slice(best).join("").trimStart()}`;
+  }
   const target = total / Math.ceil(total / maxWidth);
   const lines: string[] = [];
   let line = "";
@@ -115,36 +146,7 @@ export const crewHeadTexture = (colour: string) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d")!;
-  const shade = `#${new THREE.Color(colour).multiplyScalar(0.7).getHexString()}`;
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = "#000";
-  ctx.lineJoin = "round";
-  // backpack
-  ctx.fillStyle = shade;
-  ctx.beginPath();
-  ctx.roundRect(14, 50, 30, 62, 10);
-  ctx.fill();
-  ctx.stroke();
-  // body: a dome cut off at the bottom of the frame
-  ctx.fillStyle = colour;
-  ctx.beginPath();
-  ctx.moveTo(30, 124);
-  ctx.lineTo(30, 54);
-  ctx.bezierCurveTo(30, 10, 104, 10, 104, 54);
-  ctx.lineTo(104, 124);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-  // visor
-  ctx.fillStyle = "#9cd3e2";
-  ctx.beginPath();
-  ctx.ellipse(80, 56, 30, 19, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = "#ffffff";
-  ctx.beginPath();
-  ctx.ellipse(86, 49, 13, 6, 0, 0, Math.PI * 2);
-  ctx.fill();
+  drawCrewHead(ctx, colour);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   headCache.set(colour, texture);
@@ -251,7 +253,7 @@ export function SkeldBubble({
   const [nameSize, setNameSize] = useState({ w: 0.2, h: NAME_FONT });
   const [msgSize, setMsgSize] = useState({ w: 0.4, h: MSG_FONT * 1.3 });
   const head = useMemo(() => crewHeadTexture(colour), [colour]);
-  const wrapped = useMemo(() => balanceLines(text, MSG_FONT, MSG_MAX_W), [text]);
+  const wrapped = useMemo(() => balanceLines(text, MSG_FONT, MSG_MAX_W, 2), [text]);
 
   if (kind !== "speech") {
     const width = 0.17;

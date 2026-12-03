@@ -1,7 +1,24 @@
 "use client";
 
-import { SkeldHatPicker } from "@/features/retro-office/objects/hatPicker";
+import { AgentActionMenu } from "@/features/retro-office/objects/agentActionMenu";
 import {
+  requestHudPanel,
+  setEventConsoleShown,
+  setHudMenuOpen,
+  useEventConsoleShown,
+  useHudMenuOpen,
+} from "@/features/retro-office/state/hudMenu";
+import {
+  BarChart3,
+  LayoutDashboard,
+  Store,
+  Footprints,
+  Grid2x2,
+  Menu as MenuIcon,
+  Moon,
+  Newspaper,
+  ScrollText,
+  Sun,
   Pencil,
   Check,
   Map as MapIcon,
@@ -174,7 +191,7 @@ import {
   speechTurnDurationMs,
   type SpeechTurn,
 } from "@/features/retro-office/core/speechTurns";
-import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
+import { agentTeamColour, resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
 import {
   IS_ISLAND_STYLE,
   IS_PACK_STYLE,
@@ -211,7 +228,6 @@ import {
 import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/systems/loftHuddle";
 import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
 import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
-import { SkyAgentCard } from "@/features/retro-office/objects/skyAgentCard";
 import { SkyPlaceMagic } from "@/features/retro-office/objects/skyPlaceMagic";
 import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
 import {
@@ -333,6 +349,33 @@ import type { OfficeCleaningCue } from "@/lib/office/janitorReset";
 
 // Sky Station: agents go straight to the magical equipment on the islands
 // (core/skyPlaces.ts) instead of the classic office's rooms and doors.
+// The top-right menu (AO, 3 Dec 2026): Thai labels, one look for every row.
+const HUD_ITEM =
+  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-white/85 transition-colors hover:bg-white/10 hover:text-white";
+const HUD_ICON = "shrink-0 text-white/55";
+const HUD_PILL =
+  "flex h-8 items-center rounded-lg border border-white/10 bg-[#15171b]/85 px-3 text-[12px] text-white/80 backdrop-blur-sm hover:text-white";
+// Names of the Skeld's computers, in SKELD_DESK_SEATS order.
+const SKELD_COMPUTER_NAMES = ["Admin จอซ้าย", "Admin จอกลาง", "Admin จอขวา", "Navigation", "Security"];
+const OFFICE_STYLE_THAI: Partial<Record<string, string>> = {
+  classic: "คลาสสิก",
+  pack: "ออฟฟิศแพ็ก",
+  loft: "ลอฟต์",
+  sky: "เกาะลอยฟ้า",
+  skeld: "Among Us",
+};
+function HudSwitch({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`ml-auto flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+        on ? "bg-emerald-400/80" : "bg-white/15"
+      }`}
+    >
+      <span className={`h-3 w-3 rounded-full bg-white transition-transform ${on ? "translate-x-3" : ""}`} />
+    </span>
+  );
+}
+
 const resolveServerRoomRoute: typeof baseResolveServerRoomRoute = (x, y) =>
   IS_SKY_STYLE ? skyServerRoute() : baseResolveServerRoomRoute(x, y);
 const resolvePhoneBoothRoute: typeof baseResolvePhoneBoothRoute = (item, x, y) =>
@@ -2754,8 +2797,42 @@ const splitLoftHiddenFurniture = (
   // 2 Dec 2026): every item waits here and is saved back unchanged, so the
   // Classic and Pack layouts keep their furniture.
   hiddenRef.current = items;
+  if (IS_SKELD_STYLE) return skeldToolCopies(items);
   return [];
 };
+
+/**
+ * The Skeld (AO, 3 Dec 2026): the office's working machines (phone and text
+ * booths, server, ATM safe, QA terminal, task board, jukebox) stand in the
+ * ship's rooms and open their own views when clicked, as in Classic. They
+ * are copies of the saved items (same ids, so the views find them), moved to
+ * these spots (world x, z, facing); the saved layout keeps the originals.
+ */
+const SKELD_TOOL_SPOTS: Array<{ type: string; at: [number, number]; facing: number }> = [
+  { type: "phone_booth", at: [3.0, 7.0], facing: 0 },
+  { type: "sms_booth", at: [5.1, 7.0], facing: 0 },
+  { type: "server_rack", at: [-5.4, 0.9], facing: 90 },
+  { type: "server_terminal", at: [-3.6, 0.9], facing: 270 },
+  { type: "atm", at: [-1.1, 5.5], facing: 0 },
+  { type: "qa_terminal", at: [-2.9, -1.3], facing: 270 },
+  { type: "kanban_board", at: [-1.6, -6.9], facing: 0 },
+  { type: "jukebox", at: [3.3, -6.9], facing: 0 },
+];
+const skeldToolCopies = (items: FurnitureItem[]): FurnitureItem[] =>
+  SKELD_TOOL_SPOTS.flatMap(({ type, at, facing }) => {
+    const item = items.find((candidate) => candidate.type === type);
+    if (!item) return [];
+    const w = item.w ?? 40;
+    const h = item.h ?? 40;
+    return [
+      {
+        ...item,
+        x: at[0] / SCALE + CANVAS_W / 2 - w / 2,
+        y: at[1] / SCALE + CANVAS_H / 2 - h / 2,
+        facing,
+      },
+    ];
+  });
 
 const buildInitialFurnitureLayout = (
   storageNamespace: string,
@@ -3127,6 +3204,14 @@ export function RetroOffice3D({
     x: number;
     y: number;
   } | null>(null);
+  const hudMenuOpen = useHudMenuOpen();
+  const eventConsoleShown = useEventConsoleShown();
+  useEffect(() => {
+    if (!hudMenuOpen) return;
+    const close = () => setHudMenuOpen(false);
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [hudMenuOpen]);
   const [deskActionUid, setDeskActionUid] = useState<string | null>(null);
   const [deskAssignPickerOpen, setDeskAssignPickerOpen] = useState(false);
   // Sits below every state it resets so the setters exist when it runs.
@@ -3822,22 +3907,37 @@ export function RetroOffice3D({
   const handleAgentUnhover = useCallback(() => {
     setHoveredAgentId(null);
   }, []);
+  // A click opens the small action menu (AO, 3 Dec 2026); the chat and the
+  // camera move only when she picks them there.
   const handleAgentClick = useCallback(
+    (agentId: string, x: number, y: number) => {
+      if (isRemoteOfficeAgentId(agentId)) {
+        onAgentChatSelect?.(agentId);
+        return;
+      }
+      setContextMenu({ id: agentId, x, y });
+      followAgentRef.current(agentId);
+    },
+    [onAgentChatSelect],
+  );
+  const followAgentRef = useRef<(agentId: string) => void>(() => {});
+  const followAgent = useCallback(
     (agentId: string) => {
       const agent = renderAgentLookupRef.current.get(agentId);
       if (!agent || !orbitRef.current) return;
       if (IS_ISLAND_STYLE) {
-        // Loft: ease the camera onto the agent and keep it in view as it walks.
-        setLoftShot("agent", agentId);
+        // Ease the camera onto the agent and keep it in view as it walks;
+        // closing the menu eases back to where she was looking.
+        followLoftAgentFromView(agentId);
       } else {
         const [wx, , wz] = toWorld(agent.x, agent.y);
         orbitRef.current.target.set(wx, 0, wz);
         orbitRef.current.update();
       }
-      onAgentChatSelect?.(agentId);
     },
-    [onAgentChatSelect, renderAgentLookupRef],
+    [renderAgentLookupRef],
   );
+  followAgentRef.current = followAgent;
   const handleAgentContextMenu = useCallback(
     (agentId: string, x: number, y: number) => {
       if (isRemoteOfficeAgentId(agentId)) return;
@@ -4055,7 +4155,13 @@ export function RetroOffice3D({
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      saveFurniture([...furniture, ...loftHiddenFurnitureRef.current], storageNamespace);
+      // The Skeld's tool copies stand in for saved items: save the originals.
+      const hidden = loftHiddenFurnitureRef.current;
+      const hiddenIds = new Set(hidden.map((item) => item._uid));
+      saveFurniture(
+        [...furniture.filter((item) => !hiddenIds.has(item._uid)), ...hidden],
+        storageNamespace,
+      );
     }, 300);
     return () => {
       window.clearTimeout(timeoutId);
@@ -5977,7 +6083,10 @@ export function RetroOffice3D({
   // New Idea 1: dismiss context menu on outside click.
   useEffect(() => {
     if (!contextMenu) return;
-    const dismiss = () => setContextMenu(null);
+    const dismiss = () => {
+      setContextMenu(null);
+      if (IS_ISLAND_STYLE) returnToSavedLoftView();
+    };
     window.addEventListener("pointerdown", dismiss);
     return () => window.removeEventListener("pointerdown", dismiss);
   }, [contextMenu]);
@@ -6807,12 +6916,10 @@ export function RetroOffice3D({
       {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
       {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
       {IS_SKELD_STYLE && !immersiveOverlayActive ? <SkeldCredits /> : null}
-      {IS_SKELD_STYLE && !immersiveOverlayActive ? (
-        <SkeldHatPicker names={agents.map((agent) => agent.name).filter((name): name is string => Boolean(name))} />
-      ) : null}
-      {IS_SKY_STYLE && !immersiveOverlayActive ? (
-        <SkyAgentCard agentLookupRef={renderAgentLookupRef} />
-      ) : null}
+      {/* Hats are picked in the agent's click menu now. */}
+      {/* The "what is it doing" card while following and the hover card are
+          gone (AO, 3 Dec 2026: they popped up all the time over the view);
+          the click menu names the agent instead. */}
       {IS_SKY_STYLE && !immersiveOverlayActive ? (
         <SkyPlaceCard agentLookupRef={renderAgentLookupRef} />
       ) : null}
@@ -6820,23 +6927,25 @@ export function RetroOffice3D({
       {/* New Idea 2: Camera preset buttons — top left. */}
       {!readOnly && !immersiveOverlayActive ? (
         <div className="absolute top-3 left-3 z-20 flex flex-col items-start gap-2">
+          {/* The island styles have their own camera bar (bottom right). */}
+          {IS_ISLAND_STYLE ? null : (
           <div className="flex items-center gap-1">
             {(
               [
                 {
                   key: "overview",
                   icon: <Maximize size={12} />,
-                  title: "Overview",
+                  title: "ภาพรวม",
                 },
                 {
                   key: "frontDesk",
                   icon: <Monitor size={12} />,
-                  title: "Front desk",
+                  title: "หน้าเคาน์เตอร์",
                 },
                 {
                   key: "lounge",
                   icon: <Armchair size={12} />,
-                  title: "Lounge",
+                  title: "มุมพักผ่อน",
                 },
               ] as const
             ).map(({ key, icon, title }) => (
@@ -6852,6 +6961,7 @@ export function RetroOffice3D({
               </button>
             ))}
           </div>
+          )}
           {standupMeeting ? (
             <button
               type="button"
@@ -6937,19 +7047,19 @@ export function RetroOffice3D({
                     title={agent.name}
                     onMouseEnter={() => handleAgentHover(agent.id)}
                     onMouseLeave={handleAgentUnhover}
-                    onClick={() => {
+                    onClick={(event) => {
                       setSpotlightAgentId(agent.id);
-                      if (IS_ISLAND_STYLE) setLoftShot("agent", agent.id);
-                      if (!isRemoteAgent) {
-                        onAgentEdit?.(agent.id);
-                      }
+                      if (isRemoteAgent) return;
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setContextMenu({ id: agent.id, x: rect.left + rect.width / 2, y: rect.bottom });
+                      followAgent(agent.id);
                     }}
                     className={`relative flex h-8 w-8 items-center justify-center rounded-full border text-[9px] font-bold text-[#120e08] shadow transition-transform hover:-translate-y-0.5 ${
                       spotlightAgentId === agent.id
                         ? "border-amber-200/80 ring-2 ring-amber-200/20"
                         : "border-[#120e08] hover:border-amber-200/50"
                     }`}
-                    style={{ backgroundColor: agent.color }}
+                    style={{ backgroundColor: IS_SKELD_STYLE ? agentTeamColour(agent.name) : agent.color }}
                   >
                     {/* E3 Idea 1: Mood emoji float. */}
                     {mood ? (
@@ -7043,7 +7153,7 @@ export function RetroOffice3D({
                       >
                         <div
                           className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-[#120e08]"
-                          style={{ backgroundColor: agent.color }}
+                          style={{ backgroundColor: IS_SKELD_STYLE ? agentTeamColour(agent.name) : agent.color }}
                         >
                           {getAgentInitials(agent.name)}
                           <span
@@ -7130,67 +7240,7 @@ export function RetroOffice3D({
         </div>
       ) : null}
 
-      {/* Idea 1: Agent tooltip — shown when hovering an agent in the 3D scene. */}
-      {!immersiveOverlayActive &&
-        hoveredAgent &&
-        (() => {
-          const isError =
-            hoveredAgentStatus?.isError ?? hoveredAgent.status === "error";
-          const working =
-            hoveredAgentStatus?.working ?? hoveredAgent.status === "working";
-          return (
-            <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none select-none">
-              <div className="flex items-center gap-3 bg-[#120e08]/95 backdrop-blur-sm border border-amber-800/30 rounded-lg px-4 py-2.5 shadow-xl">
-                <div className="relative shrink-0">
-                  <div
-                    className="w-6 h-6 rounded-sm"
-                    style={{ backgroundColor: hoveredAgent.color }}
-                  />
-                  <div
-                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-[#120e08] ${
-                      isError
-                        ? "bg-red-400"
-                        : working
-                          ? "bg-green-400"
-                          : "bg-yellow-400"
-                    }`}
-                  />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-amber-100">
-                    {hoveredAgent.name}
-                  </div>
-                  <div className="text-[10px] text-amber-600 uppercase tracking-widest">
-                    {hoveredAgent.item}
-                  </div>
-                  {/* New Idea 8: last seen timestamp. */}
-                  {(() => {
-                    const ts = lastSeenByAgentId[hoveredAgent.id];
-                    if (!ts || ts <= 0) return null;
-                    const mins = Math.round((Date.now() - ts) / 60_000);
-                    if (mins <= 0) return null;
-                    return (
-                      <div className="text-[9px] text-amber-700/70">
-                        last active {mins}m ago
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div
-                  className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-1 ${
-                    isError
-                      ? "bg-red-900/40 text-red-400 ring-1 ring-red-800/40"
-                      : working
-                        ? "bg-green-900/40 text-green-400 ring-1 ring-green-800/40"
-                        : "bg-yellow-900/30 text-yellow-500 ring-1 ring-yellow-800/30"
-                  }`}
-                >
-                  {isError ? "error" : working ? "working" : "idle"}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+      {/* Idea 1: the agent tooltip on hover was removed (see above). */}
 
       {/* Speech bubble image overlay — shows the actual image when an agent's reply contains one. */}
       {!immersiveOverlayActive &&
@@ -7209,7 +7259,7 @@ export function RetroOffice3D({
                   <div className="flex items-center gap-2 self-start">
                     <div
                       className="w-4 h-4 rounded-sm shrink-0"
-                      style={{ backgroundColor: agent.color }}
+                      style={{ backgroundColor: IS_SKELD_STYLE ? agentTeamColour(agent.name) : agent.color }}
                     />
                     <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
                       {agent.name}
@@ -7227,33 +7277,61 @@ export function RetroOffice3D({
           );
         })()}
 
-      {/* New Idea 1: Right-click context menu on agents. */}
+      {/* Click (or right-click) on an agent: the small action menu. */}
       {!readOnly &&
         !immersiveOverlayActive &&
         contextMenu &&
         (() => {
           const agent = agents.find((a) => a.id === contextMenu.id);
+          if (!agent) return null;
+          const name = agent.name ?? agent.id;
+          const close = () => setContextMenu(null);
           return (
-            <div
-              className="absolute z-50 bg-[#120e08] border border-amber-800/30 rounded-lg shadow-xl overflow-hidden"
-              style={{ left: contextMenu.x, top: contextMenu.y }}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <div className="px-3 py-1.5 border-b border-amber-900/20">
-                <span className="text-[10px] font-bold text-amber-500/70 uppercase tracking-widest">
-                  {agent?.name}
-                </span>
-              </div>
-              <button
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs text-amber-200/80 hover:bg-amber-900/20 transition-colors text-left"
-                onClick={() => {
-                  navigator.clipboard.writeText(contextMenu.id);
-                  setContextMenu(null);
-                }}
-              >
-                Copy ID
-              </button>
-            </div>
+            <AgentActionMenu
+              key={contextMenu.id}
+              agentId={agent.id}
+              name={name}
+              colour={IS_SKELD_STYLE ? agentTeamColour(name) : (agent.color ?? "#9aa0aa")}
+              x={contextMenu.x}
+              y={contextMenu.y}
+              showHats={IS_SKELD_STYLE}
+              canEdit={Boolean(onAgentEdit)}
+              onChat={() => {
+                close();
+                onAgentChatSelect?.(agent.id);
+              }}
+              onFollow={() => {
+                close();
+                if (IS_ISLAND_STYLE) returnToSavedLoftView();
+              }}
+              onEdit={() => {
+                close();
+                onAgentEdit?.(agent.id);
+              }}
+              onClose={() => {
+                close();
+                if (IS_ISLAND_STYLE) returnToSavedLoftView();
+              }}
+              computers={deskItems.map((item, index) => {
+                const userId = Object.keys(assignedDeskIndexByAgentId).find(
+                  (id) => assignedDeskIndexByAgentId[id] === index,
+                );
+                const user = userId ? agents.find((a) => a.id === userId) : null;
+                return {
+                  label: IS_SKELD_STYLE ? (SKELD_COMPUTER_NAMES[index] ?? `คอม ${index + 1}`) : `โต๊ะ ${index + 1}`,
+                  user: user ? (user.name ?? user.id) : null,
+                };
+              })}
+              computerIndex={assignedDeskIndexByAgentId[agent.id] ?? null}
+              onPickComputer={
+                onDeskAssignmentChange
+                  ? (index) => {
+                      const desk = deskItems[index];
+                      if (desk) onDeskAssignmentChange(desk._uid, agent.id);
+                    }
+                  : undefined
+              }
+            />
           );
         })()}
 
@@ -7959,157 +8037,213 @@ export function RetroOffice3D({
         <MorningBriefPanel brief={morningBrief.brief} onClose={morningBrief.close} />
       ) : null}
 
-      {/* Toolbar — top right. */}
+      {/* Toolbar — top right: one "เมนู" button (AO, 3 Dec 2026: too many
+          buttons, she kept pressing the wrong one); everything else is in the
+          panel it opens, in Thai. */}
       {!readOnly && !immersiveOverlayActive ? (
-        <div className="absolute top-3 right-3 flex items-center gap-2 z-20">
-          {remoteOfficeEnabled &&
-          (remoteOfficeSourceKind === "presence_endpoint"
-            ? remoteOfficePresenceUrl.trim().length > 0
-            : remoteOfficeGatewayUrl.trim().length > 0) ? (
-            <button
-              onClick={() => setSettingsModalOpen(true)}
-              title={remoteOfficeStatusText}
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
-            >
-              <span>{remoteOfficeLabel}</span>
-            </button>
-          ) : null}
-          {onAddAgent ? (
-            <button
-              onClick={onAddAgent}
-              title="Add agent"
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-cyan-500/35 bg-[#071018]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200 transition-all backdrop-blur-sm hover:border-cyan-400/55 hover:text-white"
-            >
-              <UserPlus size={12} />
-              <span>Add</span>
-            </button>
-          ) : null}
-          {!readOnly ? (
-            <div
-              suppressHydrationWarning
-              className="flex h-7 items-center gap-0.5 rounded-md border border-white/15 bg-[#120e08]/92 p-0.5 backdrop-blur-sm"
-            >
-              {OFFICE_STYLES.map((style) => (
-                <button
-                  key={style}
-                  onClick={() => (style === OFFICE_STYLE ? undefined : setOfficeStyle(style))}
-                  title={`Switch to the ${OFFICE_STYLE_LABEL[style]} look`}
-                  suppressHydrationWarning
-                  className={`flex h-full items-center rounded px-2 text-[10px] font-semibold uppercase tracking-[0.12em] transition-all ${
-                    style === OFFICE_STYLE
-                      ? "bg-white/15 text-white"
-                      : "text-white/55 hover:text-cyan-100"
-                  }`}
-                >
-                  <span suppressHydrationWarning>{OFFICE_STYLE_LABEL[style]}</span>
+        <div
+          className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <div className="flex items-center gap-2">
+            {editMode ? (
+              <>
+                {drag.kind === "placing" && (
+                  <span className="rounded-md bg-black/50 px-2 py-1 text-[12px] text-white/75">
+                    {drag.itemType === "wall"
+                      ? wallDrawStart
+                        ? "คลิกจุดปลายเพื่อจบกำแพง"
+                        : "คลิกจุดเริ่ม แล้วคลิกอีกครั้งเพื่อจบกำแพง"
+                      : "คลิกที่พื้นเพื่อวาง · Esc ยกเลิก"}
+                  </span>
+                )}
+                <button onClick={handleReset} className={HUD_PILL}>
+                  รีเซ็ตผัง
                 </button>
-              ))}
+                {selectedUid && (
+                  <button
+                    onClick={handleDelete}
+                    className="flex h-8 items-center rounded-lg border border-red-400/30 bg-red-900/40 px-3 text-[12px] text-red-100 backdrop-blur-sm hover:bg-red-900/60"
+                  >
+                    ลบชิ้นนี้
+                  </button>
+                )}
+                <button onClick={() => setDrawerOpen((p) => !p)} className={HUD_PILL}>
+                  {drawerOpen ? "ซ่อนของ" : "เพิ่มของ"}
+                </button>
+                <button
+                  onClick={toggleEdit}
+                  className="flex h-8 items-center gap-1.5 rounded-lg bg-white/90 px-3 text-[12px] font-semibold text-[#15171b] hover:bg-white"
+                >
+                  <Check size={14} strokeWidth={2.5} />
+                  เสร็จ
+                </button>
+              </>
+            ) : (
+              <button
+                onClick={() => setHudMenuOpen(!hudMenuOpen)}
+                title="เมนู"
+                className={`relative flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] backdrop-blur-sm transition-colors ${
+                  hudMenuOpen
+                    ? "border-white/25 bg-white/90 text-[#15171b]"
+                    : "border-white/10 bg-[#15171b]/85 text-white/80 hover:text-white"
+                }`}
+              >
+                {hudMenuOpen ? <X size={14} /> : <MenuIcon size={14} />}
+                เมนู
+                {gatewayStatus !== "connected" ? (
+                  <span
+                    className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ${
+                      gatewayStatus === "connecting" ? "bg-amber-400" : "bg-rose-500"
+                    }`}
+                  />
+                ) : null}
+              </button>
+            )}
+          </div>
+          {hudMenuOpen && !editMode ? (
+            <div
+              className="w-[248px] rounded-xl border border-white/10 bg-[#15171b]/95 p-1.5 text-white shadow-2xl backdrop-blur-md"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <div
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-white/60"
+                title={`${activeAdapterType} (${gatewayStatus})`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    gatewayStatus === "connected"
+                      ? "bg-emerald-400"
+                      : gatewayStatus === "connecting"
+                        ? "bg-amber-400"
+                        : "bg-rose-500"
+                  }`}
+                />
+                {gatewayStatus === "connected"
+                  ? "เชื่อมต่อทีมแล้ว"
+                  : gatewayStatus === "connecting"
+                    ? "กำลังเชื่อมต่อ…"
+                    : "ยังไม่ได้เชื่อมต่อ"}
+              </div>
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              <div className="px-2.5 pb-1 pt-1 text-[11px] text-white/40">ฉาก</div>
+              <div suppressHydrationWarning className="mx-1 mb-1 grid grid-cols-3 gap-1">
+                {OFFICE_STYLES.map((style) => (
+                  <button
+                    key={style}
+                    onClick={() => (style === OFFICE_STYLE ? undefined : setOfficeStyle(style))}
+                    suppressHydrationWarning
+                    className={`truncate rounded-md px-1.5 py-1.5 text-[12px] transition-colors ${
+                      style === OFFICE_STYLE ? "bg-white/90 text-[#15171b]" : "bg-white/5 text-white/70 hover:bg-white/12"
+                    }`}
+                  >
+                    <span suppressHydrationWarning>{OFFICE_STYLE_THAI[style] ?? OFFICE_STYLE_LABEL[style]}</span>
+                  </button>
+                ))}
+              </div>
+              <button className={HUD_ITEM} onClick={() => setSkyMode(skyMode === "night" ? "day" : "night")}>
+                {skyMode === "night" ? <Sun size={15} className={HUD_ICON} /> : <Moon size={15} className={HUD_ICON} />}
+                {skyMode === "night" ? "เปลี่ยนเป็นกลางวัน" : "เปลี่ยนเป็นกลางคืน"}
+              </button>
+              {onRenderModeChange ? (
+                <button className={HUD_ITEM} onClick={() => onRenderModeChange("2d")}>
+                  <Grid2x2 size={15} className={HUD_ICON} />
+                  ดูแบบ 2D
+                </button>
+              ) : null}
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              {morningBrief.brief ? (
+                <button
+                  className={HUD_ITEM}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    if (morningBrief.open) morningBrief.close();
+                    else morningBrief.setOpen(true);
+                  }}
+                >
+                  <Newspaper size={15} className={HUD_ICON} />
+                  สรุปเช้า
+                </button>
+              ) : null}
+              {onAddAgent ? (
+                <button
+                  className={HUD_ITEM}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    onAddAgent();
+                  }}
+                >
+                  <UserPlus size={15} className={HUD_ICON} />
+                  เพิ่มตัวละคร
+                </button>
+              ) : null}
+              <button
+                className={HUD_ITEM}
+                onClick={() => {
+                  setHudMenuOpen(false);
+                  toggleEdit();
+                }}
+              >
+                <Pencil size={15} className={HUD_ICON} />
+                จัดของในออฟฟิศ
+              </button>
+              <button
+                className={HUD_ITEM}
+                onClick={() => {
+                  setHudMenuOpen(false);
+                  setSettingsModalOpen(true);
+                }}
+              >
+                <Settings2 size={15} className={HUD_ICON} />
+                ตั้งค่าเสียงและชื่อออฟฟิศ
+              </button>
+              {remoteOfficeEnabled &&
+              (remoteOfficeSourceKind === "presence_endpoint"
+                ? remoteOfficePresenceUrl.trim().length > 0
+                : remoteOfficeGatewayUrl.trim().length > 0) ? (
+                <button
+                  className={HUD_ITEM}
+                  title={remoteOfficeStatusText}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    setSettingsModalOpen(true);
+                  }}
+                >
+                  <Users size={15} className={HUD_ICON} />
+                  ออฟฟิศอื่น: {remoteOfficeLabel}
+                </button>
+              ) : null}
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              <button className={HUD_ITEM} onClick={() => requestHudPanel("hq")}>
+                <LayoutDashboard size={15} className={HUD_ICON} />
+                ศูนย์ควบคุม (งาน/ประวัติ)
+              </button>
+              <button className={HUD_ITEM} onClick={() => requestHudPanel("analytics")}>
+                <BarChart3 size={15} className={HUD_ICON} />
+                สถิติและค่าใช้จ่าย
+              </button>
+              <button className={HUD_ITEM} onClick={() => requestHudPanel("marketplace")}>
+                <Store size={15} className={HUD_ICON} />
+                ร้านสกิล
+              </button>              <div className="mx-1 my-1 h-px bg-white/10" />
+              <div className="px-2.5 pb-1 pt-1 text-[11px] text-white/40">แสดงบนจอ</div>
+              <button className={HUD_ITEM} onClick={() => setEventConsoleShown(!eventConsoleShown)}>
+                <ScrollText size={15} className={HUD_ICON} />
+                บันทึกเหตุการณ์
+                <HudSwitch on={eventConsoleShown} />
+              </button>
+              <button className={HUD_ITEM} onClick={() => setHeatmapMode((p) => !p)}>
+                <MapIcon size={15} className={HUD_ICON} />
+                จุดที่เดินบ่อย
+                <HudSwitch on={heatmapMode} />
+              </button>
+              <button className={HUD_ITEM} onClick={() => setTrailMode((p) => !p)}>
+                <Footprints size={15} className={HUD_ICON} />
+                รอยทางเดิน
+                <HudSwitch on={trailMode} />
+              </button>
             </div>
           ) : null}
-          {morningBrief.brief ? (
-            <button
-              onClick={() => (morningBrief.open ? morningBrief.close() : morningBrief.setOpen(true))}
-              title="สรุปเช้า"
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[11px] font-semibold text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
-            >
-              <span>สรุปเช้า</span>
-            </button>
-          ) : null}
-          <button
-            onClick={() => setSkyMode(skyMode === "night" ? "day" : "night")}
-            title={skyMode === "night" ? "Switch to daytime" : "Switch to the floating night island"}
-            className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
-          >
-            <span>{skyMode === "night" ? "Night" : "Day"}</span>
-          </button>
-          {onRenderModeChange ? (
-            <button
-              onClick={() => onRenderModeChange("2d")}
-              title="Switch to the 2D pixel office"
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
-            >
-              <span>2D</span>
-            </button>
-          ) : null}
-          <div
-            className={`flex h-7 items-center rounded-md border px-2 text-[10px] font-mono uppercase tracking-[0.12em] ${
-              gatewayStatus === "connected"
-                ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
-                : gatewayStatus === "connecting"
-                  ? "border-amber-400/25 bg-amber-500/10 text-amber-100"
-                  : "border-rose-400/25 bg-rose-500/10 text-rose-100"
-            }`}
-            title={`Runtime: ${activeAdapterType} (${gatewayStatus})`}
-          >
-            {activeAdapterType} • {gatewayStatus}
-          </div>
-          {/* New Idea 7: Heatmap toggle. */}
-          <button
-            onClick={() => setHeatmapMode((p) => !p)}
-            title="Toggle heatmap"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${heatmapMode ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            <MapIcon size={12} />
-          </button>
-          <button
-            onClick={() => setTrailMode((p) => !p)}
-            title="Toggle trails"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${trailMode ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            <Maximize size={12} />
-          </button>
-          {/* Edit office toggle. */}
-          <button
-            onClick={toggleEdit}
-            title={editMode ? "Done editing" : "Edit office"}
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${editMode ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            {editMode ? (
-              <Check size={12} strokeWidth={2.5} />
-            ) : (
-              <Pencil size={12} strokeWidth={2} />
-            )}
-          </button>
-          <button
-            onClick={() => setSettingsModalOpen(true)}
-            title="Voice reply settings"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${settingsModalOpen ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            <Settings2 size={12} />
-          </button>
-          {editMode && (
-            <>
-              {drag.kind === "placing" && (
-                <span className="text-[10px] text-amber-400/70">
-                  {drag.itemType === "wall"
-                    ? wallDrawStart
-                      ? "Click the end point to finish the wall."
-                      : "Click a start point, then click again to finish the wall."
-                    : "Click floor to place. Esc cancels."}
-                </span>
-              )}
-              <button
-                onClick={handleReset}
-                className="px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-[#2a1e14]/90 text-amber-400/60 border border-amber-800/20 hover:bg-[#3a2a1a] backdrop-blur-sm"
-              >
-                Reset
-              </button>
-              {selectedUid && (
-                <button
-                  onClick={handleDelete}
-                  className="px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-red-900/40 text-red-400 border border-red-800/30 hover:bg-red-900/60 backdrop-blur-sm"
-                >
-                  Delete
-                </button>
-              )}
-              <button
-                onClick={() => setDrawerOpen((p) => !p)}
-                className="px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-[#2a1e14]/90 text-amber-400 border border-amber-800/30 hover:bg-[#3a2a1a] backdrop-blur-sm"
-              >
-                {drawerOpen ? "Hide Objects" : "Show Objects"}
-              </button>
-            </>
-          )}
         </div>
       ) : null}
       {!readOnly && settingsModalOpen ? (

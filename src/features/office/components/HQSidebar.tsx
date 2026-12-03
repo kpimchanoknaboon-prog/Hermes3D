@@ -75,7 +75,7 @@ export function HQSidebar({
           aria-label={open ? "Collapse headquarters sidebar" : "Open headquarters sidebar"}
         >
           <span className="block leading-none [writing-mode:vertical-rl]">
-            {open ? "COLLAPSE HQ" : "OPEN HQ"}
+            {open ? "ปิดศูนย์ควบคุม" : "ศูนย์ควบคุม"}
           </span>
         </button>
 
@@ -88,7 +88,7 @@ export function HQSidebar({
           aria-label="Open marketplace"
         >
           <span className="block leading-none [writing-mode:vertical-rl]">
-            MARKETPLACE
+            ร้านสกิล
           </span>
         </button>
 
@@ -109,7 +109,7 @@ export function HQSidebar({
           aria-label="Open analytics sidebar"
         >
           <span className="block leading-none [writing-mode:vertical-rl]">
-            ANALYTICS
+            สถิติ
           </span>
         </button>
       </div>

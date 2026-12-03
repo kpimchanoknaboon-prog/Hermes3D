@@ -81,7 +81,12 @@ function prepareStation(scene: THREE.Object3D) {
       if (material?.emissive && material.emissive.getHex() !== 0) material.emissiveIntensity = 2;
       // Matte like the reference: no hard white glints from the top light
       // (the tables and floors were shining; measured, 3 Dec 2026).
-      if (material && "roughness" in material) material.roughness = Math.max(material.roughness, 0.75);
+      // Floors keep a soft sheen (AO, 3 Dec 2026 evening: the slight floor
+      // reflection looked nicer), so they stop at 0.45 instead.
+      if (material && "roughness" in material) {
+        const floor = material.name?.startsWith("piso");
+        material.roughness = Math.max(material.roughness, floor ? 0.45 : 0.75);
+      }
       // Storage's floor is metal; with no Sketchfab reflections it came out
       // dark (50,62,67 vs 71,84,86 measured), so it takes more of the top light.
       if (material?.name === "piso_alm") material.metalness = 0.35;

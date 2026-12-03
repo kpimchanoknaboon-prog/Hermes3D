@@ -21,6 +21,7 @@ import {
   WALK_ANIM_SPEED,
 } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
+import { agentMenuAnchor } from "@/features/retro-office/state/agentMenuAnchor";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import { IS_ISLAND_STYLE, IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 import {
@@ -56,6 +57,7 @@ const LOFT_SCALED_AGENT: [number, number, number] = [
 
 const MAX_NAMEPLATE_TEXT_LENGTH = 10;
 const MAX_SUBTITLE_TEXT_LENGTH = 20;
+const menuPoint = new THREE.Vector3();
 const MAX_SPEECH_BUBBLE_TEXT_LENGTH = 120;
 
 const SPEECH_FONT = 0.085;
@@ -246,7 +248,17 @@ export const AgentModel = memo(function AgentModel({
     [agentId, appearance],
   );
 
-  useFrame(() => {
+  useFrame(({ camera, gl }) => {
+    if (agentMenuAnchor.id === agentId && groupRef.current) {
+      // The action menu follows this agent: its head on screen.
+      menuPoint.setFromMatrixPosition(groupRef.current.matrixWorld);
+      menuPoint.y += IS_SKELD_STYLE ? 0.45 : 0.9;
+      menuPoint.project(camera);
+      const rect = gl.domElement.getBoundingClientRect();
+      agentMenuAnchor.x = rect.left + ((menuPoint.x + 1) / 2) * rect.width;
+      agentMenuAnchor.y = rect.top + ((1 - menuPoint.y) / 2) * rect.height;
+      agentMenuAnchor.ok = menuPoint.z < 1;
+    }
     const agent =
       agentLookupRef?.current?.get(agentId) ??
       agentsRef.current?.find((candidate) => candidate.id === agentId);
@@ -872,7 +884,10 @@ export const AgentModel = memo(function AgentModel({
       onPointerOut={() => onUnhover?.()}
       onClick={(event) => {
         event.stopPropagation();
-        onClick?.(agentId);
+        // A camera drag that starts on an agent is not a click on it.
+        if (event.delta > 4) return;
+        const nativeEvent = event.nativeEvent as MouseEvent;
+        onClick?.(agentId, nativeEvent.clientX, nativeEvent.clientY);
       }}
       onContextMenu={(event) => {
         event.stopPropagation();

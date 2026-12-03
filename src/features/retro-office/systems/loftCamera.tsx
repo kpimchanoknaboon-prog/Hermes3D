@@ -314,19 +314,19 @@ export function LoftCameraDirector({
 
 const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = IS_SKELD_STYLE
   ? [
-      { key: "1", shot: "overview", label: "Ship", title: "The whole ship" },
-      { key: "2", shot: "work", label: "Cafeteria", title: "The desks and the emergency table" },
-      { key: "3", shot: "islands", label: "Left wing", title: "Reactor, Electrical and MedBay" },
-      { key: "4", shot: "right", label: "Right wing", title: "Weapons, Navigation and Comms" },
-      { key: "5", shot: "orbit", label: "Orbit", title: "Slow turn round the ship (click or any key stops it)" },
+      { key: "1", shot: "overview", label: "ทั้งยาน", title: "ดูทั้งยาน" },
+      { key: "2", shot: "work", label: "โรงอาหาร", title: "โต๊ะทำงานและโต๊ะประชุมฉุกเฉิน" },
+      { key: "3", shot: "islands", label: "ปีกซ้าย", title: "Reactor, Electrical, MedBay" },
+      { key: "4", shot: "right", label: "ปีกขวา", title: "Weapons, Navigation, Comms" },
+      { key: "5", shot: "orbit", label: "หมุนรอบ", title: "หมุนกล้องช้าๆ รอบยาน (คลิกหรือกดปุ่มใดก็ได้เพื่อหยุด)" },
     ]
   : [
-      { key: "1", shot: "overview", label: "Overview", title: "All islands and the work island" },
-      { key: "2", shot: "work", label: "Work", title: "The work island and its desks" },
+      { key: "1", shot: "overview", label: "ภาพรวม", title: "ทุกเกาะและเกาะทำงาน" },
+      { key: "2", shot: "work", label: "โต๊ะทำงาน", title: "เกาะทำงานและโต๊ะ" },
       IS_SKY_STYLE
-        ? { key: "3", shot: "islands", label: "Main island", title: "The main island across the bridge" }
-        : { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
-      { key: "4", shot: "orbit", label: "Orbit", title: "Slow turn round the scene (click or any key stops it)" },
+        ? { key: "3", shot: "islands", label: "เกาะหลัก", title: "เกาะหลักฝั่งสะพาน" }
+        : { key: "3", shot: "islands", label: "หมู่เกาะ", title: "สี่เกาะลอยฟ้า" },
+      { key: "4", shot: "orbit", label: "หมุนรอบ", title: "หมุนกล้องช้าๆ รอบฉาก (คลิกหรือกดปุ่มใดก็ได้เพื่อหยุด)" },
     ];
 
 /** Model credits, shown only in the Skeld style (both models are CC-BY-4.0). */
@@ -347,20 +347,17 @@ export function SkeldCredits() {
 export function LoftCameraBar() {
   const active = useSyncExternalStore(subscribe, getShot, () => null);
   return (
-    <div className="pointer-events-auto absolute bottom-[64px] right-4 z-20 flex items-center gap-1 rounded-xl border border-amber-900/30 bg-[#120e08]/80 p-1 shadow-lg backdrop-blur-sm">
+    <div className="pointer-events-auto absolute bottom-[64px] right-4 z-20 flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#15171b]/85 p-1 shadow-lg backdrop-blur-sm">
       {BUTTONS.map((button) => (
         <button
           key={button.key}
           type="button"
-          title={`${button.title} (key ${button.key})`}
+          title={`${button.title} (ปุ่ม ${button.key})`}
           onClick={() => setLoftShot(button.shot)}
-          className={`flex items-center gap-1 rounded-lg border px-2 py-1 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors ${
-            active === button.shot
-              ? "border-amber-200/40 bg-amber-100/10 text-amber-100"
-              : "border-transparent text-amber-200/60 hover:border-amber-500/30 hover:text-amber-100"
+          className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${
+            active === button.shot ? "bg-white/90 text-[#15171b]" : "text-white/65 hover:bg-white/10 hover:text-white"
           }`}
         >
-          <span className="rounded bg-amber-900/40 px-1 text-[9px] text-amber-300/90">{button.key}</span>
           {button.label}
         </button>
       ))}

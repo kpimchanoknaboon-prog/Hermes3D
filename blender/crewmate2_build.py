@@ -128,6 +128,8 @@ for v in me.vertices:
 # shows the one picked per agent. HATS_DIR = the unzipped folder.
 import os
 HATS_DIR = os.environ.get('HATS_DIR')
+HEAD_BAND = 0.12   # the top of the head: this far down from its highest point
+HAT_MARGIN = 1.04  # hats a touch wider than the head so no skin pokes through
 HATS = [
     ('beanie', 'Among Us Astronauta.obj', ['Casco_Astronauta', 'Trayectoria_NURBS'], (0.85, 0.28, 0.28)),
     ('jester', 'Among Us Bufon.obj', ['Duende'], (0.56, 0.27, 0.68)),
@@ -158,6 +160,23 @@ if HATS_DIR:
         bcy = (min(v.y for v in bv) + max(v.y for v in bv)) / 2
         k = 1.0 / (bz1 - bz0)
         s = crew_w / ((max(v.x for v in bv) - min(v.x for v in bv)) * k)
+        # Fit to the HEAD, not the whole body (AO 3 Dec 2026: the viking hat
+        # stuck out behind and the hard hat let the head show through, as the
+        # whole-body box, backpack and all, put the hats too far back). Map
+        # Martha's body the same way, then move/scale the hat so her head top
+        # lands on ours.
+        def to_ours(w):
+            return Vector(((w.x - bcx) * k * s, (w.y - bcy) * k * s, 1.0 + ((w.z - bz0) * k - 1.0) * s))
+        their = [to_ours(body_src.matrix_world @ v.co) for v in body_src.data.vertices]
+        def head(points):
+            top = max(p.z for p in points)
+            pts = [p for p in points if p.z > top - HEAD_BAND]
+            xs = [p.x for p in pts]; ys = [p.y for p in pts]
+            return (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(xs) - min(xs), max(ys) - min(ys), top
+        hx, hy, hwx, hwy, htop = head(cvs)
+        tx, ty, twx, twy, ttop = head(their)
+        fx, fy = hwx / twx * HAT_MARGIN, hwy / twy * HAT_MARGIN
+        print('HEADFIT', hat_id, 'shift', round(hx - tx, 3), round(hy - ty, 3), 'scale', round(fx, 3), round(fy, 3), 'top', round(htop - ttop, 3))
         for o in parts:
             bpy.context.view_layer.objects.active = o
             if len(o.data.polygons) > 1500:
@@ -165,8 +184,8 @@ if HATS_DIR:
                 bpy.ops.object.modifier_apply(modifier=m.name)
             mw = o.matrix_world.copy()
             for v in o.data.vertices:
-                w = mw @ v.co
-                v.co = Vector(((w.x - bcx) * k * s, (w.y - bcy) * k * s, 1.0 + ((w.z - bz0) * k - 1.0) * s))
+                p = to_ours(mw @ v.co)
+                v.co = Vector((hx + (p.x - tx) * fx, hy + (p.y - ty) * fy, p.z + (htop - ttop)))
             o.matrix_world = Matrix()
         for o in new:
             if o not in parts:
@@ -180,6 +199,7 @@ if HATS_DIR:
         mat = bpy.data.materials.new('hat_' + hat_id); mat.use_nodes = True
         hb = next(n for n in mat.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
         hb.inputs['Base Color'].default_value = (*colour, 1); hb.inputs['Roughness'].default_value = 0.55
+        mat.diffuse_color = (*colour, 1)  # workbench previews
         hat.data.materials.clear(); hat.data.materials.append(mat)
         for poly in hat.data.polygons: poly.use_smooth = True
         hat.parent = arm
@@ -261,7 +281,7 @@ if PREVIEW:
     for act_name, frame in (('idle', 1), ('walk', 7), ('sit', 12)):
         arm.animation_data.action = bpy.data.actions[act_name]
         sc.frame_set(frame)
-        for view, loc in (('front', (0, -4, 0.55)), ('side', (4, 0, 0.55))):
+        for view, loc in (('front', (0, -4, 0.55)), ('side', (4, 0, 0.55)), ('back', (2.6, 2.6, 2.6))):
             cam.location = loc
             cam.rotation_euler = (Vector((0, 0, 0.55)) - Vector(loc)).to_track_quat('-Z', 'Y').to_euler()
             sc.render.filepath = f'{PREVIEW}_{act_name}_{view}.png'
