@@ -21,7 +21,32 @@ const ICON = 0.25;
 const GAP = 0.035;
 const NAME_FONT = 0.088;
 const MSG_FONT = 0.088;
-const MSG_MAX_W = 1.5;
+const MSG_MAX_W = 1.15;
+const MSG_LINE = 1.1;
+const NAME_GAP = 0.008;
+
+/**
+ * Troika only wraps at spaces and dashes, and Thai has no spaces between
+ * words, so a Thai reply broke into long uneven runs. Put a hair space
+ * (U+200A, about 1/24 em) between Thai words so lines break at word ends.
+ */
+const thaiSegmenter =
+  typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? new Intl.Segmenter("th", { granularity: "word" })
+    : null;
+const THAI = /[฀-๿]/;
+export const wrapThai = (value: string) => {
+  if (!thaiSegmenter || !THAI.test(value)) return value;
+  let out = "";
+  let previousThai = false;
+  for (const { segment } of thaiSegmenter.segment(value)) {
+    const thai = THAI.test(segment);
+    if (thai && previousThai) out += " ";
+    out += segment;
+    previousThai = thai;
+  }
+  return out;
+};
 const INK = "#111111";
 /** Off-white: pure white crosses the scene's bloom threshold and glows over
  * the rim and the text (it read grey and outline-less). */
@@ -226,8 +251,9 @@ export function SkeldBubble({
   }
 
   const contentW = Math.max(nameSize.w, msgSize.w);
+  const wrapped = wrapThai(text);
   const width = PAD + ICON + GAP + contentW + PAD;
-  const textH = nameSize.h + 0.012 + msgSize.h;
+  const textH = nameSize.h + NAME_GAP + msgSize.h;
   const height = PAD * 2 + Math.max(ICON, textH);
   const top = height - PAD;
   const left = -width / 2 + PAD;
@@ -241,6 +267,7 @@ export function SkeldBubble({
       </mesh>
       <Text
         position={[textX, top, 0.002]}
+        lineHeight={1.05}
         fontSize={NAME_FONT}
         fontWeight="bold"
         color={INK}
@@ -260,7 +287,7 @@ export function SkeldBubble({
         {name}
       </Text>
       <Text
-        position={[textX, top - nameSize.h - 0.012, 0.002]}
+        position={[textX, top - nameSize.h - NAME_GAP, 0.002]}
         fontSize={MSG_FONT}
         color={INK}
         outlineWidth={0.0025}
@@ -268,7 +295,7 @@ export function SkeldBubble({
         anchorX="left"
         anchorY="top"
         maxWidth={MSG_MAX_W}
-        lineHeight={1.25}
+        lineHeight={MSG_LINE}
         renderOrder={99999}
         material-depthTest={false}
         material-depthWrite={false}
@@ -278,7 +305,7 @@ export function SkeldBubble({
           if (size && (Math.abs(size.w - msgSize.w) > 0.004 || Math.abs(size.h - msgSize.h) > 0.004)) setMsgSize(size);
         }}
       >
-        {text}
+        {wrapped}
       </Text>
     </Billboard>
   );
