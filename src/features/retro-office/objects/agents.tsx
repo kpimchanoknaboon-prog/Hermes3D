@@ -1,4 +1,5 @@
 import { Billboard, Text } from "@react-three/drei";
+import { useAgentHat } from "@/features/retro-office/state/agentHats";
 import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
@@ -34,6 +35,13 @@ import type {
   RenderAgent,
 } from "@/features/retro-office/core/types";
 import { AgentModelProps } from "@/features/retro-office/objects/types";
+
+/** Lifts the name above a hat (crewmate 0.4 tall in agent units). */
+const HAT_LIFT: Record<string, number> = {
+  jester: 0.17, plunger: 0.17, antenna: 0.17, paper: 0.15,
+  crown: 0.1, viking: 0.1, fez: 0.1,
+  cap: 0.05, beanie: 0.06, hardhat: 0.05, egg: 0.04, glove: 0.08,
+};
 
 /**
  * Loft agents are drawn bigger to match the real-size desks on the deck;
@@ -819,8 +827,10 @@ export const AgentModel = memo(function AgentModel({
   const inHuddle = huddleSeatIndex !== null;
   // Just over the head (AO, 3 Dec 2026: the plate floated too high to read
   // as the agent's); the mood emoji sits beside it, not under it.
+  const hat = useAgentHat(IS_SKELD_STYLE ? name : null);
   const nameplateHeight =
     (glbBody ? glbBody.height + 0.13 : beanBody ? beanBody.height + 0.13 : 0.75) +
+    (HAT_LIFT[hat] ?? 0) +
     (inHuddle ? ((huddleSeatIndex ?? 0) % 4) * 0.1 : 0);
   // A real reply replaces the nameplate, so it sits just over the head. The
   // small "..." bubble shows with the nameplate, so it goes above it instead
