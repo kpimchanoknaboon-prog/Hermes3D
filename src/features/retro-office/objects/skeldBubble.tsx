@@ -204,7 +204,7 @@ export function SkeldBubble({
     const height = 0.12;
     return (
       <Billboard position={[0, bottom, 0]}>
-        <Box width={width} height={height} order={99996} />
+        <Box width={width} height={height} order={99996} rim={CHAT_RIM} border={CHAT_BORDER} />
         <Text
           position={[0, TAIL_H + height / 2 + (kind === "dots" ? 0.012 : 0), 0.002]}
           fontSize={kind === "dots" ? 0.09 : 0.1}

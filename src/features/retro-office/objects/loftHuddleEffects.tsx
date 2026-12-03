@@ -161,7 +161,8 @@ export function LoftHuddleEffects({
     // Beams from the speaker to each listener, a packet running along each.
     worldOf(speaker, from, BEAM_Y);
     let beamIndex = 0;
-    for (const listener of members) {
+    // The Skeld: no beams (AO, 3 Dec 2026: the "signal lines" go).
+    for (const listener of IS_SKELD_STYLE ? [] : members) {
       if (listener.id === speaker.id || beamIndex >= MAX_BEAMS) continue;
       worldOf(listener, to, BEAM_Y);
       const { beam, packet } = beams[beamIndex];
