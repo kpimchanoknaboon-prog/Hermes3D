@@ -12,15 +12,15 @@ import * as THREE from "three";
  * bold white text with a black outline, no plate.
  */
 
-const BORDER = 0.014;
+const BORDER = 0.024;
 const RADIUS = 0.05;
 const TAIL_W = 0.07;
 const TAIL_H = 0.05;
 const PAD = 0.045;
-const ICON = 0.15;
+const ICON = 0.17;
 const GAP = 0.035;
-const NAME_FONT = 0.05;
-const MSG_FONT = 0.08;
+const NAME_FONT = 0.055;
+const MSG_FONT = 0.09;
 const MSG_MAX_W = 1.5;
 const INK = "#111111";
 
@@ -142,10 +142,10 @@ export function SkeldNameLabel({ name, y }: { name: string; y: number }) {
   return (
     <Billboard position={[0, y, 0]}>
       <Text
-        fontSize={0.085}
+        fontSize={0.09}
         fontWeight="bold"
         color="#ffffff"
-        outlineWidth={0.011}
+        outlineWidth={0.014}
         outlineColor="#000000"
         anchorX="center"
         anchorY="middle"
