@@ -54,10 +54,10 @@ const SPEECH_MAX_TEXT_W = 1.7;
 const SPEECH_PAD_X = 0.08;
 const SPEECH_PAD_Y = 0.06;
 /** The small "..." bubble: a pill that sits above the nameplate. */
-const DOTS_FONT = 0.1;
-const DOTS_PAD_X = 0.07;
-const DOTS_PAD_Y = 0.035;
-const DOTS_GAP = 0.05;
+const DOTS_FONT = 0.075;
+const DOTS_PAD_X = 0.055;
+const DOTS_PAD_Y = 0.025;
+const DOTS_GAP = 0.03;
 /** Bubble fill: the agent's colour sunk into dark graphite, so every bubble
  * reads as that agent's without shouting (AO, 3 Dec 2026: minimal, one tone). */
 const BUBBLE_BASE = new THREE.Color("#15181b");
@@ -91,10 +91,10 @@ const buildRoundedRectGeometry = (width: number, height: number, radius: number)
   return new THREE.ShapeGeometry(shape, 6);
 };
 
-const NAMEPLATE_PILL_H = 0.16;
-const NAMEPLATE_FONT = 0.1;
+const NAMEPLATE_PILL_H = 0.12;
+const NAMEPLATE_FONT = 0.075;
 /** Room on the left for the status dot. */
-const NAMEPLATE_DOT_SPACE = 0.085;
+const NAMEPLATE_DOT_SPACE = 0.065;
 
 const buildPillGeometry = (width: number, height: number) => {
   const r = height / 2;
@@ -815,18 +815,19 @@ export const AgentModel = memo(function AgentModel({
   // step each seat's plate to its own height so the names read as a list.
   // (The role line is gone from the plate; the hover card shows it.)
   const inHuddle = huddleSeatIndex !== null;
-  // Sit just above the emotion badge, so short characters get a low plate.
+  // Just over the head (AO, 3 Dec 2026: the plate floated too high to read
+  // as the agent's); the mood emoji sits beside it, not under it.
   const nameplateHeight =
-    (glbBody ? glbBody.height + 0.36 : beanBody ? beanBody.height + 0.34 : 0.96) +
-    (inHuddle ? ((huddleSeatIndex ?? 0) % 4) * 0.13 : 0);
+    (glbBody ? glbBody.height + 0.13 : beanBody ? beanBody.height + 0.13 : 0.75) +
+    (inHuddle ? ((huddleSeatIndex ?? 0) % 4) * 0.1 : 0);
   // A real reply replaces the nameplate, so it sits just over the head. The
   // small "..." bubble shows with the nameplate, so it goes above it instead
   // of covering the name.
   const speechBubbleBottom = activeSpeechBubble
     ? glbBody
-      ? glbBody.height + 0.3
+      ? glbBody.height + 0.1
       : beanBody
-        ? beanBody.height + 0.28
+        ? beanBody.height + 0.1
         : 0.92
     : nameplateHeight + NAMEPLATE_PILL_H / 2 + DOTS_GAP;
   const [nameplateTextWidth, setNameplateTextWidth] = useState(
@@ -1310,7 +1311,7 @@ export const AgentModel = memo(function AgentModel({
           depthWrite={false}
         />
       </mesh>
-      <AgentEmotionBadge status={status} height={glbBody ? glbBody.height + 0.18 : beanBody ? beanBody.height + 0.16 : 0.78} />
+      <AgentEmotionBadge status={status} height={nameplateHeight} x={nameplatePill.width / 2 + 0.09} />
       {!activeSpeechBubble && nameplateText ? (
         <Billboard position={[0, nameplateHeight, 0]}>
           {/* Frosted pill: status dot + name. The role shows in the hover card. */}
@@ -1321,7 +1322,7 @@ export const AgentModel = memo(function AgentModel({
             <meshBasicMaterial color="#ffffff" transparent opacity={0.14} depthWrite={false} />
           </mesh>
           <mesh position={[-nameplatePill.width / 2 + NAMEPLATE_PILL_H / 2, 0, 0]}>
-            <circleGeometry args={[0.034, 16]} />
+            <circleGeometry args={[0.026, 16]} />
             <meshBasicMaterial ref={statusDotMatRef} color="#ef4444" />
           </mesh>
           <Text

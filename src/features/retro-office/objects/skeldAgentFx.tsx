@@ -186,7 +186,7 @@ export function SkeldAgentFx({
     const icon = new THREE.Sprite(
       new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
     );
-    icon.scale.setScalar(0.24);
+    icon.scale.setScalar(0.17);
     const jet = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTexture(),
@@ -255,7 +255,8 @@ export function SkeldAgentFx({
     }
     (icon.material as THREE.SpriteMaterial).opacity = memo.iconFade;
     icon.visible = memo.iconFade > 0.01 && memo.glyph !== "";
-    icon.position.y = 1.0 + Math.sin(t * 2.4) * 0.025;
+    // Just above the nameplate (body 0.4 + plate at 0.53).
+    icon.position.y = 0.68 + Math.sin(t * 2.4) * 0.015;
 
     const walking = activity === "walk";
     (jet.material as THREE.SpriteMaterial).opacity = walking ? 0.55 + Math.random() * 0.3 : 0;

@@ -39,9 +39,12 @@ const HAPPY_MS = 5000;
 export function AgentEmotionBadge({
   status,
   height,
+  x = 0.16,
 }: {
   status: "working" | "idle" | "error";
   height: number;
+  /** Sideways offset: beside the nameplate. */
+  x?: number;
 }) {
   const previous = useRef(status);
   const [happyUntil, setHappyUntil] = useState(0);
@@ -72,12 +75,12 @@ export function AgentEmotionBadge({
 
   useFrame(({ clock }) => {
     if (!spriteRef.current) return;
-    spriteRef.current.position.y = height + Math.sin(clock.elapsedTime * 2.4) * 0.02;
+    spriteRef.current.position.set(x, height + Math.sin(clock.elapsedTime * 2.4) * 0.015, 0);
   });
 
   if (!texture) return null;
   return (
-    <sprite ref={spriteRef} position={[0.16, height, 0]} scale={[0.2, 0.2, 0.2]}>
+    <sprite ref={spriteRef} position={[x, height, 0]} scale={[0.15, 0.15, 0.15]}>
       <spriteMaterial map={texture} transparent depthWrite={false} />
     </sprite>
   );

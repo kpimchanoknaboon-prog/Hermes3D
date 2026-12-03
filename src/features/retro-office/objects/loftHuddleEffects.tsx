@@ -1,5 +1,6 @@
 "use client";
 
+import { IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
@@ -21,7 +22,10 @@ const EMOTES = ["💬", "💡", "✨", "😄", "👍", "🤔", "🎯", "💭"];
 /** Height (world) of the beams: about chest height of a loft agent. */
 const BEAM_Y = 1.25;
 /** Height of the emote above the ground under the speaker. */
-const EMOTE_Y = 3.15;
+// The Skeld's crewmates are 0.7 tall: keep the emote just over the
+// nameplate there (AO, 3 Dec 2026: it floated too high to read).
+const EMOTE_Y = IS_SKELD_STYLE ? 1.2 : 3.15;
+const EMOTE_SCALE = IS_SKELD_STYLE ? 0.32 : 0.62;
 
 const emojiTexture = (emoji: string) => {
   const canvas = document.createElement("canvas");
@@ -98,7 +102,7 @@ export function LoftHuddleEffects({
         new THREE.SpriteMaterial({ map: emojiTexture(emoji), transparent: true, depthWrite: false }),
     );
     const emote = new THREE.Sprite(emoteMaterials[0]);
-    emote.scale.set(0.62, 0.62, 1);
+    emote.scale.set(EMOTE_SCALE, EMOTE_SCALE, 1);
     emote.visible = false;
     emote.renderOrder = 20;
     const sparkleMaterial = new THREE.SpriteMaterial({
@@ -180,7 +184,7 @@ export function LoftHuddleEffects({
     const pop = Math.min(1, age * 5);
     emote.material = emoteMaterials[emoteIndex.current];
     worldOf(speaker, emote.position, EMOTE_Y + Math.sin(time * 3.2) * 0.06);
-    emote.scale.setScalar(0.62 * (0.6 + 0.4 * pop));
+    emote.scale.setScalar(EMOTE_SCALE * (0.6 + 0.4 * pop));
     emote.visible = true;
     // Sparkles circling over the middle of the group.
     let cx = 0;
