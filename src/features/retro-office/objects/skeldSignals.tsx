@@ -6,6 +6,8 @@ import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import {
   Box,
+  SkeldBubble,
+  crewHeadTexture,
   CHAT_BORDER,
   CHAT_RIM,
   INK,
@@ -14,7 +16,10 @@ import {
   widthOf,
   type Measured,
 } from "@/features/retro-office/objects/skeldBubble";
+import type { ComponentProps } from "react";
 import {
+  useOfficeHelpers,
+  useOfficeReplyTokens,
   useOfficeHeartAt,
   useOfficeNotice,
   useOfficeTodos,
@@ -228,5 +233,48 @@ export function SkeldNotice({ agentId, bottom }: { agentId: string; bottom: numb
         {text}
       </Text>
     </Billboard>
+  );
+}
+
+// --- reply with its token count ---------------------------------------------
+
+/** SkeldBubble with the tokens the agent's latest reply used. */
+export function SkeldReplyBubble({ agentId, ...props }: { agentId: string } & ComponentProps<typeof SkeldBubble>) {
+  const tokens = useOfficeReplyTokens(agentId);
+  return <SkeldBubble {...props} tokens={props.kind === "speech" ? tokens : 0} />;
+}
+
+// --- helpers (subagents) ----------------------------------------------------
+
+const HELPER_SIZE = 0.2;
+const HELPER_RADIUS = 0.42;
+
+/**
+ * Little crewmates in the agent's colour that trot round it while its
+ * helpers (subagents) work, and go when they finish.
+ */
+export function SkeldHelpers({ agentId, colour }: { agentId: string; colour: string }) {
+  const count = useOfficeHelpers(agentId);
+  const texture = useMemo(() => (typeof document === "undefined" ? null : crewHeadTexture(colour)), [colour]);
+  const group = useRef<THREE.Group>(null);
+  useFrame(({ clock }) => {
+    const root = group.current;
+    if (!root) return;
+    const time = clock.getElapsedTime();
+    root.children.forEach((child, index) => {
+      const angle = time * 0.9 + (index / Math.max(count, 1)) * Math.PI * 2;
+      const hop = Math.abs(Math.sin(time * 7 + index * 1.3)) * 0.05;
+      child.position.set(Math.cos(angle) * HELPER_RADIUS, HELPER_SIZE / 2 + hop, Math.sin(angle) * HELPER_RADIUS);
+    });
+  });
+  if (!texture || count <= 0) return null;
+  return (
+    <group ref={group}>
+      {Array.from({ length: count }, (_, index) => (
+        <sprite key={index} scale={[HELPER_SIZE, HELPER_SIZE, 1]} renderOrder={99980}>
+          <spriteMaterial map={texture} transparent toneMapped={false} />
+        </sprite>
+      ))}
+    </group>
   );
 }

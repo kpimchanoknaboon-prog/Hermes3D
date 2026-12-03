@@ -24,6 +24,9 @@ const MSG_FONT = 0.088;
 const MSG_MAX_W = 1.7;
 const MSG_LINE = 1.1;
 const NAME_GAP = 0.008;
+const TOKEN_FONT = 0.05;
+const formatTokens = (tokens: number) =>
+  tokens >= 1000 ? `${(tokens / 1000).toFixed(tokens >= 10000 ? 0 : 1)}k` : String(Math.round(tokens));
 
 /**
  * Troika only wraps at spaces and dashes, and Thai has no spaces between
@@ -106,7 +109,7 @@ const tail = (width: number, height: number) => {
 
 const headCache = new Map<string, THREE.CanvasTexture>();
 /** A little crewmate head-and-shoulders in the agent's colour. */
-const crewHeadTexture = (colour: string) => {
+export const crewHeadTexture = (colour: string) => {
   const cached = headCache.get(colour);
   if (cached) return cached;
   const canvas = document.createElement("canvas");
@@ -234,6 +237,7 @@ export function SkeldBubble({
   colour,
   text,
   bottom,
+  tokens = 0,
 }: {
   kind: "speech" | "dots" | "error";
   name: string;
@@ -241,6 +245,8 @@ export function SkeldBubble({
   text: string;
   /** Height above the agent's feet of the tail's tip (the chat box's bottom). */
   bottom: number;
+  /** Tokens the reply used: a small grey line under it when > 0. */
+  tokens?: number;
 }) {
   const [nameSize, setNameSize] = useState({ w: 0.2, h: NAME_FONT });
   const [msgSize, setMsgSize] = useState({ w: 0.4, h: MSG_FONT * 1.3 });
@@ -275,7 +281,8 @@ export function SkeldBubble({
 
   const contentW = Math.max(nameSize.w, msgSize.w);
   const width = PAD + ICON + GAP + contentW + PAD;
-  const textH = nameSize.h + NAME_GAP + msgSize.h;
+  const tokenLine = tokens > 0 ? TOKEN_FONT * 1.6 : 0;
+  const textH = nameSize.h + NAME_GAP + msgSize.h + tokenLine;
   const height = PAD * 2 + Math.max(ICON, textH);
   const top = height - PAD;
   const left = -width / 2 + PAD;
@@ -329,6 +336,23 @@ export function SkeldBubble({
       >
         {wrapped}
       </Text>
+      {tokens > 0 ? (
+        <Text
+          position={[width / 2 - PAD, PAD, 0.002]}
+          fontSize={TOKEN_FONT}
+          color="#8a8a8a"
+          outlineWidth={0.002}
+          outlineColor="#8a8a8a"
+          anchorX="right"
+          anchorY="bottom"
+          renderOrder={99999}
+          material-depthTest={false}
+          material-depthWrite={false}
+          material-toneMapped={false}
+        >
+          {`ใช้ ${formatTokens(tokens)} โทเค็น`}
+        </Text>
+      ) : null}
     </Billboard>
   );
 }

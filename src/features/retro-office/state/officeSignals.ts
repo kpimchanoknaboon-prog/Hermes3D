@@ -18,6 +18,8 @@ const DONE_LINGER_MS = 5000;
 const todos = new Map<string, OfficeTodo[]>();
 const hearts = new Map<string, number>();
 const notices = new Map<string, OfficeNotice>();
+const tokensByAgent = new Map<string, number>();
+const helpersByAgent = new Map<string, number>();
 const timers = new Map<string, number>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -60,6 +62,15 @@ export function handleOfficeSignal(frame: Frame) {
   } else if (frame.event === "office.reaction") {
     hearts.set(agentId, Date.now());
     emit();
+  } else if (frame.event === "office.usage") {
+    const tokens = typeof payload.tokens === "number" ? payload.tokens : 0;
+    if (tokens > 0) tokensByAgent.set(agentId, tokens);
+    emit();
+  } else if (frame.event === "office.helpers") {
+    const count = typeof payload.count === "number" ? payload.count : 0;
+    if (count > 0) helpersByAgent.set(agentId, count);
+    else helpersByAgent.delete(agentId);
+    emit();
   } else if (frame.event === "office.notice") {
     const ttl = typeof payload.ttlMs === "number" ? payload.ttlMs : 8000;
     notices.set(agentId, {
@@ -78,6 +89,14 @@ export const useOfficeTodos = (agentId: string) =>
 /** Time of the agent's latest heart, or 0. */
 export const useOfficeHeartAt = (agentId: string) =>
   useSyncExternalStore(subscribe, () => hearts.get(agentId) ?? 0, () => 0);
+
+/** Tokens the agent's latest reply used, or 0. */
+export const useOfficeReplyTokens = (agentId: string) =>
+  useSyncExternalStore(subscribe, () => tokensByAgent.get(agentId) ?? 0, () => 0);
+
+/** How many helpers (subagents) the agent has at work. */
+export const useOfficeHelpers = (agentId: string) =>
+  useSyncExternalStore(subscribe, () => helpersByAgent.get(agentId) ?? 0, () => 0);
 
 export const useOfficeNotice = (agentId: string) =>
   useSyncExternalStore(subscribe, () => notices.get(agentId) ?? null, () => null);

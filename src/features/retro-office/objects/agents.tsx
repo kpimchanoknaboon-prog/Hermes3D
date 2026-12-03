@@ -2,8 +2,8 @@ import { Billboard, Text } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
-import { SkeldBubble, SkeldNameLabel } from "@/features/retro-office/objects/skeldBubble";
-import { SkeldHearts, SkeldNotice, SkeldTodoCard } from "@/features/retro-office/objects/skeldSignals";
+import { SkeldNameLabel } from "@/features/retro-office/objects/skeldBubble";
+import { SkeldHearts, SkeldHelpers, SkeldNotice, SkeldReplyBubble, SkeldTodoCard } from "@/features/retro-office/objects/skeldSignals";
 import {
   AgentBeanBody,
   resolveAgentBeanBody,
@@ -1321,6 +1321,7 @@ export const AgentModel = memo(function AgentModel({
         <>
           <SkeldTodoCard agentId={agentId} y={nameplateHeight + 0.1} x={0.2} />
           <SkeldHearts agentId={agentId} y={nameplateHeight + 0.05} />
+          <SkeldHelpers agentId={agentId} colour={glbBody?.tint ?? agentTeamColour(name)} />
           {!activeSpeechBubble ? <SkeldNotice agentId={agentId} bottom={speechBubbleBottom} /> : null}
         </>
       ) : null}
@@ -1376,7 +1377,8 @@ export const AgentModel = memo(function AgentModel({
       </group>
       <group ref={speechBubbleRef} visible={false}>
         {IS_SKELD_STYLE ? (
-          <SkeldBubble
+          <SkeldReplyBubble
+            agentId={agentId}
             kind={activeSpeechBubble ? "speech" : status === "error" ? "error" : "dots"}
             name={name ?? ""}
             colour={glbBody?.tint ?? agentTeamColour(name)}
