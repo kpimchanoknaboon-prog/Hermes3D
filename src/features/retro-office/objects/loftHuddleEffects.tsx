@@ -27,14 +27,10 @@ const emojiTexture = (emoji: string) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const context = canvas.getContext("2d")!;
-  // A soft round badge behind the emoji so it reads on any background.
-  context.fillStyle = "rgba(26, 16, 44, 0.78)";
-  context.beginPath();
-  context.arc(64, 64, 58, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = "rgba(226, 191, 114, 0.9)";
-  context.lineWidth = 5;
-  context.stroke();
+  // No frame behind the emoji (AO, 3 Dec 2026); a soft shadow keeps it legible.
+  context.shadowColor = "rgba(0,0,0,0.45)";
+  context.shadowBlur = 8;
+  context.shadowOffsetY = 2;
   context.font = '72px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
   context.textAlign = "center";
   context.textBaseline = "middle";
