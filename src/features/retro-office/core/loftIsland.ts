@@ -52,7 +52,12 @@ const NEIGHBOURS: Array<[number, number]> = [
  * rawHeights: ground height per nav cell (NaN = none).
  * kinds: 1 = hill top, 2 = work deck or bridge.
  */
-export function setLoftIslandGround(rawHeights: Float32Array, kinds?: Uint8Array) {
+export function setLoftIslandGround(
+  rawHeights: Float32Array,
+  kinds?: Uint8Array,
+  /** Cells to keep clear (equipment standing on the ground). */
+  blocked?: number[],
+) {
   const total = ISLAND_COLS * ISLAND_ROWS;
   const mask = new Uint8Array(total);
   // A cell is walkable when it and its 4 neighbours are hill top at about the
@@ -80,6 +85,7 @@ export function setLoftIslandGround(rawHeights: Float32Array, kinds?: Uint8Array
       if (ok) mask[index] = 1;
     }
   }
+  for (const index of blocked ?? []) mask[index] = 0;
   // Connected areas over walkable cells with small height steps.
   const ids = new Int32Array(total).fill(-1);
   const found: number[][] = [];

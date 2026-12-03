@@ -7,6 +7,7 @@ import { AnimationMixer } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { setLoftIslandGround } from "@/features/retro-office/core/loftIsland";
+import { SKY_BLOCKED_CELLS } from "@/features/retro-office/core/skyPlaces";
 import {
   SKY_BACKDROP_URL,
   SKY_DRACO_PATH,
@@ -108,7 +109,7 @@ function SkyStationWorld() {
         ground.h.forEach((value, index) => {
           heights[index] = value === null ? Number.NaN : value;
         });
-        setLoftIslandGround(heights, Uint8Array.from(ground.k));
+        setLoftIslandGround(heights, Uint8Array.from(ground.k), SKY_BLOCKED_CELLS);
         const mixer = new AnimationMixer(station.scene);
         for (const clip of station.animations) mixer.clipAction(clip).play();
         mixerRef.current = mixer;

@@ -130,18 +130,31 @@ import {
   GYM_DEFAULT_TARGET,
   isNavAreaFree,
   isNavPointFree,
-  MEETING_OVERFLOW_LOCATIONS,
+  MEETING_OVERFLOW_LOCATIONS as BASE_MEETING_OVERFLOW_LOCATIONS,
   QA_LAB_DEFAULT_TARGET,
   resolveDeskIndexForItem,
-  resolveGymRoute,
-  resolvePhoneBoothRoute,
+  resolveGymRoute as baseResolveGymRoute,
+  resolvePhoneBoothRoute as baseResolvePhoneBoothRoute,
   resolvePingPongTargets,
-  resolveQaLabRoute,
-  resolveSmsBoothRoute,
-  resolveServerRoomRoute,
+  resolveQaLabRoute as baseResolveQaLabRoute,
+  resolveSmsBoothRoute as baseResolveSmsBoothRoute,
+  resolveServerRoomRoute as baseResolveServerRoomRoute,
   ROAM_POINTS,
-  SERVER_ROOM_TARGET,
+  SERVER_ROOM_TARGET as BASE_SERVER_ROOM_TARGET,
 } from "@/features/retro-office/core/navigation";
+import {
+  isSkyVaultSpot,
+  SKY_GYM_LOCATIONS,
+  SKY_JANITOR_GATE,
+  SKY_JANITOR_STOPS,
+  SKY_MEETING_SEATS,
+  SKY_QA_STATIONS,
+  skyGymRoute,
+  skyPhoneBoothRoute,
+  skyQaLabRoute,
+  skyServerRoute,
+  skySmsBoothRoute,
+} from "@/features/retro-office/core/skyPlaces";
 import {
   computeConversationSlots,
   CONVERSATION_EN_ROUTE_GRACE_MS,
@@ -196,6 +209,8 @@ import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/
 import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
 import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
 import { SkyAgentCard } from "@/features/retro-office/objects/skyAgentCard";
+import { SkyPlaceMagic } from "@/features/retro-office/objects/skyPlaceMagic";
+import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
 import {
   LOFT_OVERVIEW_ZOOM,
   LoftCameraBar,
@@ -308,6 +323,30 @@ import {
   TrailSystem as AgentTrailSystem,
 } from "@/features/retro-office/systems/visualSystems";
 import type { OfficeCleaningCue } from "@/lib/office/janitorReset";
+
+// Sky Station: agents go straight to the magical equipment on the islands
+// (core/skyPlaces.ts) instead of the classic office's rooms and doors.
+const resolveServerRoomRoute: typeof baseResolveServerRoomRoute = (x, y) =>
+  IS_SKY_STYLE ? skyServerRoute() : baseResolveServerRoomRoute(x, y);
+const resolvePhoneBoothRoute: typeof baseResolvePhoneBoothRoute = (item, x, y) =>
+  IS_SKY_STYLE ? skyPhoneBoothRoute() : baseResolvePhoneBoothRoute(item, x, y);
+const resolveSmsBoothRoute: typeof baseResolveSmsBoothRoute = (item, x, y) =>
+  IS_SKY_STYLE ? skySmsBoothRoute() : baseResolveSmsBoothRoute(item, x, y);
+const resolveGymRoute: typeof baseResolveGymRoute = (x, y, target) =>
+  IS_SKY_STYLE ? skyGymRoute(target ?? SKY_GYM_LOCATIONS[0]) : baseResolveGymRoute(x, y, target);
+const resolveQaLabRoute: typeof baseResolveQaLabRoute = (x, y, target) =>
+  IS_SKY_STYLE ? skyQaLabRoute(target ?? SKY_QA_STATIONS[0]) : baseResolveQaLabRoute(x, y, target);
+const SERVER_ROOM_TARGET = IS_SKY_STYLE
+  ? {
+      x: skyServerRoute().targetX,
+      y: skyServerRoute().targetY,
+      facing: skyServerRoute().facing,
+    }
+  : BASE_SERVER_ROOM_TARGET;
+const MEETING_OVERFLOW_LOCATIONS = IS_SKY_STYLE ? [] : BASE_MEETING_OVERFLOW_LOCATIONS;
+/** Gym trips train in the rune ring, except at the memory chest: there they stand. */
+const gymPoseAt = (x: number, y: number) =>
+  IS_SKY_STYLE && isSkyVaultSpot(x, y) ? ("standing" as const) : ("working_out" as const);
 
 type OfficeDeskMonitorMap = Record<string, OfficeDeskMonitor>;
 type RenderAgentUiSnapshot = Pick<
@@ -1216,16 +1255,29 @@ function useAgentTick(
         nextQaRef.current += 1;
       }
       // Test switch (Sky Station): window.__skyDeskTest = true sends everyone to a desk.
+      // Test switches (Sky Station): window.__skyDeskTest = true sends everyone
+      // to a desk; window.__skyHoldTest = { agentId: "gym" | "qa" | "server" |
+      // "phone" | "sms" | "desk" } sends one agent to that equipment.
+      const skyTest = IS_SKY_STYLE
+        ? (globalThis as { __skyHoldTest?: Record<string, string> }).__skyHoldTest?.[agent.id]
+        : undefined;
       const explicitDeskHold =
         Boolean(deskHoldByAgentId[agent.id]) ||
+        skyTest === "desk" ||
         (IS_SKY_STYLE &&
           (globalThis as { __skyDeskTest?: boolean }).__skyDeskTest === true);
-      // Loft has no gym or QA lab (compact office), so those trips are skipped there.
-      const explicitGymHold = !IS_ISLAND_STYLE && Boolean(gymHoldByAgentId[agent.id]);
-      const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]);
-      const explicitPhoneBoothHold = Boolean(phoneBoothHoldByAgentId[agent.id]);
-      const explicitQaHold = !IS_ISLAND_STYLE && Boolean(qaHoldByAgentId[agent.id]);
-      const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]);
+      // Loft has no gym or QA lab (compact office), so those trips are skipped
+      // there; Sky Station has them as magical equipment on the islands.
+      const explicitGymHold =
+        (!IS_ISLAND_STYLE || IS_SKY_STYLE) &&
+        (Boolean(gymHoldByAgentId[agent.id]) || skyTest === "gym");
+      const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]) || skyTest === "sms";
+      const explicitPhoneBoothHold =
+        Boolean(phoneBoothHoldByAgentId[agent.id]) || skyTest === "phone";
+      const explicitQaHold =
+        (!IS_ISLAND_STYLE || IS_SKY_STYLE) &&
+        (Boolean(qaHoldByAgentId[agent.id]) || skyTest === "qa");
+      const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]) || skyTest === "server";
       if (
         explicitGymHold &&
         gymWorkoutLocations.length > 0 &&
@@ -1464,7 +1516,7 @@ function useAgentTick(
               existing.y - gymRoute.targetY,
             ) < 15
               ? gymRoute.stage === "workout"
-                ? "working_out"
+                ? gymPoseAt(gymRoute.targetX, gymRoute.targetY)
                 : "standing"
               : "walking";
           ns.facing = gymRoute.facing;
@@ -2471,7 +2523,7 @@ function useAgentTick(
                   : agent.interactionTarget === "server_room"
                     ? "standing"
                     : agent.interactionTarget === "gym"
-                      ? "working_out"
+                      ? gymPoseAt(agent.targetX, agent.targetY)
                       : agent.interactionTarget === "qa_lab"
                         ? "standing"
                         : "sitting";
@@ -3542,16 +3594,19 @@ export function RetroOffice3D({
     return next;
   }, [agents, deskAssignmentByDeskUid, deskItems]);
   const janitorCleaningStops = useMemo(
-    () => getJanitorCleaningStops(furniture),
+    () => (IS_SKY_STYLE ? SKY_JANITOR_STOPS : getJanitorCleaningStops(furniture)),
     [furniture],
   );
   const gymWorkoutLocations = useMemo(
-    () => getGymWorkoutLocations(furniture),
+    () => (IS_SKY_STYLE ? SKY_GYM_LOCATIONS : getGymWorkoutLocations(furniture)),
     [furniture],
   );
-  const qaLabStations = useMemo(() => getQaLabStations(furniture), [furniture]);
+  const qaLabStations = useMemo(
+    () => (IS_SKY_STYLE ? SKY_QA_STATIONS : getQaLabStations(furniture)),
+    [furniture],
+  );
   const meetingSeatLocations = useMemo(
-    () => getMeetingSeatLocations(furniture),
+    () => (IS_SKY_STYLE ? SKY_MEETING_SEATS : getMeetingSeatLocations(furniture)),
     [furniture],
   );
 
@@ -3590,12 +3645,24 @@ export function RetroOffice3D({
       if (!oldestCueId) break;
       seenCleaningCueIdsRef.current.delete(oldestCueId);
     }
-    // Loft has no office floor to clean.
-    const spawnedActors = IS_ISLAND_STYLE
-      ? []
-      : unseenCues.flatMap((cue) =>
-          buildJanitorActorsForCue(cue, janitorCleaningStops),
-        );
+    // Loft has no office floor to clean; Sky Station's janitors come in over
+    // the work island's bridge, tidy round the equipment and leave the same way.
+    const spawnedActors = IS_SKY_STYLE
+      ? unseenCues.flatMap((cue) =>
+          buildJanitorActorsForCue(cue, janitorCleaningStops).map((actor) => ({
+            ...actor,
+            janitorRoute: [
+              SKY_JANITOR_GATE,
+              ...actor.janitorRoute.slice(1, -1),
+              SKY_JANITOR_GATE,
+            ],
+          })),
+        )
+      : IS_ISLAND_STYLE
+        ? []
+        : unseenCues.flatMap((cue) =>
+            buildJanitorActorsForCue(cue, janitorCleaningStops),
+          );
     if (spawnedActors.length === 0) return;
     setJanitorActors((previous) => {
       const now = Date.now();
@@ -6093,6 +6160,7 @@ export function RetroOffice3D({
                 />
                 <LoftHuddleEffects agentLookupRef={renderAgentLookupRef} />
                 {IS_SKY_STYLE ? <SkyDeskMagic agentLookupRef={renderAgentLookupRef} /> : null}
+                {IS_SKY_STYLE ? <SkyPlaceMagic agentLookupRef={renderAgentLookupRef} /> : null}
               </>
             ) : null}
 
@@ -6700,6 +6768,9 @@ export function RetroOffice3D({
       {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
       {IS_SKY_STYLE && !immersiveOverlayActive ? (
         <SkyAgentCard agentLookupRef={renderAgentLookupRef} />
+      ) : null}
+      {IS_SKY_STYLE && !immersiveOverlayActive ? (
+        <SkyPlaceCard agentLookupRef={renderAgentLookupRef} />
       ) : null}
 
       {/* New Idea 2: Camera preset buttons — top left. */}

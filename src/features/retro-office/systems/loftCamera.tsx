@@ -30,9 +30,16 @@ import {
  * agent and keeps it in view as it walks, until the mouse or wheel is used.
  */
 
-export type LoftShot = "overview" | "work" | "islands" | "orbit" | "agent";
+export type LoftShot = "overview" | "work" | "islands" | "orbit" | "agent" | "place";
 
-type Command = { shot: LoftShot; agentId?: string; settled?: boolean } | null;
+type Command = {
+  shot: LoftShot;
+  agentId?: string;
+  /** For "place": what was clicked and where to look (world). */
+  placeId?: string;
+  point?: [number, number, number];
+  settled?: boolean;
+} | null;
 
 /** Overview zoom: also the scene's starting camera (RetroOffice3D). */
 export const LOFT_OVERVIEW_ZOOM = 27;
@@ -52,6 +59,8 @@ const SKY_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
 const SHOTS = IS_SKY_STYLE ? SKY_SHOTS : LOFT_SHOTS;
 /** Distance (world) of the camera from a followed agent. */
 const AGENT_DISTANCE = 10;
+/** Distance (world) of the camera from a clicked place. */
+const PLACE_DISTANCE = 9;
 /** Orbit speed (radians per second). */
 const ORBIT_SPEED = 0.12;
 
@@ -75,6 +84,18 @@ const subscribe = (listener: () => void) => {
 const getShot = () => command?.shot ?? null;
 const getFollowedAgentId = () =>
   command?.shot === "agent" ? (command.agentId ?? null) : null;
+const getFocusedPlaceId = () =>
+  command?.shot === "place" ? (command.placeId ?? null) : null;
+
+/** Ease the camera onto a clicked place (Sky Station equipment or desk). */
+export function focusLoftPlace(placeId: string, point: [number, number, number]) {
+  command = { shot: "place", placeId, point };
+  emit();
+}
+
+/** The place the camera is looking at after a click, or null. */
+export const useLoftFocusedPlaceId = () =>
+  useSyncExternalStore(subscribe, getFocusedPlaceId, () => null);
 
 /** The agent the camera is following after a click, or null. */
 export const useLoftFollowedAgentId = () =>
@@ -118,7 +139,13 @@ export function LoftCameraDirector({
     // Using the mouse or wheel on the scene hands the camera back.
     const element = gl.domElement;
     const stop = () => {
-      if (command && (command.shot === "orbit" || command.shot === "agent" || !command.settled)) {
+      if (
+        command &&
+        (command.shot === "orbit" ||
+          command.shot === "agent" ||
+          command.shot === "place" ||
+          !command.settled)
+      ) {
         clearShot();
       }
     };
@@ -168,6 +195,16 @@ export function LoftCameraDirector({
       offset.y = Math.max(offset.y, offset.length() * 0.55);
       offset.setLength(AGENT_DISTANCE);
       goalPosition.copy(goalTarget).add(offset);
+    } else if (current.shot === "place") {
+      if (!current.point) {
+        clearShot();
+        return;
+      }
+      goalTarget.set(...current.point);
+      offset.copy(camera.position).sub(orbit.target);
+      offset.y = Math.max(offset.y, offset.length() * 0.55);
+      offset.setLength(PLACE_DISTANCE);
+      goalPosition.copy(goalTarget).add(offset);
     } else if (current.shot === "orbit") {
       const shot = SHOTS.overview;
       goalTarget.set(...shot.target);
@@ -197,6 +234,7 @@ export function LoftCameraDirector({
 
     if (
       current.shot !== "agent" &&
+      current.shot !== "place" &&
       current.shot !== "orbit" &&
       camera.position.distanceTo(goalPosition) < 0.05 &&
       orbit.target.distanceTo(goalTarget) < 0.05

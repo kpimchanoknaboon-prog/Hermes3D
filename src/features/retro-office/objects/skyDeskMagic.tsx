@@ -28,7 +28,7 @@ const SEAT_RADIUS = 0.7;
 const PINK = new THREE.Color("#ff8fd8");
 const BLUE = new THREE.Color("#7fdcff");
 
-const glowTexture = () => {
+export const glowTexture = () => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
   const context = canvas.getContext("2d")!;
@@ -46,7 +46,7 @@ const glowTexture = () => {
   return texture;
 };
 
-const runeTexture = () => {
+export const runeTexture = () => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 256;
   const context = canvas.getContext("2d")!;
