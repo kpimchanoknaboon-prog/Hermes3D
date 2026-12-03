@@ -69,10 +69,9 @@ export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
 };
 
 /**
- * The Skeld style (AO, 3 Dec 2026): every agent is a crewmate, one rig from
- * "Among Us Pack" by hemsacheeng (Sketchfab, CC-BY-4.0) with its walk clip
- * and a standing "idle" made from its first frame. The suit colour comes from
- * the agent's name, so each agent keeps its colour across reloads.
+ * The Skeld style (AO, 3 Dec 2026): every agent is a crewmate, "Among US
+ * [Red]" by YourBoy (Sketchfab, CC-BY-4.0) rigged with idle/walk/sit. The
+ * suit colour is the agent's team colour (else from its name).
  */
 const CREWMATE_COLOURS = [
   "#c51111", "#132ed1", "#117f2d", "#ed54ba", "#ef7d0d", "#f5f557",
@@ -99,14 +98,13 @@ const crewmateSpecs = new Map<string, AgentGlbBodySpec>();
 const crewmateSpec = (name: string): AgentGlbBodySpec => {
   let spec = crewmateSpecs.get(name);
   if (!spec) {
-    let hash = 0;
-    for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
     spec = {
-      file: "crewmate.glb",
+      // "Among US [Red]" by YourBoy (CC-BY-4.0), greyed, rigged and given
+      // idle/walk/sit in blender/crewmate2_build.py; it faces +z already.
+      file: "crewmate2.glb",
       // 0.4 (was 0.5): AO found them too big beside the furniture (3 Dec 2026).
       height: 0.4,
-      // The model faces -z; agents face +z.
-      rotY: Math.PI,
+      rotY: 0,
       strideSpeed: 0.35,
       tint: agentTeamColour(name),
       // Its rest pose is not its standing pose.

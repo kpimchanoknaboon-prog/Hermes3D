@@ -287,8 +287,8 @@ export function SkeldCredits() {
     <div className="pointer-events-auto absolute bottom-2 left-1/2 z-20 -translate-x-1/2 rounded-md bg-black/40 px-2.5 py-1 font-mono text-[9px] tracking-wide text-slate-300/70 backdrop-blur-sm">
       3D: &quot;Among Us - Map &apos;The Skeld&apos;&quot; by{" "}
       <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-map-the-skeld-59a93886f9e74ff6836dff0c269da45f" target="_blank" rel="noreferrer">Pablopcb</a>
-      {" · "}&quot;Among Us Pack&quot; by{" "}
-      <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-pack-f042f6f09ea84c069e54b3b7e2365146" target="_blank" rel="noreferrer">hemsacheeng</a>
+      {" · "}&quot;Among US [Red]&quot; by{" "}
+      <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-red-a4a45370aeed4ec7ade18b4c9343a3d3" target="_blank" rel="noreferrer">YourBoy</a>
       {" · "}
       <a className="underline decoration-dotted hover:text-slate-100" href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
     </div>

@@ -43,13 +43,12 @@ export const SKELD_OVERVIEW_ZOOM = 30;
  * Each chair cell is walkable and canvas y mod 25 >= 20 (outside its desk).
  */
 export const SKELD_DESK_SEATS: World[] = [
-  // At the map's own computers (AO, 3 Dec 2026), no desks of ours: the three
-  // Admin wall screens, the Navigation console, Security's monitors. Crewmates
-  // can't sit, so their chairs were taken out of the map
-  // (blender/skeld_drop_chairs.py) and they stand where the chair was.
-  [3.82, 0.891],
-  [4.5, 0.891],
-  [5.18, 0.891],
+  // On the map's own chairs at its computers (AO, 3 Dec 2026): the three
+  // Admin wall screens, the Navigation console, Security's monitors. The
+  // crewmate's "sit" clip lifts it onto the seat (0.17-0.2 high).
+  [3.82, 0.819],
+  [4.5, 0.819],
+  [5.18, 0.819],
   [13.62, -0.531],
   [-7.5, -1.86],
 ];
