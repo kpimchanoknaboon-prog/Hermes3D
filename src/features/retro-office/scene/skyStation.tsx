@@ -1,14 +1,23 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type * as THREE from "three";
-import { AnimationMixer, BackSide } from "three";
+import {
+  AdditiveBlending,
+  AnimationMixer,
+  BackSide,
+  CanvasTexture,
+  SRGBColorSpace,
+  type MeshBasicMaterial,
+  type PointLight,
+} from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { setLoftIslandGround } from "@/features/retro-office/core/loftIsland";
 import { IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
-import { SKY_BLOCKED_CELLS } from "@/features/retro-office/core/skyPlaces";
+import { SKY_BLOCKED_CELLS, SKY_PLACES } from "@/features/retro-office/core/skyPlaces";
+import { isSkeldMeetingOn } from "@/features/retro-office/objects/skeldAgentFx";
 import {
   SKY_BACKDROP_URL,
   SKY_DRACO_PATH,
@@ -67,6 +76,14 @@ function prepareStation(scene: THREE.Object3D) {
       if (material && "metalness" in material) {
         material.metalness = 0;
         material.roughness = Math.max(material.roughness, 0.6);
+        // Darker floors like the game: Cafeteria warm slate, the rest cool grey.
+        // The ship's sides (added in Blender) a little lighter than space.
+        if (material.name === "au_hull_side") material.color.setRGB(0.16, 0.17, 0.2);
+        if (material.name.startsWith("piso")) {
+          material.color.setRGB(
+            ...((material.name.startsWith("piso_caf") ? [0.42, 0.38, 0.34] : [0.55, 0.56, 0.6]) as [number, number, number]),
+          );
+        }
       }
     }
   });
@@ -164,29 +181,106 @@ const SKELD_STARS = (() => {
   return positions;
 })();
 
+/** A faint nebula for the Skeld's sky (upper right of the overview), drawn once. */
+const nebulaTexture = () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 512;
+  const context = canvas.getContext("2d")!;
+  let seed = 11;
+  const random = () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+  const blobs: Array<[string, number]> = [
+    ["120,60,170", 0.22],
+    ["60,90,190", 0.17],
+    ["170,70,140", 0.08],
+  ];
+  for (let index = 0; index < 26; index += 1) {
+    const [rgb, alpha] = blobs[index % blobs.length];
+    const x = 256 + (random() - 0.5) * 300;
+    const y = 256 + (random() - 0.5) * 220;
+    const radius = 60 + random() * 150;
+    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
+    gradient.addColorStop(0, `rgba(${rgb},${alpha})`);
+    gradient.addColorStop(1, `rgba(${rgb},0)`);
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 512, 512);
+  }
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  return texture;
+};
+
+/** Room lights of the Skeld: light comes from the equipment, not the sky. */
+const SKELD_ROOM_LIGHTS: Array<{ at: [number, number, number]; color: string; intensity: number; distance: number }> = [
+  { at: [-14.2, 1.1, -0.5], color: "#38e8ff", intensity: 9, distance: 6 }, // Reactor core
+  { at: [-11.3, 1.0, -4.6], color: "#4fd8ff", intensity: 5, distance: 4.5 }, // Upper engine
+  { at: [-11.3, 1.0, 5.6], color: "#4fd8ff", intensity: 5, distance: 4.5 }, // Lower engine
+  { at: [4.3, 1.0, 1.0], color: "#ff6fb8", intensity: 5, distance: 4.5 }, // Admin table
+  { at: [4.6, 1.0, -0.2], color: "#5dff9a", intensity: 4, distance: 3.5 }, // Admin screens
+  { at: [7.6, 1.0, 4.8], color: "#ff9a3c", intensity: 7, distance: 4.5 }, // Shields
+  { at: [-4.4, 1.0, 1.4], color: "#ffd75a", intensity: 4, distance: 4 }, // Electrical
+  { at: [-3.6, 1.0, -0.6], color: "#6ff0d0", intensity: 4, distance: 4 }, // MedBay scanner
+  { at: [13.2, 1.0, -0.7], color: "#7aa8ff", intensity: 5, distance: 4.5 }, // Navigation
+  { at: [4.05, 1.0, 7.0], color: "#7dffb0", intensity: 4, distance: 4 }, // Comms
+];
+
+/** The emergency table: a soft warm light, and a red siren while a meeting is on. */
+function SkeldSiren() {
+  const [x, z] = SKY_PLACES.find((place) => place.id === "standup")!.at;
+  const light = useRef<PointLight>(null);
+  const dome = useRef<MeshBasicMaterial>(null);
+  const level = useRef(0);
+  useFrame(({ clock }, delta) => {
+    const on = isSkeldMeetingOn();
+    level.current += ((on ? 1 : 0) - level.current) * Math.min(1, delta * 4);
+    const blink = 0.5 + 0.5 * Math.sin(clock.elapsedTime * 6);
+    if (light.current) light.current.intensity = level.current * (2 + blink * 8);
+    if (dome.current) dome.current.opacity = 0.25 + level.current * blink * 0.75;
+  });
+  return (
+    <group position={[x, 0, z]}>
+      <pointLight position={[0, 1.2, 0]} color="#ffe2b0" intensity={3} distance={3.5} decay={1.6} />
+      <pointLight ref={light} position={[0, 0.7, 0]} color="#ff2a2a" intensity={0} distance={6} decay={1.4} />
+      <mesh position={[0, 0.42, 0]}>
+        <sphereGeometry args={[0.09, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <meshBasicMaterial ref={dome} color="#ff3030" transparent opacity={0.25} toneMapped={false} />
+      </mesh>
+    </group>
+  );
+}
+
 /**
- * The Skeld: deep space round the ship (hides the day sky) and bright, even
- * light, since its flat-coloured materials are lit (PBR).
+ * The Skeld (AO, 3 Dec 2026): black space with a faint nebula, dim even
+ * light and coloured light from each room's equipment, like the game.
+ * Tone mapping is ACES at exposure 0.9 (RetroOffice3D).
  */
 function SkeldLights() {
-  const [workX, workZ] = SKY_WORK_ISLAND_CENTER;
+  const nebula = useMemo(() => nebulaTexture(), []);
   return (
     <group>
       <mesh renderOrder={-9} frustumCulled={false}>
         <sphereGeometry args={[100, 24, 12]} />
-        <meshBasicMaterial color="#070b1c" side={BackSide} depthWrite={false} fog={false} />
+        <meshBasicMaterial color="#000000" side={BackSide} depthWrite={false} fog={false} />
+      </mesh>
+      <mesh position={[-11, 6, -70]} renderOrder={-8} frustumCulled={false} onUpdate={(mesh) => mesh.lookAt(0, 0, 0)}>
+        <planeGeometry args={[80, 80]} />
+        <meshBasicMaterial map={nebula} transparent depthWrite={false} fog={false} blending={AdditiveBlending} toneMapped={false} />
       </mesh>
       <points renderOrder={-8} frustumCulled={false}>
         <bufferGeometry>
           <bufferAttribute attach="attributes-position" args={[SKELD_STARS, 3]} />
         </bufferGeometry>
-        <pointsMaterial color="#dfe8ff" size={0.35} sizeAttenuation depthWrite={false} fog={false} />
+        <pointsMaterial color="#dfe8ff" size={0.3} sizeAttenuation depthWrite={false} fog={false} />
       </points>
-      <ambientLight color="#ffffff" intensity={0.9} />
-      <hemisphereLight args={["#e8f0ff", "#3a4050", 0.9]} />
-      <directionalLight position={[6, 14, 8]} color="#ffffff" intensity={1.4} />
-      {/* A little extra on the Cafeteria desks. */}
-      <pointLight position={[workX, 2.2, workZ]} color="#e6f6ff" intensity={6} distance={9} decay={1.5} />
+      <ambientLight color="#c8d4ff" intensity={0.38} />
+      <hemisphereLight args={["#c8d8ff", "#20242e", 0.38]} />
+      <directionalLight position={[6, 14, 8]} color="#dfe6ff" intensity={0.7} />
+      {SKELD_ROOM_LIGHTS.map((room, index) => (
+        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity} distance={room.distance} decay={1.5} />
+      ))}
+      <SkeldSiren />
     </group>
   );
 }

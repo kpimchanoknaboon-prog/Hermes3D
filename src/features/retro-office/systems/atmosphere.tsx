@@ -8,7 +8,7 @@
 // mapping, SMAA, follow-cam depth of field).
 
 import { Environment, RoundedBox, Stars } from "@react-three/drei";
-import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE, IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useSkyMode } from "@/features/retro-office/core/skyMode";
 import { useFrame } from "@react-three/fiber";
 import {
@@ -390,6 +390,9 @@ export function SceneAtmosphere({
     }
     return list;
   }, [groundCenterX, groundCenterZ, groundWidth, groundHeight]);
+
+  // The Skeld brings its own space, dim fill and room lights (scene/skyStation.tsx).
+  if (IS_SKELD_STYLE) return null;
 
   if (skyMode === "night") {
     return (

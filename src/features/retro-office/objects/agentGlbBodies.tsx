@@ -119,14 +119,17 @@ export function AgentGlbBody({
   getState,
   speaking = false,
   hasError = false,
+  getWorking,
 }: {
   spec: AgentGlbBodySpec;
   getState: () => string | undefined;
   speaking?: boolean;
   hasError?: boolean;
+  /** True while the agent works at a place: a small busy bounce and nod. */
+  getWorking?: () => boolean;
 }) {
   const gltf = useGLTF(CHARACTER_BASE + spec.file);
-  const { model, fitted } = useMemo(() => {
+  const { model, fitted, baseY } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
     model.traverse((child) => {
       if ((child as THREE.Mesh).isMesh) {
@@ -170,7 +173,7 @@ export function AgentGlbBody({
       fitted.scale.setScalar(k);
       fitted.position.set(-center.x * k, -box.min.y * k, -center.z * k);
     }
-    return { model, fitted };
+    return { model, fitted, baseY: fitted.position.y };
   }, [gltf.animations, gltf.scene, spec]);
   const extraClipsJson = useLoader(
     THREE.FileLoader,
@@ -243,6 +246,18 @@ export function AgentGlbBody({
       next.time = Math.random() * next.getClip().duration;
     }
     currentClip.current = wanted;
+  });
+
+  // Work bounce (Skeld): a little hop and nod while busy at a place.
+  const workAmount = useRef(0);
+  useFrame(({ clock }, delta) => {
+    if (!getWorking) return;
+    const target = getWorking() ? 1 : 0;
+    workAmount.current += (target - workAmount.current) * Math.min(1, delta * 5);
+    const amount = workAmount.current;
+    const t = clock.elapsedTime * variety;
+    fitted.position.y = baseY + Math.abs(Math.sin(t * 4.2)) * 0.022 * amount * spec.height;
+    fitted.rotation.x = Math.sin(t * 2.1) * 0.09 * amount;
   });
 
   // Face: random blinks + mouth moving while speaking. Registered after the

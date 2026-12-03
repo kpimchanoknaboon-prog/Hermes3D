@@ -32,7 +32,7 @@ import {
  * agent and keeps it in view as it walks, until the mouse or wheel is used.
  */
 
-export type LoftShot = "overview" | "work" | "islands" | "orbit" | "agent" | "place";
+export type LoftShot = "overview" | "work" | "islands" | "right" | "orbit" | "agent" | "place";
 
 type Command = {
   shot: LoftShot;
@@ -47,18 +47,32 @@ type Command = {
 export const LOFT_OVERVIEW_ZOOM = 27;
 
 type Shot = { target: [number, number, number]; zoom: number };
-const LOFT_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
+type FixedShot = "overview" | "work" | "islands" | "right";
+const LOFT_SHOTS: Record<FixedShot, Shot> = {
   overview: { target: LOFT_ISLAND_CAMERA_TARGET, zoom: LOFT_OVERVIEW_ZOOM },
   work: { target: [LOFT_DECK_CENTER[0], 0.4, LOFT_DECK_CENTER[1]], zoom: 50 },
   islands: { target: [LOFT_ISLANDS_CENTER[0] + 0.6, -0.8, LOFT_ISLANDS_CENTER[1] - 0.6], zoom: 37 },
+  right: { target: LOFT_ISLAND_CAMERA_TARGET, zoom: LOFT_OVERVIEW_ZOOM },
 };
 /** Sky Station: the same keys; "islands" is the main island (hill_1). */
-const SKY_SHOTS: Record<"overview" | "work" | "islands", Shot> = {
+const SKY_SHOTS: Record<FixedShot, Shot> = {
   overview: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
   work: { target: [SKY_WORK_ISLAND_CENTER[0], SKY_WORK_SHOT_Y, SKY_WORK_ISLAND_CENTER[1]], zoom: 46 },
   islands: { target: [SKY_MAIN_ISLAND_CENTER[0], SKY_MAIN_SHOT_Y, SKY_MAIN_ISLAND_CENTER[1]], zoom: 44 },
+  right: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
 };
-const SHOTS = IS_SKY_STYLE ? SKY_SHOTS : LOFT_SHOTS;
+/**
+ * The Skeld (AO, 3 Dec 2026): 1 the whole ship, 2 the Cafeteria desks and
+ * emergency table, 3 the left wing (Reactor, Electrical, MedBay), 4 the right
+ * wing (Weapons, Navigation, Comms); orbit moves to 5.
+ */
+const SKELD_SHOTS: Record<FixedShot, Shot> = {
+  overview: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
+  work: { target: [0.87, 0, -4.9], zoom: 58 },
+  islands: { target: [-8.4, 0, 0.4], zoom: 44 },
+  right: { target: [8.6, 0, 0.4], zoom: 42 },
+};
+const SHOTS = IS_SKELD_STYLE ? SKELD_SHOTS : IS_SKY_STYLE ? SKY_SHOTS : LOFT_SHOTS;
 /** Distance (world) of the camera from a followed agent. */
 const AGENT_DISTANCE = 10;
 /** Distance (world) of the camera from a clicked place. */
@@ -153,9 +167,10 @@ export function LoftCameraDirector({
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping()) return;
-      const shot = ({ "1": "overview", "2": "work", "3": "islands", "4": "orbit" } as const)[
-        event.key as "1" | "2" | "3" | "4"
-      ];
+      const keys = IS_SKELD_STYLE
+        ? ({ "1": "overview", "2": "work", "3": "islands", "4": "right", "5": "orbit" } as const)
+        : ({ "1": "overview", "2": "work", "3": "islands", "4": "orbit" } as const);
+      const shot = (keys as Record<string, LoftShot | undefined>)[event.key];
       if (shot) {
         setLoftShot(shot);
         return;
@@ -249,16 +264,36 @@ export function LoftCameraDirector({
   return null;
 }
 
-const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = [
-  { key: "1", shot: "overview", label: "Overview", title: "All islands and the work island" },
-  { key: "2", shot: "work", label: IS_SKELD_STYLE ? "Cafeteria" : "Work", title: "The work island and its desks" },
-  IS_SKELD_STYLE
-    ? { key: "3", shot: "islands", label: "Storage", title: "Storage, Electrical and Admin" }
-    : IS_SKY_STYLE
-    ? { key: "3", shot: "islands", label: "Main island", title: "The main island across the bridge" }
-    : { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
-  { key: "4", shot: "orbit", label: "Orbit", title: "Slow turn round the scene (click or any key stops it)" },
-];
+const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = IS_SKELD_STYLE
+  ? [
+      { key: "1", shot: "overview", label: "Ship", title: "The whole ship" },
+      { key: "2", shot: "work", label: "Cafeteria", title: "The desks and the emergency table" },
+      { key: "3", shot: "islands", label: "Left wing", title: "Reactor, Electrical and MedBay" },
+      { key: "4", shot: "right", label: "Right wing", title: "Weapons, Navigation and Comms" },
+      { key: "5", shot: "orbit", label: "Orbit", title: "Slow turn round the ship (click or any key stops it)" },
+    ]
+  : [
+      { key: "1", shot: "overview", label: "Overview", title: "All islands and the work island" },
+      { key: "2", shot: "work", label: "Work", title: "The work island and its desks" },
+      IS_SKY_STYLE
+        ? { key: "3", shot: "islands", label: "Main island", title: "The main island across the bridge" }
+        : { key: "3", shot: "islands", label: "Islands", title: "The four cloud-station islands" },
+      { key: "4", shot: "orbit", label: "Orbit", title: "Slow turn round the scene (click or any key stops it)" },
+    ];
+
+/** Model credits, shown only in the Skeld style (both models are CC-BY-4.0). */
+export function SkeldCredits() {
+  return (
+    <div className="pointer-events-auto absolute bottom-2 left-1/2 z-20 -translate-x-1/2 rounded-md bg-black/40 px-2.5 py-1 font-mono text-[9px] tracking-wide text-slate-300/70 backdrop-blur-sm">
+      3D: &quot;Among Us - Map &apos;The Skeld&apos;&quot; by{" "}
+      <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-map-the-skeld-59a93886f9e74ff6836dff0c269da45f" target="_blank" rel="noreferrer">Pablopcb</a>
+      {" · "}&quot;Among Us Pack&quot; by{" "}
+      <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-pack-f042f6f09ea84c069e54b3b7e2365146" target="_blank" rel="noreferrer">hemsacheeng</a>
+      {" · "}
+      <a className="underline decoration-dotted hover:text-slate-100" href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+    </div>
+  );
+}
 
 /** The small camera bar (outside the Canvas), bottom right above the chat button. */
 export function LoftCameraBar() {

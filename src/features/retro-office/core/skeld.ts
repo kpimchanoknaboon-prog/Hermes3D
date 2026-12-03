@@ -38,8 +38,8 @@ export const SKELD_CAMERA_TARGET: [number, number, number] = [0, 0, 0.4];
 export const SKELD_OVERVIEW_ZOOM = 30;
 
 /**
- * Chairs of the 4 desk sets, where the Cafeteria's corner tables were, desks
- * towards the camera (yaw 0). Must match au_set_*_chair in skeld.blend.
+ * Chairs of the 5 desk sets: four where the Cafeteria's corner tables were,
+ * one between the top two; desks towards the camera (yaw 0). Must match au_set_*_chair in skeld.blend.
  * Each chair cell is walkable and canvas y mod 25 >= 20 (outside its desk).
  */
 export const SKELD_DESK_SEATS: World[] = [
@@ -47,8 +47,10 @@ export const SKELD_DESK_SEATS: World[] = [
   [2.545, -6.354],
   [-0.803, -3.204],
   [2.545, -3.204],
+  // 5th desk (AO: one per agent), top middle between the two top desks.
+  [0.871, -6.354],
 ];
-export const SKELD_DESK_YAW = [0, 0, 0, 0];
+export const SKELD_DESK_YAW = [0, 0, 0, 0, 0];
 
 export const SKELD_LANDMARKS: Array<{ name: string; at: World }> = [
   { name: "navigation", at: [13.0, -0.7] },

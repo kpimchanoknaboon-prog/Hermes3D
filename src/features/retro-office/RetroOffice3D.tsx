@@ -177,6 +177,7 @@ import { resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBod
 import {
   IS_ISLAND_STYLE,
   IS_PACK_STYLE,
+  IS_SKELD_STYLE,
   IS_SKY_STYLE,
   LOFT_ONLY_DECOR_TYPES,
   OFFICE_STYLE,
@@ -214,6 +215,7 @@ import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
 import {
   LOFT_OVERVIEW_ZOOM,
   LoftCameraBar,
+  SkeldCredits,
   LoftCameraDirector,
   setLoftShot,
 } from "@/features/retro-office/systems/loftCamera";
@@ -6101,7 +6103,8 @@ export function RetroOffice3D({
               antialias: true,
               powerPreference: "high-performance",
               toneMapping: THREE.ACESFilmicToneMapping,
-              toneMappingExposure: 1.0,
+              // The Skeld: darker sci-fi contrast (AO, 3 Dec 2026).
+              toneMappingExposure: IS_SKELD_STYLE ? 0.9 : 1.0,
             }}
             style={{ width: "100%", height: "100%" }}
             onCreated={handleCanvasCreated}
@@ -6766,6 +6769,7 @@ export function RetroOffice3D({
 
       {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
       {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
+      {IS_SKELD_STYLE && !immersiveOverlayActive ? <SkeldCredits /> : null}
       {IS_SKY_STYLE && !immersiveOverlayActive ? (
         <SkyAgentCard agentLookupRef={renderAgentLookupRef} />
       ) : null}

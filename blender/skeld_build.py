@@ -39,16 +39,18 @@ for r in range(W):
   for c in range(W):
     wx=(c+0.5)*0.45-16.2; wz=(r+0.5)*0.45-16.2
     ok=True; zs=[]
-    for dx in (-0.1,0,0.1):
-      for dz in (-0.1,0,0.1):
+    for dx in (-0.06,0,0.06):
+      for dz in (-0.06,0,0.06):
         hit,loc,nrm,_,_,_=sc.ray_cast(dg,Vector((wx+dx,-(wz+dz),30)),Vector((0,0,-1)))
-        if not hit or not (-0.12<=loc.z<=0.12) or nrm.z<0.9: ok=False; break
+        if not hit or not (-0.4<=loc.z<=0.12) or nrm.z<0.9: ok=False; break
         zs.append(loc.z)
       if not ok: break
-    if ok: h[r*W+c]=round(sum(zs)/len(zs),3)
+    # floor (0) and the sunken insets (to -0.36, e.g. Weapons); walls 0.58, vents -0.48 stay out
+    if ok: h[r*W+c]=round(max(zs),3)
 # --- desks: chair canvas y mod 25 must be >= 20
 seats=[]
-for k in ('TL','TR','BL','BR'):
+cent['TM']=(round((cent['TL'][0]+cent['TR'][0])/2,3),cent['TL'][1])
+for k in ('TL','TR','BL','BR','TM'):
     x,z=cent[k]; cz=z-0.32
     cy=cz/0.018+900; base=math.floor(cy/25)*25
     cands=[base-25+22,base+22,base+47]; cy=min(cands,key=lambda v:abs(v-cy))
@@ -67,6 +69,9 @@ for o in dst.objects:
             try: b.inputs['Emission Strength'].default_value=0.0
             except: pass
             done.add(m.name)
+# 5th set: a copy of set 0
+for part in ('chair','desk'):
+    src_o=bpy.data.objects[f'bc_set_0_{part}']; c=src_o.copy(); c.data=src_o.data.copy(); c.name=f'bc_set_4_{part}'; sc.collection.objects.link(c)
 for i,(x,cz) in enumerate(seats):
     for part,dz in (('chair',0),('desk',0.32)):
         o=bpy.data.objects[f'bc_set_{i}_{part}']; o.name=f'au_set_{i}_{part}'
@@ -98,5 +103,33 @@ for x,cz in seats: assert cell(x,cz) in main
 H=[h[i] if i in main else None for i in range(W*W)]; K=[3 if i in main else 0 for i in range(W*W)]
 json.dump({'cols':W,'rows':W,'h':H,'k':K},open(OUTJSON,'w'),separators=(',',':'))
 json.dump(sorted(main),open(OUTJSON+'.main','w'))
+# --- darker floors (AO: dark sci-fi like the original game)
+for m in bpy.data.materials:
+    if m.name.startswith('piso'):
+        b=next(n for n in m.node_tree.nodes if n.type=='BSDF_PRINCIPLED')
+        b.inputs['Base Color'].default_value=((0.5,0.45,0.4,1) if m.name.startswith('piso_caf') else (0.62,0.62,0.64,1))
+        b.inputs['Roughness'].default_value=0.75
+# --- the ship's dark sides: the hull top (Object_6) copied just under the
+# floor and pushed down, so only the outside shows
+hull=bpy.data.objects['Object_6']; mw=hull.matrix_world; n3=mw.to_3x3()
+bm=bmesh.new(); bm.from_mesh(hull.data); bm.transform(mw)
+for f in list(bm.faces):
+    if not ((n3@f.normal).z>0.9 or f.normal.z>0.9) or f.calc_center_median().z<0.5: pass
+bm.normal_update()
+top=[f for f in bm.faces if f.normal.z>0.9 and f.calc_center_median().z>0.5]
+bmesh.ops.delete(bm,geom=[f for f in bm.faces if f not in set(top)],context='FACES')
+bmesh.ops.delete(bm,geom=[v for v in bm.verts if not v.link_faces],context='VERTS')
+for v in bm.verts: v.co.z=-0.05
+ret=bmesh.ops.extrude_face_region(bm,geom=list(bm.faces))
+newv=[g for g in ret['geom'] if isinstance(g,bmesh.types.BMVert)]
+for v in newv: v.co.z=-2.8
+bmesh.ops.delete(bm,geom=top,context='FACES_ONLY')
+bmesh.ops.recalc_face_normals(bm,faces=list(bm.faces))
+me=bpy.data.meshes.new('au_hull_sides'); bm.to_mesh(me); bm.free()
+side=bpy.data.objects.new('au_hull_sides',me); sc.collection.objects.link(side)
+mat=bpy.data.materials.new('au_hull_side'); mat.use_nodes=True; mat.use_backface_culling=False
+b=next(n for n in mat.node_tree.nodes if n.type=='BSDF_PRINCIPLED'); b.inputs['Base Color'].default_value=(0.05,0.052,0.06,1); b.inputs['Roughness'].default_value=0.85
+me.materials.append(mat)
+print('HULL', len(me.polygons))
 bpy.ops.wm.save_as_mainfile(filepath=OUTBLEND)
 bpy.ops.export_scene.gltf(filepath=OUTGLB,export_format='GLB',export_draco_mesh_compression_enable=True,export_image_format='WEBP',export_apply=True,export_cameras=False,export_lights=False)

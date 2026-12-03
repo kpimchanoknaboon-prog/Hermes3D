@@ -18,7 +18,12 @@ import {
 } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
-import { IS_ISLAND_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
+import { IS_ISLAND_STYLE, IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
+import {
+  SkeldAgentFx,
+  isSkeldWorking,
+  skeldActivity,
+} from "@/features/retro-office/objects/skeldAgentFx";
 import { LOFT_AGENT_SCALE } from "@/features/retro-office/core/loftDeck";
 import { SKY_SIZE } from "@/features/retro-office/core/skyStation";
 import type {
@@ -190,6 +195,13 @@ export const AgentModel = memo(function AgentModel({
       agentsRef.current?.find((candidate) => candidate.id === agentId);
     return agent?.state;
   }, [agentId, agentLookupRef, agentsRef]);
+  const getAgent = useCallback(
+    () =>
+      agentLookupRef?.current?.get(agentId) ??
+      agentsRef.current?.find((candidate) => candidate.id === agentId),
+    [agentId, agentLookupRef, agentsRef],
+  );
+  const getSkeldWorking = useCallback(() => isSkeldWorking(skeldActivity(getAgent())), [getAgent]);
   const resolvedAppearance = useMemo(
     () => appearance ?? createDefaultAgentAvatarProfile(agentId),
     [agentId, appearance],
@@ -233,7 +245,7 @@ export const AgentModel = memo(function AgentModel({
     );
     groupRef.current.rotation.z = 0;
     groupRef.current.rotation.x =
-      agent.state === "sitting"
+      agent.state === "sitting" && !IS_SKELD_STYLE
         ? -0.15
         : isDancing
           ? Math.sin(agent.frame * 0.18 + (agent.phaseOffset ?? 0)) * 0.06
@@ -845,8 +857,12 @@ export const AgentModel = memo(function AgentModel({
             getState={getAgentState}
             speaking={activeSpeechBubble}
             hasError={status === "error"}
+            getWorking={IS_SKELD_STYLE ? getSkeldWorking : undefined}
           />
         </Suspense>
+      ) : null}
+      {IS_SKELD_STYLE && glbBody?.tint ? (
+        <SkeldAgentFx agentId={agentId} tint={glbBody.tint} getAgent={getAgent} groupRef={groupRef} />
       ) : null}
       {beanBody && !glbBody ? (
         <AgentBeanBody spec={beanBody} getState={getAgentState} status={status} />
