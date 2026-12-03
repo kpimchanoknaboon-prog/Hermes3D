@@ -43,14 +43,16 @@ export const SKELD_OVERVIEW_ZOOM = 30;
  * Each chair cell is walkable and canvas y mod 25 >= 20 (outside its desk).
  */
 export const SKELD_DESK_SEATS: World[] = [
-  [-0.803, -6.354],
-  [2.545, -6.354],
-  [-0.803, -3.204],
-  [2.545, -3.204],
-  // 5th desk (AO: one per agent), top middle between the two top desks.
-  [0.871, -6.354],
+  // In front of the map's own computers (AO, 3 Dec 2026), no desks of ours:
+  // the three Admin wall screens, the Navigation console, Security's monitors.
+  [3.82, 1.3],
+  [4.5, 1.3],
+  [5.18, 1.3],
+  [12.9, -0.5],
+  [-7.5, -1.359],
 ];
-export const SKELD_DESK_YAW = [0, 0, 0, 0, 0];
+/** Which way each agent faces at its computer (radians about +y, 0 = +z). */
+export const SKELD_DESK_YAW = [Math.PI, Math.PI, Math.PI, Math.PI / 2, Math.PI];
 
 export const SKELD_LANDMARKS: Array<{ name: string; at: World }> = [
   { name: "navigation", at: [13.0, -0.7] },

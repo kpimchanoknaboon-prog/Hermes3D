@@ -1,16 +1,14 @@
 "use client";
 
-import { useFrame } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { useFrame, useThree } from "@react-three/fiber";
+import { Suspense, useEffect, useRef } from "react";
 import { Environment } from "@react-three/drei";
 import { OFFICE_ENVIRONMENT_HDR } from "@/features/retro-office/systems/atmosphere";
 import type * as THREE from "three";
 import {
-  AdditiveBlending,
   AnimationMixer,
-  BackSide,
-  CanvasTexture,
   SRGBColorSpace,
+  TextureLoader,
   type MeshBasicMaterial,
   type PointLight,
 } from "three";
@@ -154,56 +152,30 @@ function SkyStationWorld() {
   return <group ref={groupRef} />;
 }
 
-/** Stars for the Skeld's space backdrop: fixed points on a far sphere. */
-const SKELD_STARS = (() => {
-  const count = 700;
-  const positions = new Float32Array(count * 3);
-  let seed = 7;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  for (let index = 0; index < count; index += 1) {
-    const theta = random() * Math.PI * 2;
-    const phi = Math.acos(2 * random() - 1);
-    const radius = 80;
-    positions[index * 3] = radius * Math.sin(phi) * Math.cos(theta);
-    positions[index * 3 + 1] = radius * Math.cos(phi);
-    positions[index * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
-  }
-  return positions;
-})();
+/**
+ * The Skeld's space: a fixed picture behind everything, like the Sketchfab
+ * viewer the reference comes from (black, violet dust on the right). Made by
+ * blender/skeld_space.py.
+ */
+const SKELD_SPACE_URL = "/models/skeld-space.jpg";
 
-/** A faint nebula for the Skeld's sky (upper right of the overview), drawn once. */
-const nebulaTexture = () => {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 512;
-  const context = canvas.getContext("2d")!;
-  let seed = 11;
-  const random = () => {
-    seed = (seed * 16807) % 2147483647;
-    return seed / 2147483647;
-  };
-  const blobs: Array<[string, number]> = [
-    ["120,60,170", 0.22],
-    ["60,90,190", 0.17],
-    ["170,70,140", 0.08],
-  ];
-  for (let index = 0; index < 26; index += 1) {
-    const [rgb, alpha] = blobs[index % blobs.length];
-    const x = 256 + (random() - 0.5) * 300;
-    const y = 256 + (random() - 0.5) * 220;
-    const radius = 60 + random() * 150;
-    const gradient = context.createRadialGradient(x, y, 0, x, y, radius);
-    gradient.addColorStop(0, `rgba(${rgb},${alpha})`);
-    gradient.addColorStop(1, `rgba(${rgb},0)`);
-    context.fillStyle = gradient;
-    context.fillRect(0, 0, 512, 512);
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-};
+function SkeldSpace() {
+  const scene = useThree((state) => state.scene);
+  useEffect(() => {
+    let disposed = false;
+    const previous = scene.background;
+    const texture = new TextureLoader().load(SKELD_SPACE_URL, () => {
+      if (!disposed) scene.background = texture;
+    });
+    texture.colorSpace = SRGBColorSpace;
+    return () => {
+      disposed = true;
+      scene.background = previous;
+      texture.dispose();
+    };
+  }, [scene]);
+  return null;
+}
 
 /** Room lights of the Skeld: light comes from the equipment, not the sky. */
 const SKELD_ROOM_LIGHTS: Array<{ at: [number, number, number]; color: string; intensity: number; distance: number }> = [
@@ -212,7 +184,7 @@ const SKELD_ROOM_LIGHTS: Array<{ at: [number, number, number]; color: string; in
   { at: [-11.3, 1.0, 5.6], color: "#ff9a40", intensity: 5, distance: 4.5 }, // Lower engine
   { at: [4.3, 1.0, 1.0], color: "#ff6fb8", intensity: 5, distance: 4.5 }, // Admin table
   { at: [4.6, 1.0, -0.2], color: "#5dff9a", intensity: 4, distance: 3.5 }, // Admin screens
-  { at: [7.6, 1.0, 4.8], color: "#ff9a3c", intensity: 7, distance: 4.5 }, // Shields
+  { at: [7.6, 1.0, 4.8], color: "#ff9a3c", intensity: 3.5, distance: 4.5 }, // Shields
   { at: [-4.4, 1.0, 1.4], color: "#ffd75a", intensity: 4, distance: 4 }, // Electrical
   { at: [-3.6, 1.0, -0.6], color: "#6ff0d0", intensity: 4, distance: 4 }, // MedBay scanner
   { at: [13.2, 1.0, -0.7], color: "#7aa8ff", intensity: 5, distance: 4.5 }, // Navigation
@@ -251,33 +223,24 @@ function SkeldSiren() {
  * they come out as in the reference.
  */
 function SkeldLights() {
-  const nebula = useMemo(() => nebulaTexture(), []);
+  const { scene, gl, camera } = useThree();
+  useEffect(() => {
+    // Debug handle for tuning the look against the reference: window.__skeldR3f.
+    (globalThis as { __skeldR3f?: unknown }).__skeldR3f = { scene, gl, camera };
+  }, [scene, gl, camera]);
   return (
     <group>
-      <mesh renderOrder={-9} frustumCulled={false}>
-        <sphereGeometry args={[100, 24, 12]} />
-        <meshBasicMaterial color="#000000" side={BackSide} depthWrite={false} fog={false} />
-      </mesh>
-      <mesh position={[-11, 6, -70]} renderOrder={-8} frustumCulled={false} onUpdate={(mesh) => mesh.lookAt(0, 0, 0)}>
-        <planeGeometry args={[80, 80]} />
-        <meshBasicMaterial map={nebula} transparent depthWrite={false} fog={false} blending={AdditiveBlending} toneMapped={false} />
-      </mesh>
-      <points renderOrder={-8} frustumCulled={false}>
-        <bufferGeometry>
-          <bufferAttribute attach="attributes-position" args={[SKELD_STARS, 3]} />
-        </bufferGeometry>
-        <pointsMaterial color="#dfe8ff" size={0.3} sizeAttenuation depthWrite={false} fog={false} />
-      </points>
-      <ambientLight color="#ffffff" intensity={0.12} />
-      <hemisphereLight args={["#ffffff", "#101010", 0.25]} />
-      {/* Key light straight from above: the hull sides fall into shadow. */}
-      <directionalLight position={[0.6, 20, 0.8]} color="#ffffff" intensity={1.8} />
+      <SkeldSpace />
+      {/* Matched to the reference by measuring: light mostly from straight
+          above, so floors are lit and the hull sides stay dark. */}
+      <ambientLight color="#fff2e6" intensity={0.2} />
+      <directionalLight position={[0.5, 20, 0.5]} color="#fff4ea" intensity={5} />
       {/* Neutral image light, like the Sketchfab viewer the reference comes from. */}
       <Suspense fallback={null}>
-        <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.56} />
+        <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.12} />
       </Suspense>
       {SKELD_ROOM_LIGHTS.map((room, index) => (
-        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.75} distance={room.distance} decay={1.5} />
+        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.6} distance={room.distance} decay={1.5} />
       ))}
       <SkeldSiren />
     </group>

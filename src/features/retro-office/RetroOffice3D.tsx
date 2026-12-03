@@ -191,6 +191,7 @@ import { buildLoftDeckFurniture } from "@/features/retro-office/core/loftDeck";
 import {
   buildSkyDeskFurniture,
   pickSkyLandmarkPoint,
+  skeldDeskFacing,
   SKY_CAMERA_TARGET,
   SKY_OVERVIEW_ZOOM,
 } from "@/features/retro-office/core/skyStation";
@@ -2541,6 +2542,9 @@ function useAgentTick(
               nf = agent.facing;
             } else if (agent.interactionTarget === "meeting_room") {
               nf = agent.facing;
+            } else if (IS_SKELD_STYLE && ns === "sitting") {
+              // The Skeld: face the map's own computer at that seat.
+              nf = skeldDeskFacing(agent.targetX, agent.targetY) ?? agent.facing;
             } else if (IS_ISLAND_STYLE && ns === "sitting") {
               nf = 0; // loft desks: the chair faces south to the monitors
             }
