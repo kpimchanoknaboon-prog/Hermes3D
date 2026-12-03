@@ -2804,20 +2804,19 @@ const splitLoftHiddenFurniture = (
 
 /**
  * The Skeld (AO, 3 Dec 2026): the office's working machines (phone and text
- * booths, server, ATM safe, QA terminal, task board, jukebox) stand in the
- * ship's rooms and open their own views when clicked, as in Classic. They
- * are copies of the saved items (same ids, so the views find them), moved to
- * these spots (world x, z, facing); the saved layout keeps the originals.
+ * booths, server, ATM safe, QA terminal, task board) are the MAP'S OWN props;
+ * their office items are kept as unseen copies (same ids, so the views find
+ * them) for the views to open from the props' cards; the saved layout keeps
+ * the originals.
  */
+// Unseen (the map's props stand in); at the rooms they belong to.
 const SKELD_TOOL_SPOTS: Array<{ type: string; at: [number, number]; facing: number }> = [
-  { type: "phone_booth", at: [3.0, 7.0], facing: 0 },
-  { type: "sms_booth", at: [5.1, 7.0], facing: 0 },
-  { type: "server_rack", at: [-5.4, 0.9], facing: 90 },
-  { type: "server_terminal", at: [-3.6, 0.9], facing: 270 },
-  { type: "atm", at: [-1.1, 5.5], facing: 0 },
-  { type: "qa_terminal", at: [-2.9, -1.3], facing: 270 },
-  { type: "kanban_board", at: [-1.6, -6.9], facing: 0 },
-  { type: "jukebox", at: [3.3, -6.9], facing: 0 },
+  { type: "phone_booth", at: [3.6, 6.6], facing: 0 },
+  { type: "sms_booth", at: [4.5, 6.6], facing: 0 },
+  { type: "server_terminal", at: [-4.5, 1.35], facing: 0 },
+  { type: "atm", at: [0.0, 4.5], facing: 0 },
+  { type: "qa_terminal", at: [-3.6, -0.56], facing: 0 },
+  { type: "kanban_board", at: [0.87, -4.58], facing: 0 },
 ];
 const skeldToolCopies = (items: FurnitureItem[]): FurnitureItem[] =>
   SKELD_TOOL_SPOTS.flatMap(({ type, at, facing }) => {
@@ -6211,6 +6210,40 @@ export function RetroOffice3D({
     cameraPresetRef.current = overviewPreset;
   }, [officeCenterSignal, overviewPreset]);
 
+  // The Skeld (AO, 3 Dec 2026): the map's own props are the tools. Clicking
+  // one shows its card with buttons that open the office's views (their
+  // items are kept unseen in the furniture list, see skeldToolCopies).
+  const openSkeldTool = (type: string) => {
+    const item = furniture.find((candidate) => candidate.type === type);
+    if (!item) return;
+    if (type === "kanban_board") openKanbanBoard(item);
+    else handleDeskClick(item._uid);
+  };
+  const skeldPlaceActions = (placeId: string): Array<{ label: string; run: () => void }> => {
+    const has = (type: string) => furniture.some((item) => item.type === type);
+    const list: Array<{ label: string; run: () => void; need?: string }> =
+      placeId === "comms"
+        ? [
+            { label: "โทรศัพท์", need: "phone_booth", run: () => openSkeldTool("phone_booth") },
+            { label: "ส่งข้อความ", need: "sms_booth", run: () => openSkeldTool("sms_booth") },
+          ]
+        : placeId === "server"
+          ? [{ label: "เปิดเทอร์มินัลเซิร์ฟเวอร์", need: "server_terminal", run: () => openSkeldTool("server_terminal") }]
+          : placeId === "vault"
+            ? [{ label: "เปิดตู้เซฟ", need: "atm", run: () => openSkeldTool("atm") }]
+            : placeId === "qa"
+              ? [{ label: "เปิดห้องทดสอบ QA", need: "qa_terminal", run: () => openSkeldTool("qa_terminal") }]
+              : placeId === "standup"
+                ? [
+                    { label: "บอร์ดงาน", need: "kanban_board", run: () => openSkeldTool("kanban_board") },
+                    { label: "เปิดเพลง", run: () => onJukeboxInteract?.() },
+                  ]
+                : placeId === "gym"
+                  ? [{ label: "ร้านสกิล", run: () => requestHudPanel("marketplace") }]
+                  : [];
+    return list.filter((action) => !action.need || has(action.need));
+  };
+
   return (
     <div className="relative w-full h-full bg-[#1a1008] font-mono text-white overflow-hidden">
       {/* 3D Canvas — fills everything. */}
@@ -6360,7 +6393,8 @@ export function RetroOffice3D({
                   items={chairItems}
                 />
               ) : null}
-              {furniture.map((item) =>
+              {/* The Skeld's tools are the map's own props: their items stay unseen. */}
+              {(IS_SKELD_STYLE ? [] : furniture).map((item) =>
                 item.type === "partition" ? (
                   <PrimitivePartitionModel
                     key={item._uid}
@@ -6922,7 +6956,10 @@ export function RetroOffice3D({
           gone (AO, 3 Dec 2026: they popped up all the time over the view);
           the click menu names the agent instead. */}
       {IS_SKY_STYLE && !immersiveOverlayActive ? (
-        <SkyPlaceCard agentLookupRef={renderAgentLookupRef} />
+        <SkyPlaceCard
+          agentLookupRef={renderAgentLookupRef}
+          actionsFor={IS_SKELD_STYLE ? skeldPlaceActions : undefined}
+        />
       ) : null}
 
       {/* New Idea 2: Camera preset buttons — top left. */}

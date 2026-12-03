@@ -29,8 +29,11 @@ type Card = {
 
 export function SkyPlaceCard({
   agentLookupRef,
+  actionsFor,
 }: {
   agentLookupRef: RefObject<Map<string, RenderAgent>>;
+  /** The Skeld: buttons that open what the place is for. */
+  actionsFor?: (placeId: string) => Array<{ label: string; run: () => void }>;
 }) {
   const placeId = useLoftFocusedPlaceId();
   // Test handle: window.__skyFocusPlace(id) does what clicking the place does.
@@ -87,6 +90,20 @@ export function SkyPlaceCard({
             <div className="text-[11px] text-white/55">🚶 กำลังเดินมา: {card.coming.join(", ")}</div>
           ) : null}
         </div>
+        {actionsFor && placeId ? (
+          <div className="flex flex-col gap-1">
+            {actionsFor(placeId).map((action) => (
+              <button
+                key={action.label}
+                type="button"
+                onClick={action.run}
+                className="whitespace-nowrap rounded-lg bg-white/90 px-3 py-1 text-[12px] font-semibold text-[#15171b] hover:bg-white"
+              >
+                {action.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <button
           type="button"
           title="ปิด (กลับภาพรวม)"
