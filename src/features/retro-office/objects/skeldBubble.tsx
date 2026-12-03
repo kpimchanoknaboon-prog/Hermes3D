@@ -17,12 +17,18 @@ const RADIUS = 0.05;
 const TAIL_W = 0.07;
 const TAIL_H = 0.05;
 const PAD = 0.045;
-const ICON = 0.17;
+const ICON = 0.22;
 const GAP = 0.035;
-const NAME_FONT = 0.055;
-const MSG_FONT = 0.09;
+const NAME_FONT = 0.075;
+const MSG_FONT = 0.075;
 const MSG_MAX_W = 1.5;
 const INK = "#111111";
+/** Off-white: pure white crosses the scene's bloom threshold and glows over
+ * the rim and the text (it read grey and outline-less). */
+const PAPER = "#ececec";
+/** The chat box's thin grey rim, as in the game's chat. */
+const CHAT_RIM = "#8a8a8a";
+const CHAT_BORDER = 0.012;
 
 const roundedRect = (width: number, height: number, radius: number) => {
   const r = Math.min(radius, width / 2, height / 2);
@@ -102,10 +108,25 @@ const widthOf = (troika: Measured) => {
 };
 
 // Drawn over the scene like the other labels.
-const overlay = { depthTest: false, depthWrite: false, transparent: true } as const;
+const overlay = { depthTest: false, depthWrite: false, transparent: true, toneMapped: false } as const;
 
 /** A white box with a black rim and a tail, its tail tip at y = 0. */
-function Box({ width, height, order }: { width: number; height: number; order: number }) {
+function Box({
+  width,
+  height,
+  order,
+  withTail = true,
+  rim = "#000000",
+  border = BORDER,
+}: {
+  width: number;
+  height: number;
+  order: number;
+  withTail?: boolean;
+  rim?: string;
+  border?: number;
+}) {
+  const BORDER = border;
   const geometry = useMemo(
     () => ({
       rim: roundedRect(width + BORDER * 2, height + BORDER * 2, RADIUS + BORDER),
@@ -113,26 +134,26 @@ function Box({ width, height, order }: { width: number; height: number; order: n
       tailRim: tail(TAIL_W + BORDER * 3, TAIL_H + BORDER * 1.6),
       tailFill: tail(TAIL_W, TAIL_H),
     }),
-    [width, height],
+    [width, height, BORDER],
   );
   useEffect(
     () => () => Object.values(geometry).forEach((item) => item.dispose()),
     [geometry],
   );
-  const centre = TAIL_H + height / 2;
+  const centre = (withTail ? TAIL_H : 0) + height / 2;
   return (
     <>
       <mesh geometry={geometry.rim} position={[0, centre, 0]} renderOrder={order}>
-        <meshBasicMaterial color="#000000" {...overlay} />
+        <meshBasicMaterial color={rim} {...overlay} />
       </mesh>
-      <mesh geometry={geometry.tailRim} position={[0, TAIL_H + BORDER * 0.4, 0]} renderOrder={order}>
-        <meshBasicMaterial color="#000000" {...overlay} />
+      <mesh visible={withTail} geometry={geometry.tailRim} position={[0, TAIL_H + BORDER * 0.4, 0]} renderOrder={order}>
+        <meshBasicMaterial color={rim} {...overlay} />
       </mesh>
       <mesh geometry={geometry.fill} position={[0, centre, 0.0005]} renderOrder={order + 1}>
-        <meshBasicMaterial color="#ffffff" {...overlay} />
+        <meshBasicMaterial color={PAPER} {...overlay} />
       </mesh>
-      <mesh geometry={geometry.tailFill} position={[0, TAIL_H + 0.004, 0.0006]} renderOrder={order + 1}>
-        <meshBasicMaterial color="#ffffff" {...overlay} />
+      <mesh visible={withTail} geometry={geometry.tailFill} position={[0, TAIL_H + 0.004, 0.0006]} renderOrder={order + 1}>
+        <meshBasicMaterial color={PAPER} {...overlay} />
       </mesh>
     </>
   );
@@ -144,7 +165,7 @@ export function SkeldNameLabel({ name, y }: { name: string; y: number }) {
       <Text
         fontSize={0.09}
         fontWeight="bold"
-        color="#ffffff"
+        color="#f0f0f0"
         outlineWidth={0.014}
         outlineColor="#000000"
         anchorX="center"
@@ -152,6 +173,7 @@ export function SkeldNameLabel({ name, y }: { name: string; y: number }) {
         renderOrder={99990}
         material-depthTest={false}
         material-depthWrite={false}
+        material-toneMapped={false}
       >
         {name}
       </Text>
@@ -170,7 +192,7 @@ export function SkeldBubble({
   name: string;
   colour: string;
   text: string;
-  /** Height of the tail's tip above the agent's feet. */
+  /** Height above the agent's feet of the tail's tip (the chat box's bottom). */
   bottom: number;
 }) {
   const [nameSize, setNameSize] = useState({ w: 0.2, h: NAME_FONT });
@@ -193,6 +215,7 @@ export function SkeldBubble({
           renderOrder={99999}
           material-depthTest={false}
           material-depthWrite={false}
+        material-toneMapped={false}
         >
           {kind === "dots" ? "..." : "!"}
         </Text>
@@ -204,25 +227,27 @@ export function SkeldBubble({
   const width = PAD + ICON + GAP + contentW + PAD;
   const textH = nameSize.h + 0.012 + msgSize.h;
   const height = PAD * 2 + Math.max(ICON, textH);
-  const top = TAIL_H + height - PAD;
+  const top = height - PAD;
   const left = -width / 2 + PAD;
   const textX = left + ICON + GAP;
   return (
     <Billboard position={[0, bottom, 0]}>
-      <Box width={width} height={height} order={99996} />
-      <mesh position={[left + ICON / 2, TAIL_H + height / 2, 0.002]} renderOrder={99998}>
+      <Box width={width} height={height} order={99996} withTail={false} rim={CHAT_RIM} border={CHAT_BORDER} />
+      <mesh position={[left + ICON / 2, height / 2, 0.002]} renderOrder={99998}>
         <planeGeometry args={[ICON, ICON]} />
         <meshBasicMaterial map={head} {...overlay} />
       </mesh>
       <Text
         position={[textX, top, 0.002]}
         fontSize={NAME_FONT}
-        color="#3a3a3a"
+        fontWeight="bold"
+        color={INK}
         anchorX="left"
         anchorY="top"
         renderOrder={99999}
         material-depthTest={false}
         material-depthWrite={false}
+        material-toneMapped={false}
         onSync={(troika: Measured) => {
           const size = widthOf(troika);
           if (size && (Math.abs(size.w - nameSize.w) > 0.004 || Math.abs(size.h - nameSize.h) > 0.004)) setNameSize(size);
@@ -233,7 +258,6 @@ export function SkeldBubble({
       <Text
         position={[textX, top - nameSize.h - 0.012, 0.002]}
         fontSize={MSG_FONT}
-        fontWeight="bold"
         color={INK}
         anchorX="left"
         anchorY="top"
@@ -242,6 +266,7 @@ export function SkeldBubble({
         renderOrder={99999}
         material-depthTest={false}
         material-depthWrite={false}
+        material-toneMapped={false}
         onSync={(troika: Measured) => {
           const size = widthOf(troika);
           if (size && (Math.abs(size.w - msgSize.w) > 0.004 || Math.abs(size.h - msgSize.h) > 0.004)) setMsgSize(size);
