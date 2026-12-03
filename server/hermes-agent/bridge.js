@@ -54,6 +54,9 @@ const SESSION_RPC_TIMEOUT_MS = 60_000;
 const resOk = (id, payload) => ({ type: "res", id, ok: true, payload: payload ?? {} });
 const resErr = (id, code, message) => ({ type: "res", id, ok: false, error: { code, message } });
 
+/** Names shown in the office only; the Hermes profiles (and Telegram) keep theirs. */
+const OFFICE_DISPLAY_NAMES = { fixer: "dev", intake: "admin" };
+
 const asString = (value, fallback = "") =>
   typeof value === "string" && value.trim() ? value.trim() : fallback;
 
@@ -186,7 +189,9 @@ const toHermes3dAgents = (profiles) => {
     .map((p) => {
       const name = asString(p.name);
       const isDefault = p.is_default === true;
-      const display = asString(p.display_name) || toDisplayName(name);
+      // Office-only names (AO, 3 Dec 2026): Telegram keeps the profile's own.
+      const display =
+        OFFICE_DISPLAY_NAMES[name] || asString(p.display_name) || toDisplayName(name);
       // The long profile descriptions read as a role ("Allan — technical
       // planner…"); keep the part after the dash so the desk label stays short.
       const description = asString(p.description);
