@@ -85,7 +85,10 @@ const isLoopbackRequest = (req) => {
   if (addr === "::1" || addr.startsWith("127.") || addr.startsWith("::ffff:127.")) return true;
   // Same machine via its own LAN address (e.g. 192.168.x.x): both ends match.
   const local = String(req.socket?.localAddress || "");
-  return addr !== "" && addr === local;
+  if (addr !== "" && addr === local) return true;
+  // Home Wi-Fi, approved by AO 4 Dec 2026 (the iPad kept asking for the key):
+  // any device on 192.168.1.x gets in without the QR key.
+  return /^(::ffff:)?192\.168\.1\.\d+$/.test(addr);
 };
 
 /** One year: the phone stays signed in after scanning the QR link once. */

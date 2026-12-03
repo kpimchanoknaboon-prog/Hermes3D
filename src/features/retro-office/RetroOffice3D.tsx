@@ -334,6 +334,7 @@ import {
   saveGraphicsQuality,
   type GraphicsQuality,
 } from "@/features/retro-office/core/graphicsQuality";
+import { crewPortraitDataUrl } from "@/lib/avatars/crewPortrait";
 import { SceneErrorBoundary } from "@/features/retro-office/systems/SceneErrorBoundary";
 import {
   FloorRaycaster as SceneFloorRaycaster,
@@ -7111,7 +7112,15 @@ export function RetroOffice3D({
                         {mood.emoji}
                       </span>
                     ) : null}
-                    <span>{getAgentInitials(agent.name)}</span>
+                    {IS_SKELD_STYLE ? (
+                      // Crewmate face instead of letters (AO, 4 Dec 2026).
+                      <span
+                        className="absolute inset-0 rounded-full bg-[length:115%] bg-center bg-no-repeat"
+                        style={{ backgroundImage: `url(${crewPortraitDataUrl(agentTeamColour(agent.name)) ?? ""})` }}
+                      />
+                    ) : (
+                      <span>{getAgentInitials(agent.name)}</span>
+                    )}
                     <span
                       className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-[#1c1610] ${dotClass}`}
                     />
