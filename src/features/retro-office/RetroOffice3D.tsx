@@ -6102,9 +6102,9 @@ export function RetroOffice3D({
             gl={{
               antialias: true,
               powerPreference: "high-performance",
-              toneMapping: THREE.ACESFilmicToneMapping,
-              // The Skeld: sci-fi contrast, then lifted a little (AO, 3 Dec 2026).
-              toneMappingExposure: IS_SKELD_STYLE ? 1.2 : 1.0,
+              // The Skeld keeps the model's own colours: Neutral, not ACES (AO, 3 Dec 2026).
+              toneMapping: IS_SKELD_STYLE ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping,
+              toneMappingExposure: 1.0,
             }}
             style={{ width: "100%", height: "100%" }}
             onCreated={handleCanvasCreated}

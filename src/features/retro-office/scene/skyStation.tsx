@@ -1,7 +1,9 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
+import { Environment } from "@react-three/drei";
+import { OFFICE_ENVIRONMENT_HDR } from "@/features/retro-office/systems/atmosphere";
 import type * as THREE from "three";
 import {
   AdditiveBlending,
@@ -71,24 +73,11 @@ function prepareStation(scene: THREE.Object3D) {
     mesh.castShadow = false;
     mesh.receiveShadow = false;
     if (IS_SKELD_STYLE) {
-      // Sketchfab's metal settings look black without an environment map.
-      const material = mesh.material as THREE.MeshStandardMaterial;
-      if (material && "metalness" in material) {
-        material.metalness = 0;
-        material.roughness = Math.max(material.roughness, 0.6);
-        // Darker floors like the game: Cafeteria warm slate, the rest cool grey.
-        // The ship's sides (added in Blender) a little lighter than space.
-        // Medium grey so the hull reads against space (AO, 3 Dec 2026).
-        if (material.name === "au_hull_side") material.color.set("#525B66");
-        if (material.name === "0080_Dar") material.color.set("#4A525D");
-        if (material.name.startsWith("piso")) {
-          // Matte, so the room lights don't leave white hot spots.
-          material.roughness = 0.92;
-          material.color.setRGB(
-            ...((material.name.startsWith("piso_caf") ? [0.42, 0.38, 0.34] : [0.55, 0.56, 0.6]) as [number, number, number]),
-          );
-        }
-      }
+      // Original colours, as the author made them (AO, 3 Dec 2026): no colour
+      // overrides. Only the extra sides from blender/skeld.blend are hidden,
+      // since the map already has its own hull sides.
+      const material = mesh.material as THREE.Material;
+      if (material?.name === "au_hull_side") mesh.visible = false;
     }
   });
 }
@@ -258,7 +247,8 @@ function SkeldSiren() {
 /**
  * The Skeld (AO, 3 Dec 2026): black space with a faint nebula, dim even
  * light and coloured light from each room's equipment, like the game.
- * Tone mapping is ACES at exposure 1.2 (RetroOffice3D).
+ * Colours are the model's own; tone mapping is Neutral (RetroOffice3D) so
+ * they come out as in the reference.
  */
 function SkeldLights() {
   const nebula = useMemo(() => nebulaTexture(), []);
@@ -278,11 +268,15 @@ function SkeldLights() {
         </bufferGeometry>
         <pointsMaterial color="#dfe8ff" size={0.3} sizeAttenuation depthWrite={false} fog={false} />
       </points>
-      <ambientLight color="#c8d4ff" intensity={0.49} />
-      <hemisphereLight args={["#c8d8ff", "#20242e", 0.49]} />
-      <directionalLight position={[6, 14, 8]} color="#dfe6ff" intensity={0.7} />
+      <ambientLight color="#ffffff" intensity={0.35} />
+      <hemisphereLight args={["#ffffff", "#4a4a4a", 0.45]} />
+      <directionalLight position={[6, 14, 8]} color="#ffffff" intensity={1.6} />
+      {/* Neutral image light, like the Sketchfab viewer the reference comes from. */}
+      <Suspense fallback={null}>
+        <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.9} />
+      </Suspense>
       {SKELD_ROOM_LIGHTS.map((room, index) => (
-        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity} distance={room.distance} decay={1.5} />
+        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.6} distance={room.distance} decay={1.5} />
       ))}
       <SkeldSiren />
     </group>
