@@ -113,6 +113,9 @@ export function focusLoftPlace(placeId: string, point: [number, number, number])
 export const useLoftFocusedPlaceId = () =>
   useSyncExternalStore(subscribe, getFocusedPlaceId, () => null);
 
+/** The agent the camera is following right now (outside React), or null. */
+export const getLoftFollowedAgentId = () => getFollowedAgentId();
+
 /** The agent the camera is following after a click, or null. */
 export const useLoftFollowedAgentId = () =>
   useSyncExternalStore(subscribe, getFollowedAgentId, () => null);

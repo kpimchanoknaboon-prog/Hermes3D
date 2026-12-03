@@ -219,6 +219,7 @@ import {
   SkeldCredits,
   LoftCameraDirector,
   setLoftShot,
+  getLoftFollowedAgentId,
 } from "@/features/retro-office/systems/loftCamera";
 import { ConversationChatterAudio } from "@/features/retro-office/systems/conversationChatterAudio";
 import {
@@ -3207,6 +3208,27 @@ export function RetroOffice3D({
   }
   const activeSpeechAgentId =
     streamingSpeakerId ?? [...speechAgentIds][0] ?? null;
+  // The camera eases onto whoever is replying, so the reply can be read
+  // (AO, 3 Dec 2026), and back to the overview a few seconds after their
+  // bubble goes, unless the camera was moved to something else meanwhile.
+  const autoFocusAgentRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!IS_ISLAND_STYLE) return undefined;
+    if (activeSpeechAgentId) {
+      if (getLoftFollowedAgentId() !== activeSpeechAgentId) {
+        setLoftShot("agent", activeSpeechAgentId);
+      }
+      autoFocusAgentRef.current = activeSpeechAgentId;
+      return undefined;
+    }
+    const focused = autoFocusAgentRef.current;
+    if (!focused) return undefined;
+    const timer = window.setTimeout(() => {
+      autoFocusAgentRef.current = null;
+      if (getLoftFollowedAgentId() === focused) setLoftShot("overview");
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [activeSpeechAgentId]);
   const standupSpeechTextByAgentId = useMemo(() => {
     if (!standupMeeting || standupMeeting.phase !== "in_progress") return {};
     const currentCard =

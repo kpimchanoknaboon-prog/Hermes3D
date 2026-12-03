@@ -210,7 +210,8 @@ export function LoftHuddleEffects({
       );
       const twinkle = 0.12 + 0.08 * Math.abs(Math.sin(time * 4 + index * 2.1));
       sprite.scale.set(twinkle, twinkle, 1);
-      sprite.visible = true;
+      // The Skeld: no sparkles (AO, 3 Dec 2026: less clutter).
+      sprite.visible = !IS_SKELD_STYLE;
     });
   });
 
