@@ -79,12 +79,21 @@ const CREWMATE_COLOURS = [
   "#3f474e", "#d6e0f0", "#6b2fbb", "#71491e", "#38fedc", "#50ef39",
 ];
 /** The regular team gets set colours, all different; anyone else by name hash. */
+// Same colours as each bot in Telegram (AO, 3 Dec 2026).
 const CREWMATE_TEAM_COLOURS: Record<string, string> = {
-  lead: "#c51111",
+  lead: "#ef7d0d",
   pixel: "#ed54ba",
-  memo: "#38fedc",
-  "รับงาน": "#f5f557",
-  "ช่างซ่อม": "#ef7d0d",
+  memo: "#4aa8f0",
+  "รับงาน": "#5b2a9e",
+  "ช่างซ่อม": "#2fae5a",
+};
+/** The agent's own colour (team colour, else a stable one from the name). */
+export const agentTeamColour = (name: string | null | undefined): string => {
+  const key = (name ?? "").trim().toLowerCase();
+  if (CREWMATE_TEAM_COLOURS[key]) return CREWMATE_TEAM_COLOURS[key];
+  let hash = 0;
+  for (const char of key) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
+  return CREWMATE_COLOURS[hash % CREWMATE_COLOURS.length];
 };
 const crewmateSpecs = new Map<string, AgentGlbBodySpec>();
 const crewmateSpec = (name: string): AgentGlbBodySpec => {
@@ -94,11 +103,12 @@ const crewmateSpec = (name: string): AgentGlbBodySpec => {
     for (const char of name) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
     spec = {
       file: "crewmate.glb",
-      height: 0.5,
+      // 0.4 (was 0.5): AO found them too big beside the furniture (3 Dec 2026).
+      height: 0.4,
       // The model faces -z; agents face +z.
       rotY: Math.PI,
       strideSpeed: 0.35,
-      tint: CREWMATE_TEAM_COLOURS[name] ?? CREWMATE_COLOURS[hash % CREWMATE_COLOURS.length],
+      tint: agentTeamColour(name),
       // Its rest pose is not its standing pose.
       fitClip: "idle",
     };

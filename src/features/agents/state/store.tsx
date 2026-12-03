@@ -208,7 +208,7 @@ const createRuntimeAgentState = (
     avatarProfile: seed.avatarProfile ?? existing?.avatarProfile ?? null,
     avatarUrl: seed.avatarUrl ?? existing?.avatarUrl ?? null,
     model: seed.model ?? existing?.model ?? null,
-    thinkingLevel: seed.thinkingLevel ?? existing?.thinkingLevel ?? "high",
+    thinkingLevel: seed.thinkingLevel ?? existing?.thinkingLevel ?? "minimal",
     sessionExecHost: seed.sessionExecHost ?? existing?.sessionExecHost,
     sessionExecSecurity: seed.sessionExecSecurity ?? existing?.sessionExecSecurity,
     sessionExecAsk: seed.sessionExecAsk ?? existing?.sessionExecAsk,

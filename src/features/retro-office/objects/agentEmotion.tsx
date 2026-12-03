@@ -19,10 +19,10 @@ const getEmojiTexture = (emoji: string) => {
   canvas.height = 128;
   const ctx = canvas.getContext("2d");
   if (ctx) {
-    ctx.fillStyle = "rgba(255,255,255,0.92)";
-    ctx.beginPath();
-    ctx.arc(64, 64, 58, 0, Math.PI * 2);
-    ctx.fill();
+    // No frame behind the emoji (AO, 3 Dec 2026); a soft shadow keeps it legible.
+    ctx.shadowColor = "rgba(0,0,0,0.45)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
     ctx.font = "76px 'Segoe UI Emoji','Apple Color Emoji','Noto Color Emoji',sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";

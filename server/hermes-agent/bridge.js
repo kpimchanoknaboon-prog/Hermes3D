@@ -321,9 +321,30 @@ function createHermesAgentUpstream(options) {
    * The agent segment of the key selects the profile, so a prompt sent to
    * `agent:allan:main` runs with Allan's model, skills, and session store.
    */
+  // Thinking effort for every office session (AO, 3 Dec 2026: "minimal").
+  // hermes-agent takes it per session as config.set key "reasoning".
+  const REASONING_EFFORT = (process.env.HERMES3D_REASONING_EFFORT || "minimal").trim();
+  const applyEffort = async (entry) => {
+    if (!REASONING_EFFORT) return entry;
+    try {
+      await client.request("config.set", {
+        key: "reasoning",
+        value: REASONING_EFFORT,
+        session_id: entry.runtimeId,
+      });
+    } catch (err) {
+      log(`[hermes-agent] reasoning effort "${REASONING_EFFORT}" not applied: ${errorMessage(err)}`);
+    }
+    return entry;
+  };
+
   const ensureSession = async (sessionKey) => {
     const existing = sessions.get(sessionKey);
     if (existing?.runtimeId) return existing;
+    return applyEffort(await openSession(sessionKey));
+  };
+
+  const openSession = async (sessionKey) => {
 
     const { agentId, tail } = parseSessionKey(sessionKey);
     const profile = profileForAgent(agentId);

@@ -72,19 +72,10 @@ const iconTexture = (glyph: string) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const context = canvas.getContext("2d")!;
-  const gradient = context.createRadialGradient(64, 64, 20, 64, 64, 62);
-  gradient.addColorStop(0, "rgba(10,30,45,0.85)");
-  gradient.addColorStop(0.75, "rgba(20,90,120,0.55)");
-  gradient.addColorStop(1, "rgba(80,220,255,0)");
-  context.fillStyle = gradient;
-  context.beginPath();
-  context.arc(64, 64, 62, 0, Math.PI * 2);
-  context.fill();
-  context.strokeStyle = "rgba(120,235,255,0.9)";
-  context.lineWidth = 4;
-  context.beginPath();
-  context.arc(64, 64, 46, 0, Math.PI * 2);
-  context.stroke();
+  // No frame behind the emoji (AO, 3 Dec 2026); a soft shadow keeps it legible.
+  context.shadowColor = "rgba(0,0,0,0.45)";
+  context.shadowBlur = 8;
+  context.shadowOffsetY = 2;
   context.font = '58px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
   context.textAlign = "center";
   context.textBaseline = "middle";
@@ -141,7 +132,9 @@ const ringTexture = () => {
 
 const TRAIL = 14;
 const TRAIL_LIFE = 0.55;
-const BACKPACK = new THREE.Vector3(0, 0.2, -0.16);
+/** The crewmate is drawn at 0.4 tall now; these effects were laid out for 0.5. */
+const BODY_K = 0.8;
+const BACKPACK = new THREE.Vector3(0, 0.2, -0.16).multiplyScalar(BODY_K);
 const SCANNING = new Set<SkeldActivity>(["qa", "server", "gym"]);
 
 export function SkeldAgentFx({
@@ -262,7 +255,7 @@ export function SkeldAgentFx({
     }
     (icon.material as THREE.SpriteMaterial).opacity = memo.iconFade;
     icon.visible = memo.iconFade > 0.01 && memo.glyph !== "";
-    icon.position.y = 1.08 + Math.sin(t * 2.4) * 0.025;
+    icon.position.y = 1.0 + Math.sin(t * 2.4) * 0.025;
 
     const walking = activity === "walk";
     (jet.material as THREE.SpriteMaterial).opacity = walking ? 0.55 + Math.random() * 0.3 : 0;
@@ -298,11 +291,13 @@ export function SkeldAgentFx({
 
   return (
     <>
-      <primitive object={parts.ring} />
-      <primitive object={parts.scan} />
-      <primitive object={parts.beam} />
+      <group scale={BODY_K}>
+        <primitive object={parts.ring} />
+        <primitive object={parts.scan} />
+        <primitive object={parts.beam} />
+        <primitive object={parts.jet} />
+      </group>
       <primitive object={parts.icon} />
-      <primitive object={parts.jet} />
       {createPortal(
         <>
           {parts.trail.map((puff, index) => (
