@@ -32,7 +32,7 @@ import {
  * agent and keeps it in view as it walks, until the mouse or wheel is used.
  */
 
-export type LoftShot = "overview" | "work" | "islands" | "right" | "orbit" | "agent" | "place";
+export type LoftShot = "overview" | "work" | "islands" | "right" | "orbit" | "agent" | "place" | "view";
 
 type Command = {
   shot: LoftShot;
@@ -40,6 +40,8 @@ type Command = {
   /** For "place": what was clicked and where to look (world). */
   placeId?: string;
   point?: [number, number, number];
+  /** For "view": the camera position to go back to (world). */
+  position?: [number, number, number];
   settled?: boolean;
 } | null;
 
@@ -112,6 +114,38 @@ export function focusLoftPlace(placeId: string, point: [number, number, number])
 /** The place the camera is looking at after a click, or null. */
 export const useLoftFocusedPlaceId = () =>
   useSyncExternalStore(subscribe, getFocusedPlaceId, () => null);
+
+/** The last camera view that was not following an agent (world). */
+const lastView: { target: [number, number, number]; position: [number, number, number] } | { target: null; position: null } = {
+  target: null,
+  position: null,
+};
+let savedView: { target: [number, number, number]; position: [number, number, number] } | null = null;
+
+/**
+ * Follow a replying agent, keeping the view from before so
+ * returnToSavedLoftView() can go back to it (AO, 3 Dec 2026: going back to
+ * the far overview looked odd).
+ */
+export function followLoftAgentFromView(agentId: string) {
+  // Already following (one reply after another): keep the first view.
+  if (!(command?.shot === "agent" && savedView) && lastView.target && lastView.position) {
+    savedView = { target: [...lastView.target], position: [...lastView.position] };
+  }
+  setLoftShot("agent", agentId);
+}
+
+/** Ease back to the view saved by followLoftAgentFromView, or the overview. */
+export function returnToSavedLoftView() {
+  const view = savedView;
+  savedView = null;
+  if (!view) {
+    setLoftShot("overview");
+    return;
+  }
+  command = { shot: "view", point: view.target, position: view.position };
+  emit();
+}
 
 /** The agent the camera is following right now (outside React), or null. */
 export const getLoftFollowedAgentId = () => getFollowedAgentId();
@@ -198,6 +232,10 @@ export function LoftCameraDirector({
     const current = command;
     const orbit = orbitRef.current;
     const { goalTarget, goalPosition, offset } = vectorsRef.current;
+    if (orbit && current?.shot !== "agent") {
+      lastView.target = [orbit.target.x, orbit.target.y, orbit.target.z];
+      lastView.position = [camera.position.x, camera.position.y, camera.position.z];
+    }
     if (!current || !orbit || disabled) return;
     const ease = 1 - Math.exp(-Math.min(delta, 0.1) * 2.6);
     const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 42;
@@ -215,6 +253,13 @@ export function LoftCameraDirector({
       offset.y = Math.max(offset.y, offset.length() * 0.55);
       offset.setLength(AGENT_DISTANCE);
       goalPosition.copy(goalTarget).add(offset);
+    } else if (current.shot === "view") {
+      if (!current.point || !current.position) {
+        clearShot();
+        return;
+      }
+      goalTarget.set(...current.point);
+      goalPosition.set(...current.position);
     } else if (current.shot === "place") {
       if (!current.point) {
         clearShot();

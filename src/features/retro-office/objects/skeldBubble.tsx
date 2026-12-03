@@ -21,7 +21,7 @@ const ICON = 0.25;
 const GAP = 0.035;
 const NAME_FONT = 0.088;
 const MSG_FONT = 0.088;
-const MSG_MAX_W = 1.15;
+const MSG_MAX_W = 1.7;
 const MSG_LINE = 1.1;
 const NAME_GAP = 0.008;
 

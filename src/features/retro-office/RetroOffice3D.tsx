@@ -220,6 +220,8 @@ import {
   LoftCameraDirector,
   setLoftShot,
   getLoftFollowedAgentId,
+  followLoftAgentFromView,
+  returnToSavedLoftView,
 } from "@/features/retro-office/systems/loftCamera";
 import { ConversationChatterAudio } from "@/features/retro-office/systems/conversationChatterAudio";
 import {
@@ -1417,7 +1419,9 @@ function useAgentTick(
               existing.x - meetingTarget.x,
               existing.y - meetingTarget.y,
             ) < 15
-              ? "sitting"
+              ? IS_SKELD_STYLE && skeldDeskFacing(existing.x, existing.y) === null
+                ? "standing"
+                : "sitting"
               : "walking";
           ns.facing = meetingTarget.facing;
         } else if (conversationMembership && conversationSlot) {
@@ -1730,7 +1734,9 @@ function useAgentTick(
             ns.path = planPath(existing.x, existing.y, deskPos.x, deskPos.y);
           ns.state =
             Math.hypot(existing.x - deskPos.x, existing.y - deskPos.y) < 15
-              ? "sitting"
+              ? IS_SKELD_STYLE && skeldDeskFacing(existing.x, existing.y) === null
+                ? "standing"
+                : "sitting"
               : "walking";
         } else if (effectiveStatus === "working") {
           ns.pingPongUntil = undefined;
@@ -2544,8 +2550,12 @@ function useAgentTick(
             } else if (agent.interactionTarget === "meeting_room") {
               nf = agent.facing;
             } else if (IS_SKELD_STYLE && ns === "sitting") {
-              // The Skeld: face the map's own computer at that seat.
-              nf = skeldDeskFacing(agent.targetX, agent.targetY) ?? agent.facing;
+              // The Skeld: face the map's own computer at that seat. Away
+              // from a chair (stopped short, or a target with no seat) the
+              // crewmate stands, never sits on the floor (AO, 3 Dec 2026).
+              const facing = skeldDeskFacing(nx, ny);
+              if (facing === null) ns = "standing";
+              nf = facing ?? agent.facing;
             } else if (IS_ISLAND_STYLE && ns === "sitting") {
               nf = 0; // loft desks: the chair faces south to the monitors
             }
@@ -3216,7 +3226,7 @@ export function RetroOffice3D({
     if (!IS_ISLAND_STYLE) return undefined;
     if (activeSpeechAgentId) {
       if (getLoftFollowedAgentId() !== activeSpeechAgentId) {
-        setLoftShot("agent", activeSpeechAgentId);
+        followLoftAgentFromView(activeSpeechAgentId);
       }
       autoFocusAgentRef.current = activeSpeechAgentId;
       return undefined;
@@ -3225,7 +3235,7 @@ export function RetroOffice3D({
     if (!focused) return undefined;
     const timer = window.setTimeout(() => {
       autoFocusAgentRef.current = null;
-      if (getLoftFollowedAgentId() === focused) setLoftShot("overview");
+      if (getLoftFollowedAgentId() === focused) returnToSavedLoftView();
     }, 4000);
     return () => window.clearTimeout(timer);
   }, [activeSpeechAgentId]);
