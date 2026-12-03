@@ -577,15 +577,19 @@ export function ScenePostFx({
   const dofRef = useRef<DepthOfFieldEffect | null>(null);
   const showDof = followActive && config.followDepthOfField;
 
-  if (!config.postProcessing) return null;
+  // The Skeld always gets its bloom (only the brightest lamps glow) and
+  // Neutral tone mapping, which keeps the model's own colours (AO, 3 Dec
+  // 2026); the rest of the stack follows the quality setting.
+  if (!config.postProcessing && !IS_SKELD_STYLE) return null;
+  const full = config.postProcessing;
 
   return (
     <>
-      {showDof ? (
+      {showDof && full ? (
         <FollowFocusUpdater dofRef={dofRef} focusPointRef={followFocusPointRef} />
       ) : null}
       <EffectComposer multisampling={0}>
-        {config.ambientOcclusion ? (
+        {full && config.ambientOcclusion ? (
           <N8AO
             halfRes
             depthAwareUpsampling
@@ -597,7 +601,9 @@ export function ScenePostFx({
         ) : (
           <></>
         )}
-        {config.bloom ? (
+        {IS_SKELD_STYLE ? (
+          <Bloom mipmapBlur intensity={0.45} luminanceThreshold={0.85} luminanceSmoothing={0.1} radius={0.4} />
+        ) : config.bloom ? (
           <Bloom
             mipmapBlur
             intensity={0.5}
@@ -607,7 +613,7 @@ export function ScenePostFx({
         ) : (
           <></>
         )}
-        {showDof ? (
+        {showDof && full ? (
           <DepthOfField
             ref={dofRef}
             worldFocusDistance={2.2}
@@ -618,9 +624,9 @@ export function ScenePostFx({
         ) : (
           <></>
         )}
-        <Vignette eskil={false} offset={0.26} darkness={0.55} />
-        <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-        {config.smaa ? <SMAA /> : <></>}
+        {full ? <Vignette eskil={false} offset={0.26} darkness={0.55} /> : <></>}
+        <ToneMapping mode={IS_SKELD_STYLE ? ToneMappingMode.NEUTRAL : ToneMappingMode.ACES_FILMIC} />
+        {full && config.smaa ? <SMAA /> : <></>}
       </EffectComposer>
     </>
   );

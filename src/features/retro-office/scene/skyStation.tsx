@@ -208,8 +208,8 @@ const nebulaTexture = () => {
 /** Room lights of the Skeld: light comes from the equipment, not the sky. */
 const SKELD_ROOM_LIGHTS: Array<{ at: [number, number, number]; color: string; intensity: number; distance: number }> = [
   { at: [-14.2, 1.1, -0.5], color: "#38e8ff", intensity: 9, distance: 6 }, // Reactor core
-  { at: [-11.3, 1.0, -4.6], color: "#4fd8ff", intensity: 5, distance: 4.5 }, // Upper engine
-  { at: [-11.3, 1.0, 5.6], color: "#4fd8ff", intensity: 5, distance: 4.5 }, // Lower engine
+  { at: [-11.3, 1.0, -4.6], color: "#ff9a40", intensity: 5, distance: 4.5 }, // Upper engine
+  { at: [-11.3, 1.0, 5.6], color: "#ff9a40", intensity: 5, distance: 4.5 }, // Lower engine
   { at: [4.3, 1.0, 1.0], color: "#ff6fb8", intensity: 5, distance: 4.5 }, // Admin table
   { at: [4.6, 1.0, -0.2], color: "#5dff9a", intensity: 4, distance: 3.5 }, // Admin screens
   { at: [7.6, 1.0, 4.8], color: "#ff9a3c", intensity: 7, distance: 4.5 }, // Shields
@@ -268,15 +268,16 @@ function SkeldLights() {
         </bufferGeometry>
         <pointsMaterial color="#dfe8ff" size={0.3} sizeAttenuation depthWrite={false} fog={false} />
       </points>
-      <ambientLight color="#ffffff" intensity={0.35} />
-      <hemisphereLight args={["#ffffff", "#4a4a4a", 0.45]} />
-      <directionalLight position={[6, 14, 8]} color="#ffffff" intensity={1.6} />
+      <ambientLight color="#ffffff" intensity={0.12} />
+      <hemisphereLight args={["#ffffff", "#101010", 0.25]} />
+      {/* Key light straight from above: the hull sides fall into shadow. */}
+      <directionalLight position={[0.6, 20, 0.8]} color="#ffffff" intensity={1.8} />
       {/* Neutral image light, like the Sketchfab viewer the reference comes from. */}
       <Suspense fallback={null}>
-        <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.9} />
+        <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.56} />
       </Suspense>
       {SKELD_ROOM_LIGHTS.map((room, index) => (
-        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.6} distance={room.distance} decay={1.5} />
+        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.75} distance={room.distance} decay={1.5} />
       ))}
       <SkeldSiren />
     </group>
