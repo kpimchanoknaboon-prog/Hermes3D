@@ -602,7 +602,7 @@ export function ScenePostFx({
           <></>
         )}
         {IS_SKELD_STYLE ? (
-          <Bloom mipmapBlur intensity={0.45} luminanceThreshold={0.85} luminanceSmoothing={0.1} radius={0.4} />
+          <Bloom mipmapBlur intensity={0.7} luminanceThreshold={0.9} luminanceSmoothing={0.1} radius={0.6} />
         ) : config.bloom ? (
           <Bloom
             mipmapBlur

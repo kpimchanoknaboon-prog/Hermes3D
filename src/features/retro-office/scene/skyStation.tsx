@@ -74,8 +74,14 @@ function prepareStation(scene: THREE.Object3D) {
       // Original colours, as the author made them (AO, 3 Dec 2026): no colour
       // overrides. Only the extra sides from blender/skeld.blend are hidden,
       // since the map already has its own hull sides.
-      const material = mesh.material as THREE.Material;
+      const material = mesh.material as THREE.MeshStandardMaterial;
       if (material?.name === "au_hull_side") mesh.visible = false;
+      // The lamps glow like the reference (Sketchfab's bloom): the model's
+      // own emissive colours, brighter, so only they pass the bloom threshold.
+      if (material?.emissive && material.emissive.getHex() !== 0) material.emissiveIntensity = 3;
+      // Storage's floor is metal; with no Sketchfab reflections it came out
+      // dark (50,62,67 vs 71,84,86 measured), so it takes more of the top light.
+      if (material?.name === "piso_alm") material.metalness = 0.35;
     }
   });
 }
@@ -240,7 +246,7 @@ function SkeldLights() {
         <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.12} />
       </Suspense>
       {SKELD_ROOM_LIGHTS.map((room, index) => (
-        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.6} distance={room.distance} decay={1.5} />
+        <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.25} distance={room.distance} decay={1.5} />
       ))}
       <SkeldSiren />
     </group>
