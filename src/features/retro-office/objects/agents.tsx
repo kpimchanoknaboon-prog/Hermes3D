@@ -2,6 +2,7 @@ import { Billboard, Text } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
+import { SkeldBubble, SkeldNameLabel } from "@/features/retro-office/objects/skeldBubble";
 import {
   AgentBeanBody,
   resolveAgentBeanBody,
@@ -1312,7 +1313,10 @@ export const AgentModel = memo(function AgentModel({
         />
       </mesh>
       <AgentEmotionBadge status={status} height={nameplateHeight} x={nameplatePill.width / 2 + 0.09} />
-      {!activeSpeechBubble && nameplateText ? (
+      {IS_SKELD_STYLE && !activeSpeechBubble && nameplateText ? (
+        <SkeldNameLabel name={nameplateText} y={nameplateHeight} />
+      ) : null}
+      {!IS_SKELD_STYLE && !activeSpeechBubble && nameplateText ? (
         <Billboard position={[0, nameplateHeight, 0]}>
           {/* Frosted pill: status dot + name. The role shows in the hover card. */}
           <mesh position={[0, 0, -0.002]} geometry={nameplatePill.geometry}>
@@ -1363,15 +1367,35 @@ export const AgentModel = memo(function AgentModel({
         </Billboard>
       </group>
       <group ref={speechBubbleRef} visible={false}>
-        <Billboard position={[0, speechBubbleBottom + speechBubbleHeight / 2, 0]}>
-          {activeSpeechBubble ? (
-            <mesh
-              position={[-speechBubbleWidth * 0.22, -speechBubbleHeight / 2 - 0.005, -0.0012]}
-              rotation={[0, 0, Math.PI / 4]}
-              renderOrder={99998}
-            >
-              <planeGeometry args={[0.09, 0.09]} />
+        {IS_SKELD_STYLE ? (
+          <SkeldBubble
+            kind={activeSpeechBubble ? "speech" : status === "error" ? "error" : "dots"}
+            name={name ?? ""}
+            colour={glbBody?.tint ?? agentTeamColour(name)}
+            text={speechBubbleDisplayText}
+            bottom={speechBubbleBottom}
+          />
+        ) : (
+          <Billboard position={[0, speechBubbleBottom + speechBubbleHeight / 2, 0]}>
+            {activeSpeechBubble ? (
+              <mesh
+                position={[-speechBubbleWidth * 0.22, -speechBubbleHeight / 2 - 0.005, -0.0012]}
+                rotation={[0, 0, Math.PI / 4]}
+                renderOrder={99998}
+              >
+                <planeGeometry args={[0.09, 0.09]} />
+                <meshBasicMaterial
+                  color={status === "error" ? ERROR_BUBBLE : bubble.fill}
+                  transparent
+                  opacity={0.95}
+                  depthTest={false}
+                  depthWrite={false}
+                />
+              </mesh>
+            ) : null}
+            <mesh position={[0, 0, -0.001]} renderOrder={99999} geometry={speechBubbleGeometry}>
               <meshBasicMaterial
+                ref={speechBubbleMatRef}
                 color={status === "error" ? ERROR_BUBBLE : bubble.fill}
                 transparent
                 opacity={0.95}
@@ -1379,62 +1403,52 @@ export const AgentModel = memo(function AgentModel({
                 depthWrite={false}
               />
             </mesh>
-          ) : null}
-          <mesh position={[0, 0, -0.001]} renderOrder={99999} geometry={speechBubbleGeometry}>
-            <meshBasicMaterial
-              ref={speechBubbleMatRef}
-              color={status === "error" ? ERROR_BUBBLE : bubble.fill}
-              transparent
-              opacity={0.95}
-              depthTest={false}
-              depthWrite={false}
-            />
-          </mesh>
-          <Text
-            position={[0, speechHintH / 2, 0.001]}
-            fontSize={activeSpeechBubble ? speechBubbleFontSize : DOTS_FONT}
-            color={speechBubbleTextColor}
-            anchorX="center"
-            anchorY="middle"
-            maxWidth={speechBubbleMaxWidth}
-            textAlign={activeSpeechBubble ? "left" : "center"}
-            lineHeight={1.3}
-            renderOrder={100000}
-            depthOffset={-10}
-            material-depthTest={false}
-            material-depthWrite={false}
-            onSync={(troika: { textRenderInfo?: { blockBounds?: number[] } }) => {
-              if (!activeSpeechBubble) return;
-              const bounds = troika.textRenderInfo?.blockBounds;
-              if (!bounds) return;
-              const w = bounds[2] - bounds[0];
-              const h = bounds[3] - bounds[1];
-              if (
-                Math.abs(w - speechTextSize.w) > 0.004 ||
-                Math.abs(h - speechTextSize.h) > 0.004
-              ) {
-                setSpeechTextSize({ w, h });
-              }
-            }}
-          >
-            {speechBubbleDisplayText}
-          </Text>
-          {activeSpeechBubble && speechBubbleWasTruncated ? (
             <Text
-              position={[0, -speechBubbleHeight / 2 + SPEECH_PAD_Y + 0.03, 0.001]}
-              fontSize={0.05}
-              color={IS_SKELD_STYLE ? "#8fc9cf" : "#8ab4ff"}
+              position={[0, speechHintH / 2, 0.001]}
+              fontSize={activeSpeechBubble ? speechBubbleFontSize : DOTS_FONT}
+              color={speechBubbleTextColor}
               anchorX="center"
               anchorY="middle"
-              renderOrder={100001}
+              maxWidth={speechBubbleMaxWidth}
+              textAlign={activeSpeechBubble ? "left" : "center"}
+              lineHeight={1.3}
+              renderOrder={100000}
               depthOffset={-10}
               material-depthTest={false}
               material-depthWrite={false}
+              onSync={(troika: { textRenderInfo?: { blockBounds?: number[] } }) => {
+                if (!activeSpeechBubble) return;
+                const bounds = troika.textRenderInfo?.blockBounds;
+                if (!bounds) return;
+                const w = bounds[2] - bounds[0];
+                const h = bounds[3] - bounds[1];
+                if (
+                  Math.abs(w - speechTextSize.w) > 0.004 ||
+                  Math.abs(h - speechTextSize.h) > 0.004
+                ) {
+                  setSpeechTextSize({ w, h });
+                }
+              }}
             >
-              click for full chat
+              {speechBubbleDisplayText}
             </Text>
-          ) : null}
-        </Billboard>
+            {activeSpeechBubble && speechBubbleWasTruncated ? (
+              <Text
+                position={[0, -speechBubbleHeight / 2 + SPEECH_PAD_Y + 0.03, 0.001]}
+                fontSize={0.05}
+                color={IS_SKELD_STYLE ? "#8fc9cf" : "#8ab4ff"}
+                anchorX="center"
+                anchorY="middle"
+                renderOrder={100001}
+                depthOffset={-10}
+                material-depthTest={false}
+                material-depthWrite={false}
+              >
+                click for full chat
+              </Text>
+            ) : null}
+          </Billboard>
+        )}
       </group>
     </group>
   );
