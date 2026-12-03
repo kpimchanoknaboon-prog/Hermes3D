@@ -46,6 +46,8 @@ const LOFT_SCALED_AGENT: [number, number, number] = [
 const MAX_NAMEPLATE_TEXT_LENGTH = 10;
 const MAX_SUBTITLE_TEXT_LENGTH = 20;
 const MAX_SPEECH_BUBBLE_TEXT_LENGTH = 120;
+/** The Skeld's bubble: the hull's graphite, a touch darker. */
+const SKELD_BUBBLE = "#262c30";
 
 const SPEECH_FONT = 0.085;
 /** Text wraps at this width; the bubble shrinks to fit shorter text. */
@@ -153,11 +155,18 @@ export const AgentModel = memo(function AgentModel({
   onUnhover,
   onClick,
   onContextMenu,
-  showSpeech = false,
-  speechText = null,
+  showSpeech: showSpeechProp = false,
+  speechText: speechTextProp = null,
   suppressSpeechBubble = false,
   huddleSeatIndex = null,
 }: AgentModelProps) {
+  // Test handle (the Skeld): window.__skeldSpeechTest = "text" set before load
+  // shows that text in every agent's bubble.
+  const speechTest = IS_SKELD_STYLE
+    ? (globalThis as { __skeldSpeechTest?: string }).__skeldSpeechTest
+    : undefined;
+  const showSpeech = speechTest ? true : showSpeechProp;
+  const speechText = speechTest ?? speechTextProp;
   const groupRef = useRef<THREE.Group>(null);
   const leftArmRef = useRef<THREE.Group>(null);
   const rightArmRef = useRef<THREE.Group>(null);
@@ -770,7 +779,7 @@ export const AgentModel = memo(function AgentModel({
       ? beanBody.height + 0.28
       : 0.92;
   const speechBubbleGeometry = useMemo(
-    () => buildRoundedRectGeometry(speechBubbleWidth, speechBubbleHeight, 0.07),
+    () => buildRoundedRectGeometry(speechBubbleWidth, speechBubbleHeight, IS_SKELD_STYLE ? 0.1 : 0.07),
     [speechBubbleWidth, speechBubbleHeight],
   );
   const speechBubbleOutline = useMemo(
@@ -785,7 +794,14 @@ export const AgentModel = memo(function AgentModel({
     },
     [speechBubbleGeometry, speechBubbleOutline],
   );
-  const speechBubbleTextColor = activeSpeechBubble
+  // The Skeld: graphite like the hull, no coloured rim (AO, 3 Dec 2026).
+  const speechBubbleTextColor = IS_SKELD_STYLE
+    ? activeSpeechBubble
+      ? "#e8edef"
+      : status === "error"
+        ? "#e8a0a8"
+        : "#aab6ba"
+    : activeSpeechBubble
     ? "#f8fafc"
     : status === "error"
       ? "#ff9aa5"
@@ -1327,7 +1343,7 @@ export const AgentModel = memo(function AgentModel({
         <Billboard position={[0, 1.3, 0]}>
           <mesh position={[0, 0, -0.001]}>
             <planeGeometry args={[0.32, 0.18]} />
-            <meshBasicMaterial color="#0d1015" transparent opacity={0.85} />
+            <meshBasicMaterial color={IS_SKELD_STYLE ? SKELD_BUBBLE : "#0d1015"} transparent opacity={IS_SKELD_STYLE ? 0.94 : 0.85} />
           </mesh>
           <Text
             position={[0, 0, 0.001]}
@@ -1350,15 +1366,15 @@ export const AgentModel = memo(function AgentModel({
             >
               <planeGeometry args={[0.09, 0.09]} />
               <meshBasicMaterial
-                color="#141a26"
+                color={IS_SKELD_STYLE ? SKELD_BUBBLE : "#141a26"}
                 transparent
-                opacity={0.82}
+                opacity={IS_SKELD_STYLE ? 0.94 : 0.82}
                 depthTest={false}
                 depthWrite={false}
               />
             </mesh>
           ) : null}
-          {activeSpeechBubble ? (
+          {activeSpeechBubble && !IS_SKELD_STYLE ? (
             <mesh position={[0, 0, -0.0015]} renderOrder={99997} geometry={speechBubbleOutline}>
               <meshBasicMaterial
                 color={speechBubbleBorderColor}
@@ -1372,9 +1388,9 @@ export const AgentModel = memo(function AgentModel({
           <mesh position={[0, 0, -0.001]} renderOrder={99999} geometry={speechBubbleGeometry}>
             <meshBasicMaterial
               ref={speechBubbleMatRef}
-              color="#141a26"
+              color={IS_SKELD_STYLE ? SKELD_BUBBLE : "#141a26"}
               transparent
-              opacity={0.82}
+              opacity={IS_SKELD_STYLE ? 0.94 : 0.82}
               depthTest={false}
               depthWrite={false}
             />
@@ -1412,7 +1428,7 @@ export const AgentModel = memo(function AgentModel({
             <Text
               position={[0, -speechBubbleHeight / 2 + SPEECH_PAD_Y + 0.03, 0.001]}
               fontSize={0.05}
-              color="#8ab4ff"
+              color={IS_SKELD_STYLE ? "#8fc9cf" : "#8ab4ff"}
               anchorX="center"
               anchorY="middle"
               renderOrder={100001}
