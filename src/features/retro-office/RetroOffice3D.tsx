@@ -14,7 +14,7 @@ import {
   LayoutDashboard,
   Store,
   Footprints,
-  Menu as MenuIcon,
+  Settings,
   Moon,
   Newspaper,
   ScrollText,
@@ -207,8 +207,9 @@ import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
 import { SkyPlaceMagic } from "@/features/retro-office/objects/skyPlaceMagic";
 import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
 import {
-  LoftCameraBar,
+  LoftMapMenu,
   SkeldCredits,
+  useLoftRoomName,
   LoftCameraDirector,
   getLoftFollowedAgentId,
   followLoftAgentFromView,
@@ -949,7 +950,10 @@ function AdaptiveDprController({ maxDpr: maxDprCap = 1.5 }: { maxDpr?: number })
   const avgDeltaRef = useRef(1 / 60);
 
   useEffect(() => {
-    const initialDpr = Math.min(window.devicePixelRatio || 1, maxDprCap);
+    // Up to 1.5x even on a 1x screen: drawn larger and scaled down, the
+    // ship's thin lines and edges come out smooth (AO, 4 Dec 2026). The
+    // controller below steps back down if the frame rate drops.
+    const initialDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
     currentDprRef.current = initialDpr;
     setDpr(initialDpr);
     const handleVisibilityChange = () => {
@@ -958,7 +962,7 @@ function AdaptiveDprController({ maxDpr: maxDprCap = 1.5 }: { maxDpr?: number })
         setDpr(0.85);
         return;
       }
-      const restoredDpr = Math.min(window.devicePixelRatio || 1, maxDprCap);
+      const restoredDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
       currentDprRef.current = restoredDpr;
       setDpr(restoredDpr);
     };
@@ -975,7 +979,7 @@ function AdaptiveDprController({ maxDpr: maxDprCap = 1.5 }: { maxDpr?: number })
     if (frameCounterRef.current < 45) return;
     frameCounterRef.current = 0;
 
-    const maxDpr = Math.min(window.devicePixelRatio || 1, maxDprCap);
+    const maxDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
     const minDpr = 0.85;
     let nextDpr = currentDprRef.current;
     if (avgDeltaRef.current > 1 / 42) {
@@ -3096,6 +3100,11 @@ export function RetroOffice3D({
     y: number;
   } | null>(null);
   const hudMenuOpen = useHudMenuOpen();
+  // Ship HUD (AO, 5 Dec 2026): the round map button's list of views, the
+  // "งาน" tab on the left, and the name of the view at the bottom.
+  const [mapMenuOpen, setMapMenuOpen] = useState(false);
+  const [taskListOpen, setTaskListOpen] = useState(false);
+  const viewLabel = useLoftRoomName();
   const eventConsoleShown = useEventConsoleShown();
   useEffect(() => {
     if (!hudMenuOpen) return;
@@ -3152,10 +3161,6 @@ export function RetroOffice3D({
       }
     },
     [],
-  );
-  const statusFeedEvents = useMemo(
-    () => feedEvents.filter((event) => event.kind !== "reply"),
-    [feedEvents],
   );
   const { speechTextByAgentId, speechImageUrlByAgentId } = useMemo(() => {
     const texts: Record<string, string> = {};
@@ -3782,18 +3787,37 @@ export function RetroOffice3D({
   const handleAgentUnhover = useCallback(() => {
     setHoveredAgentId(null);
   }, []);
-  // A click opens the small action menu (AO, 3 Dec 2026); the chat and the
-  // camera move only when she picks them there.
+  // Two clicks (AO, 5 Dec 2026: the menu popped up straight away): the first
+  // click on an agent (in the scene, the avatar row or the work list) picks
+  // it and the camera follows; a second click on the same agent opens its
+  // menu.
+  const pickedAgentRef = useRef<string | null>(null);
+  // The "click again" hint shows for a few seconds after the first click.
+  const [pickHint, setPickHint] = useState<string | null>(null);
+  useEffect(() => {
+    if (!pickHint) return;
+    const timer = window.setTimeout(() => setPickHint(null), 3500);
+    return () => window.clearTimeout(timer);
+  }, [pickHint]);
+  const pickAgent = useCallback(
+    (agentId: string, x: number, y: number) => {
+      followAgentRef.current(agentId);
+      const again = pickedAgentRef.current === agentId;
+      setContextMenu(again ? { id: agentId, x, y } : null);
+      setPickHint(again ? null : agentId);
+      pickedAgentRef.current = agentId;
+    },
+    [],
+  );
   const handleAgentClick = useCallback(
     (agentId: string, x: number, y: number) => {
       if (isRemoteOfficeAgentId(agentId)) {
         onAgentChatSelect?.(agentId);
         return;
       }
-      setContextMenu({ id: agentId, x, y });
-      followAgentRef.current(agentId);
+      pickAgent(agentId, x, y);
     },
-    [onAgentChatSelect],
+    [onAgentChatSelect, pickAgent],
   );
   const followAgentRef = useRef<(agentId: string) => void>(() => {});
   const followAgent = useCallback(
@@ -5937,6 +5961,7 @@ export function RetroOffice3D({
     if (!contextMenu) return;
     const dismiss = () => {
       setContextMenu(null);
+      pickedAgentRef.current = null;
       returnToSavedLoftView();
     };
     window.addEventListener("pointerdown", dismiss);
@@ -6123,7 +6148,9 @@ export function RetroOffice3D({
           <SceneErrorBoundary>
           <Canvas
             key={canvasResetKey}
-            dpr={[0.85, graphicsQualityConfig.maxDpr]}
+            // The floor of the range is what a 1x screen gets: up to 1.5x, so
+            // edges are smooth (AO, 4 Dec 2026). Hi-DPI screens get the cap.
+            dpr={[Math.min(1.5, graphicsQualityConfig.maxDpr), graphicsQualityConfig.maxDpr]}
             camera={{
               position: CAM_POS,
               fov: SCENE_CAMERA_FOV,
@@ -6369,8 +6396,17 @@ export function RetroOffice3D({
         ) : null}
       </div>
 
-      {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
-      {!immersiveOverlayActive ? <LoftCameraBar /> : null}
+      {/* The view picked from the map, named at the bottom like a room. */}
+      {!immersiveOverlayActive ? (
+        <div className="ship-hud pointer-events-none absolute bottom-7 left-1/2 z-10 flex -translate-x-1/2 select-none flex-col items-center gap-2">
+          {pickHint && !contextMenu ? (
+            <span className="rounded-full bg-black/60 px-3 py-1 text-[13px] text-white/85">
+              {agents.find((agent) => agent.id === pickHint)?.name ?? ""} · กดอีกครั้งเพื่อเปิดเมนู
+            </span>
+          ) : null}
+          <span className="ship-text text-[30px] leading-none">{viewLabel}</span>
+        </div>
+      ) : null}
       {!immersiveOverlayActive ? <SkeldCredits /> : null}
       {/* Hats are picked in the agent's click menu now. */}
       {/* The "what is it doing" card while following and the hover card are
@@ -6385,7 +6421,7 @@ export function RetroOffice3D({
 
       {/* New Idea 2: Camera preset buttons — top left. */}
       {!readOnly && !immersiveOverlayActive ? (
-        <div className="absolute top-3 left-3 z-20 flex flex-col items-start gap-2">
+        <div className="absolute top-28 left-3 z-20 flex flex-col items-start gap-2">
           {/* The island styles have their own camera bar (bottom right). */}
           
           {standupMeeting ? (
@@ -6417,13 +6453,9 @@ export function RetroOffice3D({
       {/* Title — top center overlay. */}
       {!immersiveOverlayActive ? (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-none select-none z-10">
-          <div className="flex items-center gap-3">
-            <div className="h-px w-12 bg-gradient-to-r from-transparent to-amber-500/40" />
-            <span className="text-sm tracking-[0.3em] text-amber-300/80 font-bold uppercase">
-              {officeTitle}
-            </span>
-            <div className="h-px w-12 bg-gradient-to-l from-transparent to-amber-500/40" />
-          </div>
+          <span className="ship-hud ship-text text-[17px] uppercase tracking-[0.12em]">
+            {officeTitle}
+          </span>
         </div>
       ) : null}
 
@@ -6443,7 +6475,7 @@ export function RetroOffice3D({
             .sort()
             .join("|")}
         >
-          <div className="flex items-center gap-2 rounded-full border border-amber-900/25 bg-[#1c1610]/92 px-2 py-2 shadow-lg backdrop-blur-sm">
+          <div className="ship-panel ship-hud flex items-center gap-2 !rounded-full px-2 py-1.5">
             <div className="flex items-center -space-x-1.5">
               {compactRosterAgents.map((agent) => {
                 const status = agentStatusLookup[agent.id];
@@ -6467,13 +6499,12 @@ export function RetroOffice3D({
                       setSpotlightAgentId(agent.id);
                       if (isRemoteAgent) return;
                       const rect = event.currentTarget.getBoundingClientRect();
-                      setContextMenu({ id: agent.id, x: rect.left + rect.width / 2, y: rect.bottom });
-                      followAgent(agent.id);
+                      pickAgent(agent.id, rect.left + rect.width / 2, rect.bottom);
                     }}
-                    className={`relative flex h-8 w-8 items-center justify-center rounded-full border text-[9px] font-bold text-[#120e08] shadow transition-transform hover:-translate-y-0.5 ${
+                    className={`relative flex h-9 w-9 items-center justify-center rounded-full border-[3px] text-[9px] font-bold text-[#120e08] shadow transition-transform hover:-translate-y-0.5 ${
                       spotlightAgentId === agent.id
-                        ? "border-amber-200/80 ring-2 ring-amber-200/20"
-                        : "border-[#120e08] hover:border-amber-200/50"
+                        ? "border-white ring-2 ring-white/30"
+                        : "border-[#101216] hover:border-white/70"
                     }`}
                     style={{ backgroundColor: agentTeamColour(agent.name) }}
                   >
@@ -6516,11 +6547,11 @@ export function RetroOffice3D({
             <button
               type="button"
               onClick={() => setAgentRosterOpen((prev) => !prev)}
-              className="inline-flex items-center gap-2 rounded-full border border-amber-900/25 bg-black/20 px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.16em] text-amber-100 transition-colors hover:border-amber-500/35 hover:text-white"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[13px] text-white transition-colors hover:bg-white/20"
             >
-              <Users className="h-3.5 w-3.5" />
+              <Users className="h-4 w-4" />
               <span>{agents.length}</span>
-              <span className="hidden sm:inline">agents</span>
+              <span className="hidden sm:inline">คน</span>
             </button>
           </div>
 
@@ -6707,7 +6738,10 @@ export function RetroOffice3D({
           const agent = agents.find((a) => a.id === contextMenu.id);
           if (!agent) return null;
           const name = agent.name ?? agent.id;
-          const close = () => setContextMenu(null);
+          const close = () => {
+            setContextMenu(null);
+            pickedAgentRef.current = null;
+          };
           return (
             <AgentActionMenu
               key={contextMenu.id}
@@ -7502,30 +7536,42 @@ export function RetroOffice3D({
                 </button>
               </>
             ) : (
-              <button
-                onClick={() => setHudMenuOpen(!hudMenuOpen)}
-                title="เมนู"
-                className={`relative flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] backdrop-blur-sm transition-colors ${
-                  hudMenuOpen
-                    ? "border-white/25 bg-white/90 text-[#15171b]"
-                    : "border-white/10 bg-[#15171b]/85 text-white/80 hover:text-white"
-                }`}
-              >
-                {hudMenuOpen ? <X size={14} /> : <MenuIcon size={14} />}
-                เมนู
-                {gatewayStatus !== "connected" ? (
-                  <span
-                    className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ${
-                      gatewayStatus === "connecting" ? "bg-amber-400" : "bg-rose-500"
-                    }`}
-                  />
+              <div className="ship-hud flex flex-col items-end gap-2.5">
+                <button
+                  onClick={() => {
+                    setMapMenuOpen(false);
+                    setHudMenuOpen(!hudMenuOpen);
+                  }}
+                  title="เมนู"
+                  data-on={hudMenuOpen}
+                  className="ship-round relative h-12 w-12"
+                >
+                  {hudMenuOpen ? <X size={24} strokeWidth={2.75} /> : <Settings size={26} strokeWidth={2.5} />}
+                  {gatewayStatus !== "connected" ? (
+                    <span
+                      className={`absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-[#101216] ${
+                        gatewayStatus === "connecting" ? "bg-amber-400" : "bg-rose-500"
+                      }`}
+                    />
+                  ) : null}
+                </button>
+                {!hudMenuOpen ? (
+                  <button
+                    onClick={() => setMapMenuOpen((open) => !open)}
+                    title="มุมกล้อง (ปุ่ม 1-5)"
+                    data-on={mapMenuOpen}
+                    className="ship-round h-12 w-12"
+                  >
+                    <MapIcon size={24} strokeWidth={2.5} />
+                  </button>
                 ) : null}
-              </button>
+                {mapMenuOpen && !hudMenuOpen ? <LoftMapMenu onPick={() => setMapMenuOpen(false)} /> : null}
+              </div>
             )}
           </div>
           {hudMenuOpen && !editMode ? (
             <div
-              className="w-[248px] rounded-xl border border-white/10 bg-[#15171b]/95 p-1.5 text-white shadow-2xl backdrop-blur-md"
+              className="ship-panel ship-hud w-[248px] p-1.5 text-white"
               onPointerDown={(event) => event.stopPropagation()}
             >
               <div
@@ -7756,82 +7802,96 @@ export function RetroOffice3D({
 
       {!immersiveOverlayActive ? (
         <>
-          {/* Ideas 3 + 6 + 8: Mini status bar — bottom left. */}
-          <div className="absolute bottom-3 left-3 flex flex-col items-start gap-1.5 z-10 pointer-events-none select-none">
-            {/* Idea 3: Activity feed entries — newest on bottom. */}
-            {/* Off (AO, 3 Dec 2026): the status lines popped up all the time. */}
-            {statusFeedEvents
-              .slice(0, 0)
-              .reverse()
-              .map((ev) => (
-                <div
-                  key={`${ev.id}-${ev.ts}`}
-                  className="flex items-center gap-2 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1 text-[10px] font-mono"
-                >
-                  <span className="text-amber-400/80 font-semibold">{ev.name}</span>
-                  <span className="text-amber-600/70">{ev.text}</span>
-                </div>
-              ))}
-            {/* Ideas 6 + 8: Gateway status, agent counts, vibe score. */}
-            <div className="flex items-center gap-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1 text-[10px] font-mono">
-              <span className="text-amber-500/60">
-                ทำงาน {agents.filter((a) => a.status === "working").length}
-              </span>
-              <span className="opacity-30">·</span>
-              <span className="text-amber-500/60">
-                ว่าง {agents.filter((a) => a.status === "idle").length}
-              </span>
-              <span className="opacity-30">·</span>
-              <span className="text-amber-500/60">
-                มีปัญหา {agents.filter((a) => a.status === "error").length}
-              </span>
-              {/* New Idea 6: Vibe score with animated EQ bars. */}
-              {(() => {
-                const workingCount = agents.filter(
-                  (a) => a.status === "working",
-                ).length;
-                const ratio = workingCount / Math.max(agents.length, 1);
-                const label =
-                  ratio < 0.2 ? "เงียบ" : ratio < 0.6 ? "คึกคัก" : "ยุ่งมาก";
-                const animDur = ratio < 0.2 ? "1.8s" : ratio < 0.6 ? "1s" : "0.5s";
-                return (
-                  <>
-                    <span className="opacity-30">·</span>
-                    <span
-                      className="flex items-end gap-px h-3"
-                      style={{ ["--eq-dur" as string]: animDur }}
-                    >
-                      {[0.6, 1, 0.7].map((h, i) => (
-                        <span
-                          key={i}
-                          className="w-[3px] bg-amber-500/60 rounded-sm"
-                          style={{
-                            height: `${h * 100}%`,
-                            animation: `eq-bar ${animDur} ${i * 0.15}s infinite ease-in-out alternate`,
-                          }}
-                        />
-                      ))}
+          {/* Ship HUD (AO, 5 Dec 2026): the team's work bar, top left: one
+              segment per agent, green while it works, red when it has a
+              problem. Under it, the "งาน" tab opens the list of who does what. */}
+          {(() => {
+            const total = Math.max(agents.length, 1);
+            const working = agents.filter((agent) => agentStatusLookup[agent.id]?.working).length;
+            const broken = agents.filter((agent) => agentStatusLookup[agent.id]?.isError).length;
+            return (
+              <div className="ship-hud absolute left-3 top-3 z-20 select-none" onPointerDown={(event) => event.stopPropagation()}>
+                <div className="relative h-9 w-[min(360px,34vw)] min-w-[220px] overflow-hidden rounded-md border-[3px] border-[#101216] bg-[#3a4148] shadow-[0_3px_0_#101216]">
+                  <div
+                    className="absolute inset-y-0 left-0 bg-gradient-to-b from-[#5fe36a] to-[#2fb341] transition-[width] duration-700"
+                    style={{ width: `${(working / total) * 100}%` }}
+                  />
+                  {broken > 0 ? (
+                    <div
+                      className="absolute inset-y-0 bg-gradient-to-b from-[#ff6b6b] to-[#d93636] transition-[width] duration-700"
+                      style={{ left: `${(working / total) * 100}%`, width: `${(broken / total) * 100}%` }}
+                    />
+                  ) : null}
+                  {Array.from({ length: Math.max(agents.length - 1, 0) }, (_, index) => (
+                    <div
+                      key={index}
+                      className="absolute inset-y-0 w-[3px] -translate-x-1/2 bg-[#101216]"
+                      style={{ left: `${((index + 1) / total) * 100}%` }}
+                    />
+                  ))}
+                  <div className="ship-text absolute inset-0 flex items-center justify-between px-2.5 text-[15px] [-webkit-text-stroke:3px_#101216]">
+                    <span>ทีมกำลังทำงาน</span>
+                    <span>
+                      {working}/{agents.length}
                     </span>
-                    <span className="text-amber-500/50">{label}</span>
-                  </>
-                );
-              })()}
-              {!editMode && !spaceDown && (
-                <>
-                  <span className="opacity-30">·</span>
-                  <span className="text-amber-400/40">
-                    ลาก = หมุน · ล้อเมาส์ = ซูม
-                  </span>
-                </>
-              )}
-              {spaceDown && (
-                <>
-                  <span className="opacity-30">·</span>
-                  <span className="text-amber-300/80">โหมดเลื่อนจอ</span>
-                </>
-              )}
-            </div>
-          </div>
+                  </div>
+                </div>
+                <div className="mt-2 flex items-start gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTaskListOpen((open) => !open)}
+                    className="ship-text rounded-md border-[3px] border-[#101216] bg-[#3a4148]/90 px-2.5 py-1 text-[15px] shadow-[0_3px_0_#101216] hover:bg-[#4a525a] [-webkit-text-stroke:3px_#101216]"
+                  >
+                    งาน {taskListOpen ? "▴" : "▾"}
+                  </button>
+                </div>
+                {taskListOpen ? (
+                  <div className="mt-2 w-[min(320px,80vw)] rounded-md bg-black/55 p-2.5 backdrop-blur-[2px]">
+                    {agents.length === 0 ? (
+                      <div className="ship-text text-[14px] [-webkit-text-stroke:3px_#101216]">ยังไม่มีตัวละคร</div>
+                    ) : (
+                      agents.map((agent) => {
+                        const status = agentStatusLookup[agent.id];
+                        const isError = status?.isError ?? agent.status === "error";
+                        const busy = status?.working ?? agent.status === "working";
+                        return (
+                          <button
+                            key={agent.id}
+                            type="button"
+                            onClick={(event) => {
+                              setSpotlightAgentId(agent.id);
+                              if (isRemoteOfficeAgentId(agent.id)) return;
+                              const rect = event.currentTarget.getBoundingClientRect();
+                              pickAgent(agent.id, rect.right, rect.top);
+                            }}
+                            className="flex w-full items-center gap-2 rounded px-1 py-0.5 text-left text-[15px] leading-snug hover:bg-white/10"
+                          >
+                            <span
+                              className="h-6 w-6 shrink-0 rounded-full border-2 border-[#101216] bg-[length:115%] bg-center bg-no-repeat"
+                              style={{
+                                backgroundColor: agentTeamColour(agent.name),
+                                backgroundImage: `url(${crewPortraitDataUrl(agentTeamColour(agent.name)) ?? ""})`,
+                              }}
+                            />
+                            <span
+                              className={`ship-text truncate [-webkit-text-stroke:3px_#101216] ${
+                                isError ? "!text-[#ff6b6b]" : busy ? "!text-[#7dff86]" : ""
+                              }`}
+                            >
+                              {agent.name}: {isError ? "มีปัญหา" : busy ? "กำลังทำงาน" : "ว่าง"}
+                            </span>
+                          </button>
+                        );
+                      })
+                    )}
+                    <div className="mt-2 border-t border-white/15 pt-1.5 text-[12px] text-white/60">
+                      {spaceDown ? "โหมดเลื่อนจอ" : "ลาก = หมุน · ล้อเมาส์ = ซูม · ปุ่ม 1-5 = มุมกล้อง"}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            );
+          })()}
         </>
       ) : null}
       <style>{`

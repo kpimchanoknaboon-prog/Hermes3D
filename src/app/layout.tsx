@@ -9,6 +9,11 @@ import "@fontsource/ibm-plex-sans/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
+// Mitr: the round Thai/Latin face of the ship HUD (AO, 5 Dec 2026).
+import "@fontsource/mitr/thai-500.css";
+import "@fontsource/mitr/latin-500.css";
+import "@fontsource/mitr/thai-600.css";
+import "@fontsource/mitr/latin-600.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

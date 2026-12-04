@@ -56,6 +56,59 @@ const PLACE_DISTANCE = 9;
 /** Orbit speed (radians per second). */
 const ORBIT_SPEED = 0.12;
 
+/**
+ * The Skeld's rooms (world x/z of each middle), for the name at the bottom of
+ * the screen (AO, 5 Dec 2026): the room nearest to where the camera looks.
+ * Most come from core/skeld.ts; Weapons, O2 and the engines are fitted from
+ * the game map's layout.
+ */
+const SKELD_ROOMS: Array<{ name: string; at: [number, number] }> = [
+  { name: "โรงอาหาร", at: [0.87, -4.6] },
+  { name: "ห้องอาวุธ", at: [7.9, -4.3] },
+  { name: "ห้อง O2", at: [5.6, -1.4] },
+  { name: "ห้องนำทาง", at: [13.0, -0.7] },
+  { name: "ห้องโล่", at: [7.4, 4.5] },
+  { name: "ห้องวิทยุ", at: [4.05, 7.0] },
+  { name: "ห้องเก็บของ", at: [0.2, 4.6] },
+  { name: "ห้องแอดมิน", at: [4.3, 1.0] },
+  { name: "ห้องไฟฟ้า", at: [-4.4, 1.9] },
+  { name: "ห้องพยาบาล", at: [-3.8, -1.0] },
+  { name: "ห้องรักษาความปลอดภัย", at: [-7.9, -0.7] },
+  { name: "เตาปฏิกรณ์", at: [-13.4, -0.6] },
+  { name: "เครื่องยนต์บน", at: [-10.8, -3.8] },
+  { name: "เครื่องยนต์ล่าง", at: [-10.8, 5.3] },
+];
+/** Farther than this from every room's middle: a hallway. */
+const ROOM_REACH = 3.4;
+/** The camera at least this share of the overview's distance: the whole ship. */
+const WHOLE_SHIP_SHARE = 0.85;
+/** Between this and WHOLE_SHIP_SHARE the view shows a wing of the ship. */
+const WING_SHARE = 0.6;
+/** How far from the middle (world x) the left and right wings start. */
+const WING_X = 4;
+
+function roomAt(x: number, z: number) {
+  let best = "";
+  let bestDistance = Infinity;
+  for (const room of SKELD_ROOMS) {
+    const distance = Math.hypot(room.at[0] - x, room.at[1] - z);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = room.name;
+    }
+  }
+  return bestDistance <= ROOM_REACH ? best : "ทางเดิน";
+}
+
+let roomName = "ทั้งยาน";
+const roomListeners = new Set<() => void>();
+const subscribeRoom = (listener: () => void) => {
+  roomListeners.add(listener);
+  return () => roomListeners.delete(listener);
+};
+/** The room the camera looks at ("ทั้งยาน" when it shows the whole ship). */
+export const useLoftRoomName = () => useSyncExternalStore(subscribeRoom, () => roomName, () => "ทั้งยาน");
+
 let command: Command = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -204,6 +257,25 @@ export function LoftCameraDirector({
     const current = command;
     const orbit = orbitRef.current;
     const { goalTarget, goalPosition, offset } = vectorsRef.current;
+    if (orbit) {
+      const overview = orthoZoomToDistance(SHOTS.overview.zoom, state.size.height, camera instanceof THREE.PerspectiveCamera ? camera.fov : 42);
+      const share = camera.position.distanceTo(orbit.target) / overview;
+      // Far out: the whole ship; half way: a wing of rooms; near: one room.
+      const name =
+        share > WHOLE_SHIP_SHARE
+          ? "ทั้งยาน"
+          : share > WING_SHARE
+            ? orbit.target.x < -WING_X
+              ? "ปีกซ้าย"
+              : orbit.target.x > WING_X
+                ? "ปีกขวา"
+                : "ทั้งยาน"
+            : roomAt(orbit.target.x, orbit.target.z);
+      if (name !== roomName) {
+        roomName = name;
+        roomListeners.forEach((listener) => listener());
+      }
+    }
     if (orbit && current?.shot !== "agent") {
       lastView.target = [orbit.target.x, orbit.target.y, orbit.target.z];
       lastView.position = [camera.position.x, camera.position.y, camera.position.z];
@@ -295,7 +367,7 @@ const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string
 /** Model credits, shown only in the Skeld style (both models are CC-BY-4.0). */
 export function SkeldCredits() {
   return (
-    <div className="pointer-events-auto absolute bottom-2 left-1/2 z-20 -translate-x-1/2 rounded-md bg-black/40 px-2.5 py-1 font-mono text-[9px] tracking-wide text-slate-300/70 backdrop-blur-sm">
+    <div className="pointer-events-auto absolute bottom-2 left-3 z-20 rounded-md bg-black/40 px-2.5 py-1 font-mono text-[9px] tracking-wide text-slate-300/70 backdrop-blur-sm">
       3D: &quot;Among Us - Map &apos;The Skeld&apos;&quot; by{" "}
       <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-map-the-skeld-59a93886f9e74ff6836dff0c269da45f" target="_blank" rel="noreferrer">Pablopcb</a>
       {" · "}&quot;Among US [Red]&quot; by{" "}
@@ -306,22 +378,31 @@ export function SkeldCredits() {
   );
 }
 
-/** The small camera bar (outside the Canvas), bottom right above the chat button. */
-export function LoftCameraBar() {
+/**
+ * The camera views as a list under the round map button (ship HUD, AO,
+ * 5 Dec 2026). Keys 1-5 still work without opening it.
+ */
+export function LoftMapMenu({ onPick }: { onPick?: () => void }) {
   const active = useSyncExternalStore(subscribe, getShot, () => null);
   return (
-    <div className="pointer-events-auto absolute bottom-[64px] right-4 z-20 flex items-center gap-0.5 rounded-xl border border-white/10 bg-[#15171b]/85 p-1 shadow-lg backdrop-blur-sm">
+    <div className="ship-panel ship-hud pointer-events-auto flex w-[150px] flex-col gap-1 p-1.5">
       {BUTTONS.map((button) => (
         <button
           key={button.key}
           type="button"
           title={`${button.title} (ปุ่ม ${button.key})`}
-          onClick={() => setLoftShot(button.shot)}
-          className={`rounded-lg px-2.5 py-1 text-[12px] transition-colors ${
-            active === button.shot ? "bg-white/90 text-[#15171b]" : "text-white/65 hover:bg-white/10 hover:text-white"
+          onClick={() => {
+            setLoftShot(button.shot);
+            onPick?.();
+          }}
+          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[14px] transition-colors ${
+            active === button.shot
+              ? "bg-white text-[#15171b]"
+              : "text-white/85 hover:bg-white/15 hover:text-white"
           }`}
         >
           {button.label}
+          <span className="text-[11px] opacity-50">{button.key}</span>
         </button>
       ))}
     </div>

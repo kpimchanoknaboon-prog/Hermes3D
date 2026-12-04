@@ -1,8 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { HardHat, MessageSquare, Monitor, Pencil, Video } from "lucide-react";
-import { AGENT_HATS, setAgentHat, useAgentHat } from "@/features/retro-office/state/agentHats";
+import { HardHat, MessageSquare, Monitor, Pencil, Shirt, Video } from "lucide-react";
+import {
+  AGENT_HATS,
+  AGENT_OUTFITS,
+  type WardrobeItem,
+  offered,
+  setAgentHat,
+  setAgentOutfit,
+  useAgentHat,
+  useAgentOutfit,
+  useWardrobeReady,
+} from "@/features/retro-office/state/agentHats";
 import { agentMenuAnchor } from "@/features/retro-office/state/agentMenuAnchor";
 
 /**
@@ -43,8 +53,13 @@ export function AgentActionMenu({
   onPickComputer?: (index: number) => void;
 }) {
   const [hatsOpen, setHatsOpen] = useState(false);
+  const [outfitsOpen, setOutfitsOpen] = useState(false);
   const [pcOpen, setPcOpen] = useState(false);
   const hat = useAgentHat(name);
+  const outfit = useAgentOutfit(name);
+  const wardrobe = useWardrobeReady();
+  const hats = offered(AGENT_HATS, wardrobe);
+  const outfits = offered(AGENT_OUTFITS, wardrobe);
   const [shown, setShown] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -91,69 +106,70 @@ export function AgentActionMenu({
     };
   }, [agentId, x, y]);
 
+  // Stacked game-menu buttons (AO, 5 Dec 2026): black, a thick white rim,
+  // the icon on the left and the word big on the right.
   const item =
-    "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-white/85 transition-colors hover:bg-white/10 hover:text-white";
+    "flex w-full items-center gap-3 rounded-xl border-[3px] border-white bg-black/85 px-3 py-2 text-[17px] text-white shadow-[0_3px_0_rgb(0_0_0/0.6)] transition-[transform,background-color] hover:-translate-y-px hover:bg-[#1d2128] active:translate-y-px";
+  const icon = "shrink-0 text-white";
+  const word = "ml-auto flex min-w-0 flex-col items-end text-right leading-tight";
+  const hint = "max-w-[130px] truncate text-[11px] text-white/55";
 
   return (
     <div
       ref={boxRef}
-      className="fixed left-0 top-0 z-50 w-[200px]"
+      className="ship-hud fixed left-0 top-0 z-50 w-[230px]"
       onPointerDown={(event) => event.stopPropagation()}
     >
       <div
-        className={`overflow-hidden rounded-xl border border-white/10 bg-[#15171b]/95 p-1 shadow-2xl backdrop-blur-md transition-all duration-150 ${
+        className={`flex flex-col gap-2 transition-all duration-150 ${
           shown ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
         }`}
       >
-        <div className="flex items-center gap-2 px-2.5 pb-1.5 pt-1.5">
-          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: colour }} />
-          <span className="truncate text-[13px] font-semibold text-white">{name}</span>
+        <div className="flex items-center gap-2 px-1">
+          <span className="h-4 w-4 shrink-0 rounded-full border-[3px] border-[#101216]" style={{ background: colour }} />
+          <span className="ship-text truncate text-[20px]">{name}</span>
         </div>
-        <div className="mx-1 mb-1 h-px bg-white/10" />
         <button type="button" className={item} onClick={onChat}>
-          <MessageSquare size={15} className="shrink-0 text-white/60" />
-          คุยกับ {name}
+          <MessageSquare size={26} strokeWidth={2.25} className={icon} />
+          <span className={word}>คุยกับ {name}</span>
         </button>
         <button type="button" className={item} onClick={onFollow}>
-          <Video size={15} className="shrink-0 text-white/60" />
-          หยุดตามดู
+          <Video size={26} strokeWidth={2.25} className={icon} />
+          <span className={word}>หยุดตามดู</span>
         </button>
         {showHats ? (
           <button type="button" className={item} onClick={() => setHatsOpen((open) => !open)}>
-            <HardHat size={15} className="shrink-0 text-white/60" />
-            เปลี่ยนหมวก
-            <span className="ml-auto text-[11px] text-white/40">
-              {AGENT_HATS.find((entry) => entry.id === hat)?.label ?? ""}
+            <HardHat size={26} strokeWidth={2.25} className={icon} />
+            <span className={word}>
+              เปลี่ยนหมวก
+              <span className={hint}>{hats.find((entry) => entry.id === hat)?.label ?? ""}</span>
             </span>
           </button>
         ) : null}
-        {showHats && hatsOpen ? (
-          <div className="grid grid-cols-2 gap-1 px-1 pb-1">
-            {AGENT_HATS.map((entry) => (
-              <button
-                key={entry.id}
-                type="button"
-                onClick={() => setAgentHat(name, entry.id)}
-                className={`truncate rounded-md px-2 py-1 text-[12px] transition-colors ${
-                  entry.id === hat ? "bg-white/90 text-[#15171b]" : "bg-white/5 text-white/75 hover:bg-white/12"
-                }`}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
+        {showHats && hatsOpen ? <PickGrid items={hats} picked={hat} onPick={(id) => setAgentHat(name, id)} /> : null}
+        {showHats && outfits.length > 1 ? (
+          <button type="button" className={item} onClick={() => setOutfitsOpen((open) => !open)}>
+            <Shirt size={26} strokeWidth={2.25} className={icon} />
+            <span className={word}>
+              เปลี่ยนชุด
+              <span className={hint}>{outfits.find((entry) => entry.id === outfit)?.label ?? ""}</span>
+            </span>
+          </button>
+        ) : null}
+        {showHats && outfitsOpen ? (
+          <PickGrid items={outfits} picked={outfit} onPick={(id) => setAgentOutfit(name, id)} />
         ) : null}
         {onPickComputer && computers.length > 0 ? (
           <button type="button" className={item} onClick={() => setPcOpen((open) => !open)}>
-            <Monitor size={15} className="shrink-0 text-white/60" />
-            เลือกคอม
-            <span className="ml-auto truncate text-[11px] text-white/40">
-              {computerIndex !== null ? computers[computerIndex]?.label ?? "" : "ยังไม่มี"}
+            <Monitor size={26} strokeWidth={2.25} className={icon} />
+            <span className={word}>
+              เลือกคอม
+              <span className={hint}>{computerIndex !== null ? computers[computerIndex]?.label ?? "" : "ยังไม่มี"}</span>
             </span>
           </button>
         ) : null}
         {onPickComputer && pcOpen ? (
-          <div className="flex flex-col gap-1 px-1 pb-1">
+          <div className="flex flex-col gap-1 rounded-xl border-[3px] border-white/70 bg-black/80 p-1.5">
             {computers.map((computer, index) => (
               <button
                 key={index}
@@ -173,11 +189,39 @@ export function AgentActionMenu({
         ) : null}
         {canEdit ? (
           <button type="button" className={item} onClick={onEdit}>
-            <Pencil size={15} className="shrink-0 text-white/60" />
-            แก้ไขตัวละคร
+            <Pencil size={26} strokeWidth={2.25} className={icon} />
+            <span className={word}>แก้ไขตัวละคร</span>
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+/** A two-column list of hats or outfits; long lists scroll inside the menu. */
+function PickGrid({
+  items,
+  picked,
+  onPick,
+}: {
+  items: WardrobeItem[];
+  picked: string;
+  onPick: (id: string) => void;
+}) {
+  return (
+    <div className="grid max-h-56 grid-cols-2 gap-1 overflow-y-auto rounded-xl border-[3px] border-white/70 bg-black/80 p-1.5">
+      {items.map((entry) => (
+        <button
+          key={entry.id}
+          type="button"
+          onClick={() => onPick(entry.id)}
+          className={`truncate rounded-md px-2 py-1 text-[12px] transition-colors ${
+            entry.id === picked ? "bg-white/90 text-[#15171b]" : "bg-white/5 text-white/75 hover:bg-white/12"
+          }`}
+        >
+          {entry.label}
+        </button>
+      ))}
     </div>
   );
 }

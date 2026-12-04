@@ -1359,3 +1359,99 @@ textarea:focus::-webkit-scrollbar {
     transform: translateY(-1px);
   }
 }
+
+/*
+ * Ship HUD (AO, 5 Dec 2026): chunky game-style controls on the 3D office:
+ * round white buttons with thick dark rims, white words with a black outline,
+ * a segmented green work bar, and a light chat panel of white bubbles.
+ */
+.ship-hud {
+  font-family: "Mitr", var(--font-sans), sans-serif;
+  font-weight: 500;
+}
+.ship-text {
+  color: #fff;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 4px #101216;
+  text-shadow: 0 2px 0 #101216;
+  letter-spacing: 0.01em;
+}
+.ship-round {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  border: 3px solid #101216;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dfe5ea 70%, #b9c3cc 100%);
+  color: #23272e;
+  box-shadow:
+    inset 0 -3px 0 rgb(0 0 0 / 0.18),
+    0 3px 0 #101216,
+    0 6px 14px rgb(0 0 0 / 0.35);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+.ship-round:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+.ship-round:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 -1px 0 rgb(0 0 0 / 0.18),
+    0 1px 0 #101216;
+}
+.ship-round[data-on="true"] {
+  background: radial-gradient(circle at 35% 30%, #fff7c2 0%, #ffd84a 70%, #e0a91c 100%);
+}
+.ship-panel {
+  border: 3px solid #101216;
+  border-radius: 14px;
+  background: rgb(22 25 31 / 0.92);
+  box-shadow: 0 4px 0 #101216, 0 10px 28px rgb(0 0 0 / 0.45);
+}
+
+/* The chat, drawn as in a ship meeting: grey glass, white bubbles. */
+.ship-chat {
+  font-family: "Mitr", var(--font-sans), sans-serif;
+  border: 4px solid #101216 !important;
+  border-radius: 18px !important;
+  background: rgb(176 190 202 / 0.94) !important;
+  box-shadow: 0 5px 0 #101216, 0 14px 36px rgb(0 0 0 / 0.5) !important;
+  --foreground: #15181d;
+  --muted-foreground: #4a5260;
+  --surface-1: #eef2f5;
+  --surface-2: #e2e8ee;
+  --surface-3: #d5dde5;
+  --border: #9aa7b3;
+  --card: #ffffff;
+  --chat-surface-bg: transparent;
+  color: #15181d;
+}
+.ship-chat .font-mono {
+  font-family: "Mitr", var(--font-sans), sans-serif;
+}
+.ship-chat .ui-chat-user-card,
+.ship-chat .ui-chat-assistant-card {
+  border: 3px solid #101216 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  box-shadow: 0 3px 0 #101216 !important;
+}
+.ship-chat .ui-chat-user-card > div:first-child {
+  background: transparent;
+  font-weight: 600;
+}
+.ship-chat .ui-chat-assistant-card {
+  padding: 0.6rem 0.9rem !important;
+}
+.ship-chat textarea,
+.ship-chat input[type="text"] {
+  border: 3px solid #101216 !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #15181d !important;
+}
+.ship-chat .ui-chat-scroll,
+.ship-chat .ui-chat-scroll-borderless {
+  background: transparent !important;
+}

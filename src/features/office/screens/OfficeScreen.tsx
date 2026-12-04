@@ -5107,31 +5107,31 @@ export function OfficeScreen({
       >
         {chatOpen && (
           <div
-            className="flex overflow-hidden rounded border border-white/10 bg-[#0e0a04] shadow-2xl"
+            className="ship-chat flex overflow-hidden"
             style={{
               width: chatRosterCollapsed
                 ? "min(680px, calc(100vw - 1.5rem))"
                 : "min(780px, calc(100vw - 1.5rem))",
-              height: "min(560px, calc(100vh - 5.5rem))",
+              height: "min(560px, calc(100vh - 8rem))",
             }}
           >
             <div
-              className={`flex shrink-0 flex-col border-r border-white/10 transition-[width] ${
+              className={`flex shrink-0 flex-col border-r-[3px] border-[#101216] bg-white/35 transition-[width] ${
                 chatRosterCollapsed ? "w-12" : "w-52"
               }`}
             >
-              <div className="flex items-center justify-between border-b border-white/10 px-3 py-2">
+              <div className="flex items-center justify-between border-b-[3px] border-[#101216] px-3 py-2">
                 {!chatRosterCollapsed ? (
                   <>
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-white/60">
-                      Agents
+                    <span className="text-[14px] font-semibold text-[#15181d]">
+                      ทีม
                     </span>
-                    <span className="font-mono text-[10px] text-white/40">
+                    <span className="text-[12px] text-[#15181d]/60">
                       {chatRosterEntries.length}
                     </span>
                   </>
                 ) : (
-                  <span className="mx-auto font-mono text-[10px] text-white/45">
+                  <span className="mx-auto text-[12px] text-[#15181d]/60">
                     {chatRosterEntries.length}
                   </span>
                 )}
@@ -5139,7 +5139,7 @@ export function OfficeScreen({
               <button
                 type="button"
                 onClick={() => setChatRosterCollapsed((current) => !current)}
-                className="mx-2 mt-2 inline-flex items-center justify-center rounded border border-white/10 bg-white/5 px-2 py-2 text-white/65 transition hover:border-white/20 hover:bg-white/10 hover:text-white"
+                className="mx-2 mt-2 inline-flex items-center justify-center rounded-lg border-2 border-[#101216] bg-white px-2 py-1.5 text-[#15181d] transition hover:bg-[#eef2f5]"
                 aria-label={chatRosterCollapsed ? "Expand agent list" : "Collapse agent list"}
                 title={chatRosterCollapsed ? "Expand agent list" : "Collapse agent list"}
               >
@@ -5159,10 +5159,10 @@ export function OfficeScreen({
                           key={agent.id}
                           type="button"
                           onClick={() => handleOpenAgentChat(agent.id)}
-                          className={`inline-flex h-8 w-8 items-center justify-center rounded border font-mono text-[10px] transition ${
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border-2 text-[12px] font-semibold transition ${
                             isSelected
-                              ? "border-cyan-400/45 bg-cyan-950/50 text-cyan-100"
-                              : "border-white/10 bg-white/5 text-white/55 hover:border-white/20 hover:bg-white/10 hover:text-white/80"
+                              ? "border-[#101216] bg-white text-[#15181d]"
+                              : "border-[#101216]/30 bg-white/40 text-[#15181d]/70 hover:bg-white/70"
                           }`}
                           title={agent.name}
                         >
@@ -5186,14 +5186,14 @@ export function OfficeScreen({
                         onClick={() => handleOpenAgentChat(agent.id)}
                         className={`flex w-full items-center gap-2 px-3 py-2.5 text-left transition-colors ${
                           isSelected
-                            ? "bg-white/10 text-white"
-                            : "text-white/50 hover:bg-white/5 hover:text-white/80"
+                            ? "bg-white text-[#15181d]"
+                            : "text-[#15181d]/70 hover:bg-white/50 hover:text-[#15181d]"
                         }`}
                       >
                         <span
-                          className={`h-1.5 w-1.5 shrink-0 rounded-full ${isRunning ? "bg-emerald-400" : "bg-white/20"}`}
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full border-2 border-[#101216] ${isRunning ? "bg-emerald-400" : "bg-white"}`}
                         />
-                        <span className="min-w-0 flex-1 truncate font-mono text-[11px]">
+                        <span className="min-w-0 flex-1 truncate text-[14px]">
                           {agent.name}
                         </span>
                         {agent.kind === "remote" ? (
@@ -5326,7 +5326,7 @@ export function OfficeScreen({
                   }}
                 />
               ) : (
-                <div className="flex flex-1 items-center justify-center font-mono text-[12px] text-white/30">
+                <div className="flex flex-1 items-center justify-center text-[14px] text-[#15181d]/50">
                   เลือกตัวละครที่จะคุยด้วย
                 </div>
               )}
@@ -5334,27 +5334,26 @@ export function OfficeScreen({
           </div>
         )}
 
+        {/* A big round action button, as in a ship game (AO, 5 Dec 2026). */}
         <button
           type="button"
           onClick={() => setChatOpen((prev) => !prev)}
-          className="flex items-center gap-1.5 rounded border border-amber-700/50 bg-[#0e0a04]/90 px-3 py-1.5 font-mono text-[11px] font-medium tracking-wider text-amber-500/80 shadow-lg backdrop-blur transition-colors hover:border-amber-600/70 hover:text-amber-400"
+          className="ship-hud group relative flex flex-col items-center"
+          title={chatOpen ? "ซ่อนแชท" : "แชท"}
         >
-          {chatOpen ? (
-            <>
-              <ChevronDown className="h-3.5 w-3.5" />
-              <span>ซ่อนแชท</span>
-            </>
-          ) : (
-            <>
-              <MessageSquare className="h-3.5 w-3.5" />
-              <span>แชท</span>
-              {runningCount > 0 ? (
-                <span className="rounded bg-amber-500/20 px-1 text-[10px] text-amber-400">
-                  {runningCount}
-                </span>
-              ) : null}
-            </>
-          )}
+          <span data-on={chatOpen} className="ship-round h-[68px] w-[68px]">
+            {chatOpen ? (
+              <ChevronDown className="h-9 w-9" strokeWidth={2.75} />
+            ) : (
+              <MessageSquare className="h-8 w-8" strokeWidth={2.5} />
+            )}
+          </span>
+          <span className="ship-text -mt-2 text-[17px] leading-none">{chatOpen ? "ซ่อน" : "แชท"}</span>
+          {!chatOpen && runningCount > 0 ? (
+            <span className="absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-[3px] border-[#101216] bg-[#5fe36a] px-1 text-[12px] font-semibold text-[#101216]">
+              {runningCount}
+            </span>
+          ) : null}
         </button>
       </div>
 
