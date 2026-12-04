@@ -38,7 +38,7 @@ export type AgentModelProps = {
   agentLookupRef?: RefObject<Map<string, RenderAgent>>;
   onHover?: (id: string) => void;
   onUnhover?: () => void;
-  onClick?: (id: string) => void;
+  onClick?: (id: string, x: number, y: number) => void;
   onContextMenu?: (id: string, x: number, y: number) => void;
   showSpeech?: boolean;
   speechText?: string | null;

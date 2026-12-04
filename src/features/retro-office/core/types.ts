@@ -53,6 +53,8 @@ export type RenderAgent = SceneActor & {
   pingPongSide?: 0 | 1;
   pingPongPreviousWalkSpeed?: number;
   conversationGroupId?: string;
+  /** Loft chat huddle this agent is gathering for or talking in. */
+  loftHuddleId?: string;
   conversationTargetX?: number;
   conversationTargetY?: number;
   conversationFacing?: number;

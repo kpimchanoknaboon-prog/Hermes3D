@@ -31,7 +31,6 @@ Built and maintained by **LukeTheDev**. Follow on X: [@iamlukethedev](https://x.
 ## What you can do with Hermes3D
 
 - **Watch your AI agents work in real time** inside a shared 3D office.
-- **Switch to the 2D pixel office** — a Gather-style pixel-art view of the same live agents for low-power machines (Settings → Office renderer, or the `2D` button in the office toolbar).
 - **Run standups** with agents connected to GitHub and Jira.
 - **Review pull requests** from inside the office.
 - **Monitor QA pipelines** and logs without leaving the workspace.
@@ -51,7 +50,6 @@ Today it can sit on top of:
 In practical terms, this app gives you:
 
 - a live `/office` retro-office environment where agents appear as workers moving through a shared 3D world
-- an `/office/builder` surface for editing and publishing office layouts
 - a gateway-first architecture that keeps runtime state in the connected backend while Studio stores local UI preferences
 - a backend-neutral runtime seam inside Studio so additional providers can be integrated without rewriting the whole UI
 
@@ -82,6 +80,20 @@ The current app already includes a substantial Hermes3D surface:
 - A custom same-origin WebSocket proxy so the browser talks to Studio, and Studio talks to the upstream gateway.
 
 ## Quick Start
+
+### TL;DR — see the office in under a minute
+
+No backend needed. Use two terminals:
+
+```bash
+npm install
+cp .env.example .env
+npm run demo-gateway   # terminal 1: mock gateway on ws://localhost:18789
+npm run dev            # terminal 2: Studio on http://localhost:3000
+```
+
+Open `http://localhost:3000`, choose `Demo backend`, connect, then go to `/office`.
+If something doesn't connect, run `npm run doctor` (see [Troubleshooting](#troubleshooting)).
 
 Requirements:
 
@@ -186,6 +198,33 @@ ws://localhost:18789
 This starts a mock local gateway with demo agents, streaming chat, session previews, and office presence.
 In the connect screen, choose `Demo backend`, then connect.
 
+### One-command start (macOS / Linux)
+
+[`scripts/hermes3d-start.sh`](scripts/hermes3d-start.sh) starts the Hermes services and Studio together, reuses services that are already running, and picks free ports when the defaults are taken. Logs go to `/tmp/hermes3d-logs`. See the header of the script for an optional shell alias.
+
+### HTTPS mode (phones, microphone, Spotify)
+
+Browsers only allow microphone access and some OAuth redirects on secure origins. To open the office from another device on your network:
+
+```bash
+HOST=0.0.0.0 STUDIO_ACCESS_TOKEN=<pick-a-secret> npm run dev:https
+```
+
+Studio generates a self-signed certificate on startup, so the browser shows a security warning once; accept it to continue. Studio won't start on a non-loopback host without `STUDIO_ACCESS_TOKEN`. You can also enable HTTPS with `HTTPS=true`.
+
+### Docker
+
+```bash
+docker build -t hermes3d .
+docker run --rm -p 3000:3000 \
+  -e HOST=0.0.0.0 \
+  -e STUDIO_ACCESS_TOKEN=<pick-a-secret> \
+  -e HERMES3D_GATEWAY_URL=ws://host.docker.internal:18789 \
+  hermes3d
+```
+
+The image uses Node 22 and runs the production server (`node server/index.js`). Use `HERMES3D_GATEWAY_URL` / `HERMES3D_GATEWAY_TOKEN` to point at your gateway at runtime; `NEXT_PUBLIC_GATEWAY_URL` is baked in at build time. Inside the container, `localhost` is the container itself, so use `host.docker.internal` (or the gateway's network address) to reach a gateway on the host. The container must bind `0.0.0.0` to be reachable, which is why `STUDIO_ACCESS_TOKEN` is required.
+
 ## How It Connects
 
 Hermes3D uses two separate network hops:
@@ -238,7 +277,6 @@ Alternative with SSH:
 - Next.js App Router, React, and TypeScript for the main web application.
 - A custom Node server for the Studio-side WebSocket proxy.
 - Three.js, React Three Fiber, and Drei for the 3D office experience.
-- Phaser for the 2D pixel office, office/viewer-builder workflows, and related interactive surfaces.
 - Vitest for unit tests and Playwright for end-to-end coverage.
 
 ## Configuration
@@ -256,7 +294,7 @@ Common environment variables:
 - `CUSTOM_RUNTIME_ALLOWLIST` restricts which hosts `/api/runtime/custom` may fetch. If unset, it falls back to `UPSTREAM_ALLOWLIST`.
 - `NEXT_PUBLIC_GATEWAY_URL` provides the default upstream gateway URL when Studio settings are empty. **Note:** this is a build-time variable — changes require `npm run build` to take effect.
 - `HERMES3D_GATEWAY_URL` and `HERMES3D_GATEWAY_TOKEN` provide a runtime alternative to `NEXT_PUBLIC_GATEWAY_URL` that takes effect on server restart without a rebuild.
-- `HERMES3D_GATEWAY_ADAPTER_TYPE` can pair with `HERMES3D_GATEWAY_URL` to mark those runtime defaults as `hermes`, `demo`, `local`, `hermes3d`, or `custom`.
+- `HERMES3D_GATEWAY_ADAPTER_TYPE` can pair with `HERMES3D_GATEWAY_URL` to mark those runtime defaults as `hermes`, `hermes-agent`, `demo`, `local`, `hermes3d`, or `custom` (default: `hermes`).
 - If `HERMES3D_GATEWAY_URL` is not set, Studio can still surface local Hermes or demo adapter defaults from `HERMES_ADAPTER_PORT` / `DEMO_ADAPTER_PORT`.
 - `HERMES_API_URL` points the gateway adapter at the Hermes HTTP API. It defaults to `http://localhost:8642`.
 - Hermes file defaults come from `~/.hermes/hermes.json` when present.
@@ -268,17 +306,21 @@ See [`.env.example`](.env.example) for the full local development template.
 
 ## Scripts
 
-- `npm run dev` starts the Studio dev server.
-- `npm run hermes-adapter` starts the Hermes WebSocket adapter.
-- `npm run demo-gateway` starts the built-in mock gateway for demo mode.
-- `npm run build` builds the production Next.js app.
-- `npm run start` starts the production server.
-- `npm run lint` runs ESLint.
-- `npm run typecheck` runs TypeScript without emitting output.
-- `npm run test` runs unit tests with Vitest.
-- `npm run e2e` runs Playwright tests.
-- `npm run studio:setup` prepares common local Studio prerequisites.
-- `npm run smoke:dev-server` runs a basic dev-server smoke check.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Studio dev server on port 3000 (custom server + WebSocket proxy). |
+| `npm run dev:https` | Same, over HTTPS with a self-signed certificate. |
+| `npm run hermes-adapter` | Hermes gateway adapter on `ws://localhost:18789`. |
+| `npm run demo-gateway` | Mock gateway with demo agents on `ws://localhost:18789`. |
+| `npm run build` / `npm run start` | Production build / production server. |
+| `npm run doctor` | Checks Studio settings, gateway reachability, and runtime profiles. Flags: `--json`, `--profile <name>`, `--all-profiles`. |
+| `npm run lint` | ESLint. |
+| `npm run typecheck` | `tsc --noEmit`. |
+| `npm run test -- --run` | Vitest unit tests, single run (plain `npm run test` starts watch mode). |
+| `npm run e2e` | Playwright tests (run `npx playwright install` once first). |
+| `npm run smoke:dev-server` | Starts the dev server on a random port and checks it responds. |
+| `npm run studio:setup` | Interactive setup of local Studio prerequisites (needs a terminal; prompts for input). |
+| `npm run cleanup:ux-artifacts` | Removes leftover Playwright UX-audit output. |
 
 ## Documentation
 
@@ -299,12 +341,19 @@ See [`.env.example`](.env.example) for the full local development template.
 
 ## Current Limitations
 
-- The immersive retro office (`/office`) and the Phaser builder (`/office/builder`) are related but still separate stacks.
 - The app keeps gateway secrets out of browser persistent storage, but the current connection flow still loads the upstream URL/token into browser memory at runtime.
 - Voice transcription is not bundled. `/api/office/voice/transcribe` returns `501 Not Implemented`, so voice notes must be transcribed by an external provider before they reach the office.
 - Local Spotify auth for `SOUNDHERMES` currently stores an access token only. Refresh-token handling is not implemented yet, so local Spotify auth may need to be repeated after the token expires.
 
 ## Troubleshooting
+
+Start with the built-in checker:
+
+```bash
+npm run doctor
+```
+
+It reads your `.env` and Studio settings, tries the configured gateway, and prints suggested fixes for each failed check.
 
 If the UI loads but Connect fails, the problem is usually on the Studio -> Gateway side:
 

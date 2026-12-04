@@ -7,7 +7,6 @@ It is the UI and proxy layer, not the agent runtime itself. The backend remains 
 
 - an `/agents` workspace for chat, approvals, settings, and runtime monitoring,
 - an `/office` 3D environment for spatializing agent activity,
-- an `/office/builder` surface for editing office layouts,
 - a Studio-side settings and proxy layer that connects the browser to an upstream Hermes gateway.
 
 ## Goals
@@ -26,7 +25,7 @@ It is the UI and proxy layer, not the agent runtime itself. The backend remains 
 Hermes3D is split into four main parts:
 
 1. Browser UI.
-   The Next.js client renders the agents workspace, the office, and the builder.
+   The Next.js client renders the agents workspace and the office.
 2. Studio API routes.
    Server routes handle local settings and other server-only operations.
 3. Studio WebSocket proxy.
@@ -80,9 +79,8 @@ This keeps the upstream connection server-managed and makes local, remote, and t
 ## Repo Shape
 - `src/app`: routes, layouts, and API endpoints.
 - `src/features/agents`: agents workspace UI and agent-runtime state handling.
-- `src/features/office`: office screens, panels, and builder UI.
+- `src/features/office`: office screens and panels.
 - `src/features/retro-office`: 3D scene, navigation, actors, and rendering helpers.
-- `src/features/pixel-office`: the 2D pixel office (Gather-style Phaser renderer). Consumes the same agent roster and animation state as the 3D scene; users switch renderers via the office settings ("Office renderer") persisted in localStorage.
 - `src/lib`: gateway adapters, Studio settings, office derivation logic, and shared utilities.
 - `server`: custom Studio server and WebSocket proxy.
 

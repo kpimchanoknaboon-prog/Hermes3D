@@ -17,9 +17,8 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 // Helpers
 // ---------------------------------------------------------------------------
 
-const { MAX_VOICE_UPLOAD_BYTES, POST } = await import(
-  "@/app/api/office/voice/transcribe/route"
-);
+const { MAX_VOICE_UPLOAD_BYTES } = await import("@/lib/voice/limits");
+const { POST } = await import("@/app/api/office/voice/transcribe/route");
 
 /** Create a File-like object that passes the route's duck-typing check. */
 function makeAudioFile(byteLength: number) {

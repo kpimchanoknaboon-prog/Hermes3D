@@ -54,6 +54,9 @@ const SESSION_RPC_TIMEOUT_MS = 60_000;
 const resOk = (id, payload) => ({ type: "res", id, ok: true, payload: payload ?? {} });
 const resErr = (id, code, message) => ({ type: "res", id, ok: false, error: { code, message } });
 
+/** Names shown in the office only; the Hermes profiles (and Telegram) keep theirs. */
+const OFFICE_DISPLAY_NAMES = { fixer: "dev", intake: "admin" };
+
 const asString = (value, fallback = "") =>
   typeof value === "string" && value.trim() ? value.trim() : fallback;
 
@@ -186,7 +189,9 @@ const toHermes3dAgents = (profiles) => {
     .map((p) => {
       const name = asString(p.name);
       const isDefault = p.is_default === true;
-      const display = asString(p.display_name) || toDisplayName(name);
+      // Office-only names (AO, 3 Dec 2026): Telegram keeps the profile's own.
+      const display =
+        OFFICE_DISPLAY_NAMES[name] || asString(p.display_name) || toDisplayName(name);
       // The long profile descriptions read as a role ("Allan — technical
       // planner…"); keep the part after the dash so the desk label stays short.
       const description = asString(p.description);
@@ -254,6 +259,11 @@ function createHermesAgentUpstream(options) {
   let officeSpeech = null;
   /** runId -> { sessionKey, runtimeId, buffer, aborted } */
   const activeRuns = new Map();
+  // Office signals: tokens per reply, and helpers (subagents) at work.
+  const usageTotalBySession = new Map();
+  const turnStartTotalBySession = new Map();
+  const helpersBySession = new Map();
+  const syncDelegationsBySession = new Map();
   /** sessionKey -> runId, so session-scoped events find their run. */
   const runBySessionKey = new Map();
 
@@ -321,9 +331,30 @@ function createHermesAgentUpstream(options) {
    * The agent segment of the key selects the profile, so a prompt sent to
    * `agent:allan:main` runs with Allan's model, skills, and session store.
    */
+  // Thinking effort for every office session (AO, 3 Dec 2026: "minimal").
+  // hermes-agent takes it per session as config.set key "reasoning".
+  const REASONING_EFFORT = (process.env.HERMES3D_REASONING_EFFORT || "minimal").trim();
+  const applyEffort = async (entry) => {
+    if (!REASONING_EFFORT) return entry;
+    try {
+      await client.request("config.set", {
+        key: "reasoning",
+        value: REASONING_EFFORT,
+        session_id: entry.runtimeId,
+      });
+    } catch (err) {
+      log(`[hermes-agent] reasoning effort "${REASONING_EFFORT}" not applied: ${errorMessage(err)}`);
+    }
+    return entry;
+  };
+
   const ensureSession = async (sessionKey) => {
     const existing = sessions.get(sessionKey);
     if (existing?.runtimeId) return existing;
+    return applyEffort(await openSession(sessionKey));
+  };
+
+  const openSession = async (sessionKey) => {
 
     const { agentId, tail } = parseSessionKey(sessionKey);
     const profile = profileForAgent(agentId);
@@ -351,6 +382,24 @@ function createHermesAgentUpstream(options) {
 
   // --- upstream event fan-out ----------------------------------------------
 
+  const emitHelpers = (sessionKey, forced) => {
+    const count =
+      forced ?? Math.max(helpersBySession.get(`live:${sessionKey}`) ?? 0, syncDelegationsBySession.get(sessionKey) ?? 0);
+    if ((helpersBySession.get(sessionKey) ?? 0) === count) return;
+    helpersBySession.set(sessionKey, count);
+    emitEvent("office.helpers", { agentId: parseSessionKey(sessionKey).agentId, count: Math.min(count, 6) });
+  };
+  const noteUsage = (sessionKey, usage) => {
+    if (!usage || typeof usage !== "object") return;
+    const total = Number(usage.total);
+    if (Number.isFinite(total) && total > 0) usageTotalBySession.set(sessionKey, total);
+    const active = Number(usage.active_subagents);
+    if (Number.isFinite(active)) {
+      helpersBySession.set(`live:${sessionKey}`, Math.max(0, active));
+      emitHelpers(sessionKey);
+    }
+  };
+
   client.on("event", (type, runtimeSessionId, payload) => {
     const sessionKey = sessionKeyByRuntimeId.get(runtimeSessionId);
     if (!sessionKey) return;
@@ -360,6 +409,11 @@ function createHermesAgentUpstream(options) {
     switch (type) {
       case "message.start":
         if (run) run.buffer = "";
+        turnStartTotalBySession.set(sessionKey, usageTotalBySession.get(sessionKey) ?? 0);
+        return;
+
+      case "session.usage":
+        noteUsage(sessionKey, payload?.usage);
         return;
 
       case "message.delta": {
@@ -374,6 +428,20 @@ function createHermesAgentUpstream(options) {
       }
 
       case "message.complete": {
+        noteUsage(sessionKey, payload?.usage);
+        syncDelegationsBySession.delete(sessionKey);
+        emitHelpers(sessionKey, 0);
+        {
+          const total = usageTotalBySession.get(sessionKey);
+          const start = turnStartTotalBySession.get(sessionKey) ?? 0;
+          if (typeof total === "number" && total > start) {
+            emitEvent("office.usage", {
+              agentId: parseSessionKey(sessionKey).agentId,
+              tokens: total - start,
+            });
+          }
+          turnStartTotalBySession.delete(sessionKey);
+        }
         if (!run) return;
         const finalText =
           typeof payload?.text === "string" && payload.text ? payload.text : run.buffer;
@@ -406,6 +474,10 @@ function createHermesAgentUpstream(options) {
       }
 
       case "tool.start":
+        if (asString(payload?.name) === "delegate_task") {
+          syncDelegationsBySession.set(sessionKey, (syncDelegationsBySession.get(sessionKey) ?? 0) + 1);
+          emitHelpers(sessionKey);
+        }
         if (!run) return;
         emitEvent("agent", {
           runId,
@@ -416,6 +488,10 @@ function createHermesAgentUpstream(options) {
         return;
 
       case "tool.complete":
+        if (asString(payload?.name) === "delegate_task") {
+          syncDelegationsBySession.set(sessionKey, Math.max(0, (syncDelegationsBySession.get(sessionKey) ?? 1) - 1));
+          emitHelpers(sessionKey);
+        }
         if (!run) return;
         emitEvent("agent", {
           runId,
@@ -424,6 +500,39 @@ function createHermesAgentUpstream(options) {
           data: { phase: "complete", name: asString(payload?.name), text: asString(payload?.summary) },
         });
         return;
+
+      // Office-only signals (AO, 3 Dec 2026): the agent's task checklist,
+      // a heart when someone says "good bot", and warnings (credits, model).
+      case "todo.updated": {
+        const todos = Array.isArray(payload?.todos) ? payload.todos : [];
+        emitEvent("office.todo", {
+          agentId: parseSessionKey(sessionKey).agentId,
+          todos: todos.slice(0, 12).map((item) => ({
+            content: asString(item?.content).slice(0, 80),
+            status: asString(item?.status, "pending"),
+          })),
+        });
+        return;
+      }
+
+      case "reaction":
+        emitEvent("office.reaction", {
+          agentId: parseSessionKey(sessionKey).agentId,
+          kind: asString(payload?.kind, "vibe"),
+        });
+        return;
+
+      case "notification.show": {
+        const level = asString(payload?.level, "info");
+        if (level !== "warn" && level !== "warning" && level !== "error") return;
+        emitEvent("office.notice", {
+          agentId: parseSessionKey(sessionKey).agentId,
+          text: asString(payload?.text).slice(0, 140),
+          level,
+          ttlMs: Number(payload?.ttl_ms) > 0 ? Math.min(Number(payload.ttl_ms), 20000) : 8000,
+        });
+        return;
+      }
 
       case "reasoning.delta":
       case "thinking.delta":

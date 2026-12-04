@@ -1,29 +1,20 @@
 import type { Metadata } from "next";
-import { Bebas_Neue, IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+// Fonts are bundled from npm (@fontsource) so the build never fetches Google
+// Fonts; its CSS format changed in Dec 2026 and broke next/font/google.
+import "@fontsource/bebas-neue/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-400.css";
+import "@fontsource/ibm-plex-sans/latin-500.css";
+import "@fontsource/ibm-plex-sans/latin-600.css";
+import "@fontsource/ibm-plex-sans/latin-700.css";
+import "@fontsource/ibm-plex-mono/latin-400.css";
+import "@fontsource/ibm-plex-mono/latin-500.css";
+import "@fontsource/ibm-plex-mono/latin-600.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Hermes3D",
   description: "Focused operator studio for the Hermes gateway.",
 };
-
-const display = Bebas_Neue({
-  variable: "--font-display",
-  weight: "400",
-  subsets: ["latin"],
-});
-
-const sans = IBM_Plex_Sans({
-  variable: "--font-sans",
-  weight: ["400", "500", "600", "700"],
-  subsets: ["latin"],
-});
-
-const mono = IBM_Plex_Mono({
-  variable: "--font-mono",
-  weight: ["400", "500", "600"],
-  subsets: ["latin"],
-});
 
 export default function RootLayout({
   children,
@@ -40,7 +31,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className={`${display.variable} ${sans.variable} ${mono.variable} antialiased`}>
+      <body className="antialiased">
         <main className="h-screen w-screen overflow-hidden bg-background">{children}</main>
       </body>
     </html>

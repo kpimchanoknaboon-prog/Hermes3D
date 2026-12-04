@@ -93,3 +93,12 @@ screenshots-*/
 # Bytecode from the bundled Python plugin.
 __pycache__/
 *.pyc
+*.blend1
+
+# Local backups and scratch folders
+*.bak
+*.bak-*
+.tmp-*/
+
+# QR images carry the Studio access key
+QR_*.png

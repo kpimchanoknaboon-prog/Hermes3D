@@ -1,23 +1,12 @@
 "use client";
 
-import {
-  type ReactNode,
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { handleOfficeSignal } from "@/features/retro-office/state/officeSignals";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageSquare, ChevronDown, ChevronLeft, ChevronRight, Mic } from "lucide-react";
+import { onHudPanelRequest, useEventConsoleShown } from "@/features/retro-office/state/hudMenu";
 import { RetroOffice3D } from "@/features/retro-office/RetroOffice3D";
 import type { OfficeAgent } from "@/features/retro-office/core/types";
-import { PixelOffice2D } from "@/features/pixel-office/PixelOffice2D";
-import {
-  resolveInitialOfficeRenderMode,
-  saveOfficeRenderMode,
-  type OfficeRenderMode,
-} from "@/features/office/renderMode";
 import { RunningAvatarLoader } from "@/features/agents/components/RunningAvatarLoader";
 import { GatewayConnectScreen } from "@/features/agents/components/GatewayConnectScreen";
 import { useAgentStore, type AgentState } from "@/features/agents/state/store";
@@ -32,14 +21,8 @@ import {
   createStudioSettingsCoordinator,
   type StudioSettingsLoadOptions,
 } from "@/lib/studio/coordinator";
-import {
-  resolveDeskAssignments,
-  resolveOfficePreferencePublic,
-} from "@/lib/studio/settings";
-import {
-  createGatewayAgent,
-  renameGatewayAgent,
-} from "@/lib/gateway/agentConfig";
+import { resolveDeskAssignments, resolveOfficePreferencePublic } from "@/lib/studio/settings";
+import { createGatewayAgent, renameGatewayAgent } from "@/lib/gateway/agentConfig";
 import {
   runStudioBootstrapLoadOperation,
   executeStudioBootstrapLoadCommands,
@@ -68,14 +51,8 @@ import {
   type RemoteAgentChatMessage,
 } from "@/features/office/components/RemoteAgentChatPanel";
 import { useOfficeFloorRuntimePersistence } from "@/features/office/hooks/useOfficeFloorRuntimePersistence";
-import {
-  type RuntimeAgentMessageMode,
-} from "@/lib/runtime/agentMessaging";
-import {
-  DEFAULT_ACTIVE_FLOOR_ID,
-  getOfficeFloor,
-  type FloorId,
-} from "@/lib/office/floors";
+import { type RuntimeAgentMessageMode } from "@/lib/runtime/agentMessaging";
+import { DEFAULT_ACTIVE_FLOOR_ID, getOfficeFloor, type FloorId } from "@/lib/office/floors";
 import {
   AgentEditorModal,
   type AgentEditorSection,
@@ -112,15 +89,9 @@ import {
   TRANSCRIPT_V2_ENABLED,
   logTranscriptDebugMetric,
 } from "@/features/agents/state/transcript";
-import {
-  buildGatewayModelChoices,
-  type GatewayModelChoice,
-} from "@/lib/gateway/models";
+import { buildGatewayModelChoices, type GatewayModelChoice } from "@/lib/gateway/models";
 import type { GatewayModelPolicySnapshot } from "@/lib/gateway/models";
-import {
-  createDefaultAgentAvatarProfile,
-  type AgentAvatarProfile,
-} from "@/lib/avatars/profile";
+import { createDefaultAgentAvatarProfile, type AgentAvatarProfile } from "@/lib/avatars/profile";
 import {
   createEmptyPersonalityDraft,
   serializePersonalityFiles,
@@ -128,10 +99,7 @@ import {
 } from "@/lib/agents/personalityBuilder";
 import { writeGatewayAgentFiles } from "@/lib/gateway/agentFiles";
 import { randomUUID } from "@/lib/uuid";
-import {
-  HQSidebar,
-  type HQSidebarTab,
-} from "@/features/office/components/HQSidebar";
+import { HQSidebar, type HQSidebarTab } from "@/features/office/components/HQSidebar";
 import { CompanyBuilderModal } from "@/features/company-builder/components/CompanyBuilderModal";
 import {
   buildGenerateCompanyPlanPrompt,
@@ -145,10 +113,7 @@ import {
   runHermesPlanningPrompt,
 } from "@/features/company-builder/operations/companyBuilderGateway";
 import { runCompanyBootstrapOperation } from "@/features/company-builder/operations/companyBootstrapOperation";
-import type {
-  CompanyBuilderInput,
-  CompanyBuilderPlan,
-} from "@/features/company-builder/types";
+import type { CompanyBuilderInput, CompanyBuilderPlan } from "@/features/company-builder/types";
 import { AnalyticsPanel } from "@/features/office/components/panels/AnalyticsPanel";
 import { HistoryPanel } from "@/features/office/components/panels/HistoryPanel";
 import { InboxPanel } from "@/features/office/components/panels/InboxPanel";
@@ -170,19 +135,14 @@ import { useOfficeSkillsMarketplace } from "@/features/office/hooks/useOfficeSki
 import { useOfficeStandupController } from "@/features/office/hooks/useOfficeStandupController";
 import { useRunLog } from "@/features/office/hooks/useRunLog";
 import { useTaskBoardController } from "@/features/office/tasks/useTaskBoardController";
-import {
-  OnboardingWizard,
-  useOnboardingState,
-} from "@/features/onboarding";
+import { OnboardingWizard, useOnboardingState } from "@/features/onboarding";
 import { useFinalizedAssistantReplyListener } from "@/hooks/useFinalizedAssistantReplyListener";
 import { useStudioOfficePreference } from "@/hooks/useStudioOfficePreference";
 import { isRemoteOfficeAgentId } from "@/features/retro-office/core/district";
 import { useStudioVoiceRepliesPreference } from "@/hooks/useStudioVoiceRepliesPreference";
-import {
-  useVoiceRecorder,
-  type VoiceSendPayload,
-} from "@/hooks/useVoiceRecorder";
+import { useVoiceRecorder, type VoiceSendPayload } from "@/hooks/useVoiceRecorder";
 import { useVoiceReplyPlayback } from "@/hooks/useVoiceReplyPlayback";
+import { agentSpeaksReplies } from "@/lib/voiceReply/voiceAgents";
 import {
   buildOfficeAnimationState,
   clearOfficeAnimationTriggerHold,
@@ -196,10 +156,7 @@ import { toOfficeSpeechFeedEvent } from "@/lib/office/officeSpeech";
 import { buildOfficeSkillTriggerHoldMaps } from "@/lib/office/places";
 import type { MockPhoneCallScenario } from "@/lib/office/call/types";
 import type { MockTextMessageScenario } from "@/lib/office/text/types";
-import {
-  buildOfficeDeskMonitor,
-  type OfficeDeskMonitor,
-} from "@/lib/office/deskMonitor";
+import { buildOfficeDeskMonitor, type OfficeDeskMonitor } from "@/lib/office/deskMonitor";
 import { deriveSkillReadinessState } from "@/lib/skills/presentation";
 import type { StandupAgentSnapshot } from "@/lib/office/standup/types";
 import type { SkillStatusEntry } from "@/lib/skills/types";
@@ -1017,6 +974,7 @@ export function OfficeScreen({
   const historyInFlightRef = useRef<Set<string>>(new Set());
   const lastTransportHistoryRefreshKeyRef = useRef<Record<string, string>>({});
   const [chatOpen, setChatOpen] = useState(false);
+  const eventConsoleShown = useEventConsoleShown();
   const [chatRosterCollapsed, setChatRosterCollapsed] = useState(false);
   const [selectedChatAgentId, setSelectedChatAgentId] = useState<string | null>(
     null,
@@ -1069,16 +1027,6 @@ export function OfficeScreen({
   const [gatewayModels, setGatewayModels] = useState<GatewayModelChoice[]>([]);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [marketplaceOpen, setMarketplaceOpen] = useState(false);
-  // Office renderer preference (3D immersive vs. 2D pixel). Resolved after
-  // mount so SSR markup stays deterministic.
-  const [officeRenderMode, setOfficeRenderMode] = useState<OfficeRenderMode>("3d");
-  useEffect(() => {
-    setOfficeRenderMode(resolveInitialOfficeRenderMode());
-  }, []);
-  const handleOfficeRenderModeChange = useCallback((mode: OfficeRenderMode) => {
-    saveOfficeRenderMode(mode);
-    setOfficeRenderMode(mode);
-  }, []);
   const [kanbanInstallPromptOpen, setKanbanInstallPromptOpen] = useState(false);
   const [kanbanInstallProgress, setKanbanInstallProgress] = useState<{
     active: boolean;
@@ -1102,6 +1050,19 @@ export function OfficeScreen({
   });
   const [activeSidebarTab, setActiveSidebarTab] =
     useState<HQSidebarTab>("inbox");
+  // Rows in the 3D office's "เมนู" open these panels (AO, 3 Dec 2026).
+  useEffect(
+    () =>
+      onHudPanelRequest((panel) => {
+        if (panel === "marketplace") {
+          setMarketplaceOpen(true);
+          return;
+        }
+        setActiveSidebarTab(panel === "analytics" ? "analytics" : "inbox");
+        setSidebarOpen(true);
+      }),
+    [],
+  );
   const pendingJukeboxCommandTimeoutsRef = useRef<
     Map<string, { requestKey: string; timeoutId: number }>
   >(new Map());
@@ -2624,6 +2585,7 @@ export function OfficeScreen({
     );
     const unsubscribeEvent = client.onEvent((event) => {
       lastGatewayActivityAtRef.current = Date.now();
+      handleOfficeSignal(event);
       setHermesLogEntries((previous) => {
         const next = [...previous, formatHermesEventLogEntry(event)];
         return next.slice(-MAX_HERMES_LOG_ENTRIES);
@@ -3908,8 +3870,9 @@ export function OfficeScreen({
     },
   });
 
-  useFinalizedAssistantReplyListener(state.agents, ({ text }) => {
+  useFinalizedAssistantReplyListener(state.agents, ({ agentId, text }) => {
     if (!voiceRepliesLoaded || !voiceRepliesEnabled) return;
+    if (!agentSpeaksReplies(state.agents.find((agent) => agent.agentId === agentId))) return;
     enqueueVoiceReply({
       text,
       provider: voiceRepliesPreference.provider,
@@ -4483,8 +4446,6 @@ export function OfficeScreen({
         <div className="pointer-events-auto absolute inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#120a05]/76 px-4 py-10">
           <div className="mb-10 w-full max-w-[860px] rounded-2xl border border-amber-900/55 bg-[#120a05]/98 p-3 shadow-2xl">
             <GatewayConnectScreen
-              renderMode={officeRenderMode}
-              onRenderModeChange={handleOfficeRenderModeChange}
               gatewayUrl={gatewayUrl}
               token={token}
               selectedAdapterType={selectedAdapterType}
@@ -4511,71 +4472,6 @@ export function OfficeScreen({
             HERMES3D
           </p>
         </div>
-        ) : officeRenderMode === "2d" ? (
-        <PixelOffice2D
-          agents={allVisibleAgents}
-          animationState={officeAnimationState}
-          streamingTextByAgentId={streamingTextByAgentId}
-          renderMode={officeRenderMode}
-          onRenderModeChange={handleOfficeRenderModeChange}
-          onAgentChatSelect={(agentId) => {
-            handleOpenAgentChat(agentId);
-          }}
-          onAddAgent={handleOpenCreateAgentWizard}
-          onAgentEdit={(agentId) => {
-            openAgentEditor(agentId, "avatar");
-          }}
-          onAgentDelete={(agentId) => {
-            void handleDeleteAgent(agentId);
-          }}
-          onJukeboxInteract={() => {
-            setJukeboxOpen(true);
-          }}
-          onKanbanInteract={() => {
-            setKanbanInstallPromptOpen(true);
-          }}
-          officeTitle={officeTitle}
-          officeTitleLoaded={officeTitleLoaded}
-          onOfficeTitleChange={setOfficeTitle}
-          gatewayStatus={status}
-          gatewayUrl={gatewayUrl}
-          gatewayToken={token}
-          selectedAdapterType={selectedAdapterType}
-          activeAdapterType={activeAdapterType}
-          onGatewayDisconnect={disconnect}
-          onGatewayConnect={() => void connect()}
-          onGatewayUrlChange={setGatewayUrl}
-          onGatewayTokenChange={setToken}
-          onGatewayAdapterTypeChange={setSelectedAdapterType}
-          onOpenOnboarding={handleOpenOnboarding}
-          remoteOfficeEnabled={remoteOfficeEnabled}
-          remoteOfficeSourceKind={remoteOfficeSourceKind}
-          remoteOfficeLabel={remoteOfficeLabel}
-          remoteOfficePresenceUrl={remoteOfficePresenceUrl}
-          remoteOfficeGatewayUrl={remoteOfficeGatewayUrl}
-          remoteOfficeTokenConfigured={remoteOfficeTokenConfigured}
-          onRemoteOfficeEnabledChange={setRemoteOfficeEnabled}
-          onRemoteOfficeSourceKindChange={setRemoteOfficeSourceKind}
-          onRemoteOfficeLabelChange={setRemoteOfficeLabel}
-          onRemoteOfficePresenceUrlChange={setRemoteOfficePresenceUrl}
-          onRemoteOfficeGatewayUrlChange={setRemoteOfficeGatewayUrl}
-          onRemoteOfficeTokenChange={setRemoteOfficeToken}
-          voiceRepliesEnabled={voiceRepliesEnabled}
-          voiceRepliesVoiceId={voiceRepliesVoiceId}
-          voiceRepliesSpeed={voiceRepliesSpeed}
-          voiceRepliesLoaded={voiceRepliesLoaded}
-          onVoiceRepliesToggle={setVoiceRepliesEnabled}
-          onVoiceRepliesVoiceChange={setVoiceRepliesVoiceId}
-          onVoiceRepliesSpeedChange={setVoiceRepliesSpeed}
-          onVoiceRepliesPreview={(voiceId, voiceName) => {
-            void previewVoiceReply({
-              text: `Hi, how can I help you? My name is ${voiceName}.`,
-              provider: voiceRepliesPreference.provider,
-              voiceId,
-              speed: voiceRepliesSpeed,
-            });
-          }}
-        />
         ) : (
         <RetroOffice3D
           agents={allVisibleAgents}
@@ -4644,8 +4540,6 @@ export function OfficeScreen({
           onGatewayTokenChange={setToken}
           onGatewayAdapterTypeChange={setSelectedAdapterType}
           onOpenOnboarding={handleOpenOnboarding}
-          renderMode={officeRenderMode}
-          onRenderModeChange={handleOfficeRenderModeChange}
           feedEvents={feedEvents}
           gatewayStatus={status}
           runCountByAgentId={runCountByAgentId}
@@ -4869,7 +4763,7 @@ export function OfficeScreen({
         </div>
       ) : null}
 
-      {!debugEnabled ? (
+      {!debugEnabled && sidebarOpen ? (
         <HQSidebar
           open={sidebarOpen}
           activeTab={activeSidebarTab}
@@ -4994,10 +4888,10 @@ export function OfficeScreen({
         />
       ) : null}
 
-      {showHermesConsole ? (
+      {showHermesConsole && eventConsoleShown ? (
         <section className="pointer-events-auto fixed bottom-3 left-3 z-30 flex w-[520px] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded border border-cyan-500/25 bg-black/78 shadow-2xl backdrop-blur">
           <div className="flex items-center justify-between border-b border-cyan-500/15 px-3 py-2 font-mono text-[11px] uppercase tracking-[0.18em] text-cyan-200/80">
-            <span>Agent Event Console</span>
+            <span>บันทึกเหตุการณ์</span>
             <div className="flex items-center gap-2">
               <span className="text-[10px] text-cyan-100/45">
                 agents {state.agents.length} | events{" "}
@@ -5433,7 +5327,7 @@ export function OfficeScreen({
                 />
               ) : (
                 <div className="flex flex-1 items-center justify-center font-mono text-[12px] text-white/30">
-                  Select an agent to chat.
+                  เลือกตัวละครที่จะคุยด้วย
                 </div>
               )}
             </div>
@@ -5448,12 +5342,12 @@ export function OfficeScreen({
           {chatOpen ? (
             <>
               <ChevronDown className="h-3.5 w-3.5" />
-              <span>HIDE CHAT</span>
+              <span>ซ่อนแชท</span>
             </>
           ) : (
             <>
               <MessageSquare className="h-3.5 w-3.5" />
-              <span>CHAT</span>
+              <span>แชท</span>
               {runningCount > 0 ? (
                 <span className="rounded bg-amber-500/20 px-1 text-[10px] text-amber-400">
                   {runningCount}

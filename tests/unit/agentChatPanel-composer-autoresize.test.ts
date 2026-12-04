@@ -113,13 +113,13 @@ describe("AgentChatPanel composer autoresize", () => {
 
     render(createElement(Harness));
 
-    const textarea = screen.getByPlaceholderText("type a message") as HTMLTextAreaElement;
+    const textarea = screen.getByPlaceholderText("พิมพ์ข้อความ…") as HTMLTextAreaElement;
 
     await waitFor(() => {
       expect(textarea.style.height).toBe("200px");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(screen.getByRole("button", { name: "ส่ง" }));
 
     await waitFor(() => {
       expect(textarea.value).toBe("");

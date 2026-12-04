@@ -964,12 +964,12 @@ const AgentChatComposer = memo(function AgentChatComposer({
   const voiceDisabled = voiceRecording ? false : !voiceEnabled || !voiceSupported || !canSend || voiceBusy;
   const voiceLabel =
     voiceState === "recording"
-      ? "Stop"
+      ? "หยุดอัด"
       : voiceState === "transcribing"
         ? "..."
         : voiceState === "requesting"
-          ? "Mic..."
-          : "Mic";
+          ? "ไมค์…"
+          : "พูด";
   const voiceStatusText =
     voiceState === "recording"
       ? "Recording. Tap stop to send."
@@ -1131,7 +1131,7 @@ const AgentChatComposer = memo(function AgentChatComposer({
                 disabled
                 className="invisible rounded-md border border-border/70 bg-surface-3 px-3 py-2 font-mono text-[12px] font-medium tracking-[0.02em] text-foreground"
               >
-                {stopBusy ? "Stopping" : "Stop"}
+                {stopBusy ? "กำลังหยุด" : "หยุด"}
               </button>
             ) : null}
             <button
@@ -1209,7 +1209,7 @@ const AgentChatComposer = memo(function AgentChatComposer({
             className="chat-composer-input min-h-[64px] flex-1 resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-6 text-foreground outline-none shadow-none transition placeholder:text-muted-foreground/65 focus:outline-none focus-visible:outline-none focus-visible:ring-0"
             onChange={onChange}
             onKeyDown={onKeyDown}
-            placeholder="type a message"
+            placeholder="พิมพ์ข้อความ…"
           />
           <button
             className="rounded-md border border-border/70 bg-surface-3 px-2.5 py-2 font-mono text-[11px] font-medium tracking-[0.02em] text-white transition hover:bg-surface-2 hover:text-white disabled:cursor-not-allowed disabled:border-border/30 disabled:bg-muted/20 disabled:text-muted-foreground"
@@ -1217,11 +1217,11 @@ const AgentChatComposer = memo(function AgentChatComposer({
             onClick={() => attachmentInputRef.current?.click()}
             disabled={!canSend}
             aria-label="Attach files"
-            title="Attach files"
+            title="แนบไฟล์"
           >
             <span className="inline-flex items-center gap-1.5">
               <Paperclip className="h-3.5 w-3.5" />
-              <span>Attach</span>
+              <span>แนบไฟล์</span>
             </span>
           </button>
           {voiceEnabled ? (
@@ -1263,7 +1263,7 @@ const AgentChatComposer = memo(function AgentChatComposer({
             onClick={onSend}
             disabled={sendDisabled}
           >
-            Send
+            ส่ง
           </button>
         </div>
       </div>
@@ -1752,13 +1752,13 @@ export const AgentChatPanel = ({
               type="button"
               data-testid="agent-new-session-toggle"
               aria-label="Start new session"
-              title="Start new session"
+              title="เริ่มแชทใหม่"
               onClick={() => {
                 void handleNewSession();
               }}
               disabled={newSessionDisabled}
             >
-              {newSessionBusy ? "Starting..." : "New session"}
+              {newSessionBusy ? "กำลังเริ่ม…" : "เริ่มแชทใหม่"}
             </button>
           </div>
         </div>

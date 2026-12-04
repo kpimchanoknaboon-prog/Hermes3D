@@ -18,11 +18,9 @@ import {
   hasQaLabMigrationApplied,
   hasSmsBoothMigrationApplied,
   hasServerRoomMigrationApplied,
+  hasZoneLayoutMigrationApplied,
 } from "@/features/retro-office/core/persistence";
-import type {
-  FurnitureItem,
-  FurnitureSeed,
-} from "@/features/retro-office/core/types";
+import type { FurnitureItem, FurnitureSeed } from "@/features/retro-office/core/types";
 
 export type OfficeLayoutPreset = "office" | "lobby";
 
@@ -797,4 +795,76 @@ export const ensureOfficeQaLab = (items: FurnitureItem[]): FurnitureItem[] => {
     ...items,
     ...DEFAULT_QA_LAB_ITEMS.map((item) => ({ ...item, _uid: nextUid() })),
   ];
+};
+
+/**
+ * Zone layout v1 (approved by AO, 30 Nov 2026): tidy items into zones and add
+ * low partitions around them. Only moves items that are still where the old
+ * default put them, and never removes anything. Runs once per namespace.
+ */
+const ZONE_MOVES: [string, number, number, number, number][] = [
+  ["atm", 430, 210, 1062, 262],
+  ["water_cooler", 860, 240, 826, 168],
+  ["jukebox", 20, 380, 1080, 462],
+  ["couch", 390, 630, 780, 640],
+  ["plant", 450, 450, 836, 300],
+  ["lamp", 430, 100, 222, 236],
+];
+/** Desk rows move closer together; each desk's chair/computer/etc. go with it. */
+const ZONE_DESK_ROWS: Record<number, number> = { 300: 320, 500: 450 };
+const DESK_SATELLITES = new Set(["chair", "computer", "keyboard", "mouse", "trash", "mug"]);
+/** [x1, y1, x2, y2] partition lines; gaps between them are walkways. */
+const ZONE_PARTITIONS: [number, number, number, number][] = [
+  [0, 272, 95, 272], [165, 272, 250, 272],
+  [445, 276, 590, 276], [670, 276, 800, 276],
+  [80, 528, 290, 528], [370, 528, 590, 528], [670, 528, 800, 528],
+  [806, 276, 806, 370], [806, 440, 806, 528],
+  [196, 312, 196, 368], [396, 312, 396, 368], [596, 312, 596, 368],
+  [196, 442, 196, 498], [396, 442, 396, 498], [596, 442, 596, 498],
+  [780, 238, 870, 238], [945, 238, 1030, 238],
+  [856, 300, 856, 395], [856, 465, 856, 540],
+  [740, 556, 880, 556], [950, 556, 1126, 556],
+];
+const PARTITION_THICKNESS = 6;
+
+export const ensureOfficeZoneLayout = (
+  items: FurnitureItem[],
+  namespace = "default",
+): FurnitureItem[] => {
+  if (hasZoneLayoutMigrationApplied(namespace)) return items;
+  if (items.some((item) => item.type === "partition")) return items;
+  const at = (item: FurnitureItem, x: number, y: number) =>
+    Math.round(item.x) === x && Math.round(item.y) === y;
+  const desks = items.filter(
+    (item) => item.type === "desk_cubicle" && ZONE_DESK_ROWS[Math.round(item.y)] !== undefined,
+  );
+  const deskShift = (item: FurnitureItem): number | null => {
+    if (!DESK_SATELLITES.has(item.type)) return null;
+    for (const desk of desks) {
+      if (
+        item.x >= desk.x - 10 &&
+        item.x <= desk.x + 90 &&
+        item.y >= desk.y - 22 &&
+        item.y <= desk.y + 12
+      ) {
+        return ZONE_DESK_ROWS[Math.round(desk.y)] - Math.round(desk.y);
+      }
+    }
+    return null;
+  };
+  const moved = items.map((item) => {
+    const move = ZONE_MOVES.find(([type, fx, fy]) => item.type === type && at(item, fx, fy));
+    if (move) return { ...item, x: move[3], y: move[4] };
+    if (item.type === "desk_cubicle" && desks.includes(item)) {
+      return { ...item, y: ZONE_DESK_ROWS[Math.round(item.y)] };
+    }
+    const shift = deskShift(item);
+    return shift === null ? item : { ...item, y: item.y + shift };
+  });
+  const partitions: FurnitureItem[] = ZONE_PARTITIONS.map(([x1, y1, x2, y2]) =>
+    y1 === y2
+      ? { type: "partition", x: x1, y: y1 - PARTITION_THICKNESS / 2, w: x2 - x1, h: PARTITION_THICKNESS, _uid: nextUid() }
+      : { type: "partition", x: x1 - PARTITION_THICKNESS / 2, y: y1, w: PARTITION_THICKNESS, h: y2 - y1, _uid: nextUid() },
+  );
+  return [...moved, ...partitions];
 };

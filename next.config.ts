@@ -24,11 +24,13 @@ const securityHeaders = [
       // connect-src is intentionally broad: gateway URLs are user-configured
       // at runtime and cannot be enumerated at build time.
       // Restrict further when a fixed deployment target is known.
-      "connect-src 'self' ws: wss: http: https:",
+      "connect-src 'self' blob: data: ws: wss: http: https:",
       "media-src 'self' blob: data: http: https:",
       "worker-src 'self' blob:",
       "object-src 'none'",
-      "upgrade-insecure-requests",
+      // No "upgrade-insecure-requests": the office is served over plain http
+      // on the home WiFi (phone at http://<pc-ip>:3000), and that directive
+      // makes the phone fetch every script/CSS over https, which breaks the page.
     ].join("; "),
   },
   {
@@ -61,6 +63,9 @@ if (process.env.NODE_ENV === "production") {
 }
 
 const nextConfig: NextConfig = {
+  // rebuild-office.ps1 builds into a side folder (NEXT_DIST_DIR) while the
+  // live server keeps serving .next, then swaps the folders in a few seconds.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   turbopack: {
     root: path.resolve(__dirname),
   },

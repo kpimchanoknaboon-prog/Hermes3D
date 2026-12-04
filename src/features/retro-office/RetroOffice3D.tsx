@@ -1,12 +1,28 @@
 "use client";
 
+import { AgentActionMenu } from "@/features/retro-office/objects/agentActionMenu";
 import {
+  requestHudPanel,
+  setEventConsoleShown,
+  setHudMenuOpen,
+  useEventConsoleShown,
+  useHudMenuOpen,
+} from "@/features/retro-office/state/hudMenu";
+import {
+  BarChart3,
+  ClipboardList,
+  LayoutDashboard,
+  Store,
+  Footprints,
+  Menu as MenuIcon,
+  Moon,
+  Newspaper,
+  ScrollText,
+  Sun,
   Pencil,
   Check,
   Map as MapIcon,
-  Maximize,
   Monitor,
-  Armchair,
   Settings2,
   Camera,
   UserPlus,
@@ -28,7 +44,6 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { SettingsPanel } from "@/features/office/components/panels/SettingsPanel";
-import type { OfficeRenderMode } from "@/features/office/renderMode";
 import { AtmImmersiveScreen } from "@/features/office/screens/AtmImmersiveScreen";
 import { GithubImmersiveScreen } from "@/features/office/screens/GithubImmersiveScreen";
 import { KanbanImmersiveScreen } from "@/features/office/screens/KanbanImmersiveScreen";
@@ -53,10 +68,7 @@ import type { OfficeAnimationState } from "@/lib/office/eventTriggers";
 import type { StandupMeeting } from "@/lib/office/standup/types";
 import type { SkillStatusEntry } from "@/lib/skills/types";
 import type { StudioGatewayAdapterType } from "@/lib/studio/settings";
-import type {
-  TaskBoardCard,
-  TaskBoardStatus,
-} from "@/features/office/tasks/types";
+import type { TaskBoardCard, TaskBoardStatus } from "@/features/office/tasks/types";
 import { extractSpeechImage } from "@/lib/text/speech-image";
 import { MonitorImmersiveContent as MonitorImmersiveOverlay } from "@/features/retro-office/overlays/MonitorImmersiveContent";
 import {
@@ -81,6 +93,7 @@ import {
   ensureOfficeAtm,
   ensureOfficeGymRoom,
   ensureOfficeKanbanBoard,
+  ensureOfficeZoneLayout,
   ensureOfficePhoneBooth,
   ensureOfficePingPongTable,
   ensureOfficeQaLab,
@@ -120,24 +133,32 @@ import {
   astar,
   buildNavGrid,
   getDeskLocations,
-  getGymWorkoutLocations,
-  getJanitorCleaningStops,
-  getMeetingSeatLocations,
-  getQaLabStations,
   GYM_DEFAULT_TARGET,
   isNavAreaFree,
-  MEETING_OVERFLOW_LOCATIONS,
+  isNavPointFree,
   QA_LAB_DEFAULT_TARGET,
   resolveDeskIndexForItem,
-  resolveGymRoute,
-  resolvePhoneBoothRoute,
+  resolveGymRoute as baseResolveGymRoute,
+  resolvePhoneBoothRoute as baseResolvePhoneBoothRoute,
   resolvePingPongTargets,
-  resolveQaLabRoute,
-  resolveSmsBoothRoute,
-  resolveServerRoomRoute,
+  resolveQaLabRoute as baseResolveQaLabRoute,
+  resolveSmsBoothRoute as baseResolveSmsBoothRoute,
+  resolveServerRoomRoute as baseResolveServerRoomRoute,
   ROAM_POINTS,
-  SERVER_ROOM_TARGET,
 } from "@/features/retro-office/core/navigation";
+import {
+  isSkyVaultSpot,
+  SKY_GYM_LOCATIONS,
+  SKY_JANITOR_GATE,
+  SKY_JANITOR_STOPS,
+  SKY_MEETING_SEATS,
+  SKY_QA_STATIONS,
+  skyGymRoute,
+  skyPhoneBoothRoute,
+  skyQaLabRoute,
+  skyServerRoute,
+  skySmsBoothRoute,
+} from "@/features/retro-office/core/skyPlaces";
 import {
   computeConversationSlots,
   CONVERSATION_EN_ROUTE_GRACE_MS,
@@ -156,10 +177,48 @@ import {
   speechTurnDurationMs,
   type SpeechTurn,
 } from "@/features/retro-office/core/speechTurns";
+import {
+  agentTeamColour,
+  resolveAgentGlbBody,
+} from "@/features/retro-office/objects/agentGlbBodies";
+import { RETIRED_DECOR_TYPES } from "@/features/retro-office/core/officeStyle";
+import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
+import {
+  buildSkyDeskFurniture,
+  pickSkyLandmarkPoint,
+  skeldDeskFacing,
+  SKY_CAMERA_TARGET,
+  SKY_OVERVIEW_ZOOM,
+} from "@/features/retro-office/core/skyStation";
+import {
+  getLoftIslandVersion,
+  isLoftIslandReady,
+  pickLoftRoamPoint,
+  pickLoftSpawnPoint,
+  snapToLoftIsland,
+} from "@/features/retro-office/core/loftIsland";
+import {
+  MorningBriefPanel,
+  useMorningBrief,
+} from "@/features/retro-office/components/MorningBrief";
+import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/systems/loftHuddle";
+import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
+import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
+import { SkyPlaceMagic } from "@/features/retro-office/objects/skyPlaceMagic";
+import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
+import {
+  LoftCameraBar,
+  SkeldCredits,
+  LoftCameraDirector,
+  getLoftFollowedAgentId,
+  followLoftAgentFromView,
+  returnToSavedLoftView,
+} from "@/features/retro-office/systems/loftCamera";
 import { ConversationChatterAudio } from "@/features/retro-office/systems/conversationChatterAudio";
 import {
   loadFurniture,
   markAtmMigrationApplied,
+  markZoneLayoutMigrationApplied,
   markGymRoomMigrationApplied,
   markPhoneBoothMigrationApplied,
   markQaLabMigrationApplied,
@@ -178,7 +237,6 @@ import type {
 import type { NavGrid } from "@/features/retro-office/core/navigation";
 import type { OfficeLayoutSnapshot } from "@/lib/office/layoutSnapshot";
 import { AgentModel as AgentObjectModel } from "@/features/retro-office/objects/agents";
-import { JukeboxModel as InteractiveJukeboxModel } from "@/features/retro-office/objects/Jukebox";
 import {
   FurnitureModel as GenericFurnitureModel,
   InstancedFurnitureItems as InstancedFurnitureItemsModel,
@@ -221,22 +279,16 @@ import {
   RoundTableModel as PrimitiveRoundTableModel,
   TrashCanModel as PrimitiveTrashCanModel,
   WallSegmentModel as PrimitiveWallSegmentModel,
+  PartitionModel as PrimitivePartitionModel,
 } from "@/features/retro-office/objects/primitives";
+import { FloorAndWalls as SceneFloorAndWalls } from "@/features/retro-office/scene/environment";
 import {
-  FloorAndWalls as SceneFloorAndWalls,
-  WallPictures as SceneWallPictures,
-} from "@/features/retro-office/scene/environment";
-import {
-  CAMERA_PRESETS as CAMERA_PRESET_MAP,
   CameraAnimator as CameraPresetAnimator,
   computeOverviewCameraPosition,
   FollowCamController as FollowCamSystem,
   SCENE_CAMERA_FOV,
 } from "@/features/retro-office/systems/cameraLighting";
-import {
-  SceneAtmosphere,
-  ScenePostFx,
-} from "@/features/retro-office/systems/atmosphere";
+import { ScenePostFx } from "@/features/retro-office/systems/atmosphere";
 import {
   getGraphicsQualityConfig,
   isSoftwareWebGLRenderer,
@@ -245,6 +297,7 @@ import {
   saveGraphicsQuality,
   type GraphicsQuality,
 } from "@/features/retro-office/core/graphicsQuality";
+import { crewPortraitDataUrl } from "@/lib/avatars/crewPortrait";
 import { SceneErrorBoundary } from "@/features/retro-office/systems/SceneErrorBoundary";
 import {
   FloorRaycaster as SceneFloorRaycaster,
@@ -258,6 +311,44 @@ import {
   TrailSystem as AgentTrailSystem,
 } from "@/features/retro-office/systems/visualSystems";
 import type { OfficeCleaningCue } from "@/lib/office/janitorReset";
+
+// Sky Station: agents go straight to the magical equipment on the islands
+// (core/skyPlaces.ts) instead of the classic office's rooms and doors.
+// The top-right menu (AO, 3 Dec 2026): Thai labels, one look for every row.
+const HUD_ITEM =
+  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-white/85 transition-colors hover:bg-white/10 hover:text-white";
+const HUD_ICON = "shrink-0 text-white/55";
+const HUD_PILL =
+  "flex h-8 items-center rounded-lg border border-white/10 bg-[#15171b]/85 px-3 text-[12px] text-white/80 backdrop-blur-sm hover:text-white";
+// Names of the Skeld's computers, in SKELD_DESK_SEATS order.
+const SKELD_COMPUTER_NAMES = ["Admin จอซ้าย", "Admin จอกลาง", "Admin จอขวา", "Navigation", "Security"];
+function HudSwitch({ on }: { on: boolean }) {
+  return (
+    <span
+      className={`ml-auto flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors ${
+        on ? "bg-emerald-400/80" : "bg-white/15"
+      }`}
+    >
+      <span className={`h-3 w-3 rounded-full bg-white transition-transform ${on ? "translate-x-3" : ""}`} />
+    </span>
+  );
+}
+
+const resolveServerRoomRoute: typeof baseResolveServerRoomRoute = () => skyServerRoute();
+const resolvePhoneBoothRoute: typeof baseResolvePhoneBoothRoute = () => skyPhoneBoothRoute();
+const resolveSmsBoothRoute: typeof baseResolveSmsBoothRoute = () => skySmsBoothRoute();
+const resolveGymRoute: typeof baseResolveGymRoute = (_x, _y, target) =>
+  skyGymRoute(target ?? SKY_GYM_LOCATIONS[0]);
+const resolveQaLabRoute: typeof baseResolveQaLabRoute = (_x, _y, target) =>
+  skyQaLabRoute(target ?? SKY_QA_STATIONS[0]);
+const SERVER_ROOM_TARGET = {
+  x: skyServerRoute().targetX,
+  y: skyServerRoute().targetY,
+  facing: skyServerRoute().facing,
+};
+/** Gym trips train in the rune ring, except at the memory chest: there they stand. */
+const gymPoseAt = (x: number, y: number) =>
+  isSkyVaultSpot(x, y) ? ("standing" as const) : ("working_out" as const);
 
 type OfficeDeskMonitorMap = Record<string, OfficeDeskMonitor>;
 type RenderAgentUiSnapshot = Pick<
@@ -348,6 +439,12 @@ const PALETTE: PaletteEntry[] = [
     defaults: { w: 80, h: WALL_THICKNESS },
   },
   {
+    type: "partition",
+    label: "Partition",
+    icon: "🧱",
+    defaults: { w: 80, h: 6 },
+  },
+  {
     type: "door",
     label: "Door",
     icon: "🚪",
@@ -407,6 +504,15 @@ const PALETTE: PaletteEntry[] = [
   { type: "coffee_machine", label: "Coffee", icon: "☕", defaults: {} },
   { type: "fridge", label: "Fridge", icon: "🧊", defaults: { w: 40, h: 80 } },
   { type: "water_cooler", label: "Water", icon: "💧", defaults: {} },
+  { type: "rug_round", label: "Round Rug", icon: "⭕", defaults: {} },
+  { type: "fire_extinguisher", label: "Extinguisher", icon: "🧯", defaults: {} },
+  { type: "cardboard_boxes", label: "Boxes", icon: "📦", defaults: {} },
+  { type: "coat_rack", label: "Coat Rack", icon: "🧥", defaults: {} },
+  { type: "file_cabinet", label: "File Cabinet", icon: "🗄️", defaults: {} },
+  { type: "wall_art_a", label: "Wall Art 1", icon: "🖼️", defaults: { elevation: 0.55 } },
+  { type: "wall_art_b", label: "Wall Art 2", icon: "🖼️", defaults: { elevation: 0.55 } },
+  { type: "wall_art_c", label: "Wall Art 3", icon: "🖼️", defaults: { elevation: 0.55 } },
+  { type: "window_blinds", label: "Window", icon: "🪟", defaults: { elevation: 0.35 } },
   { type: "atm", label: "ATM", icon: "🏧", defaults: { facing: 270 } },
   { type: "jukebox", label: "Jukebox", icon: "🎵", defaults: { facing: 0 } },
   {
@@ -498,7 +604,18 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
       {furniture.map((item) =>
         item.type === "wall" ||
         item.type === "desk_cubicle" ||
-        item.type === "chair" ? null : item.type === "door" ? (
+        item.type === "chair" ? null : item.type === "partition" ? (
+          <PrimitivePartitionModel
+            key={item._uid}
+            item={item}
+            isSelected={false}
+            isHovered={false}
+            editMode={false}
+            onPointerDown={NOOP_FURNITURE_UID_HANDLER}
+            onPointerOver={NOOP_FURNITURE_UID_HANDLER}
+            onPointerOut={NOOP_FURNITURE_HANDLER}
+          />
+        ) : item.type === "door" ? (
           <PrimitiveDoorModel
             key={item._uid}
             item={item}
@@ -910,6 +1027,7 @@ function useAgentTick(
   conversationExpiryRef: React.RefObject<Map<string, number>> | null = null,
 ) {
   const renderAgentsRef = useRef<RenderAgent[]>([]);
+  const loftHuddleRef = useRef(createLoftHuddleState());
   const renderAgentLookupRef = useRef<Map<string, RenderAgent>>(new Map());
   const deskByAgentRef = useRef<Map<string, number>>(new Map());
   const gymByAgentRef = useRef<Map<string, number>>(new Map());
@@ -921,12 +1039,19 @@ function useAgentTick(
   // Nav grid is rebuilt lazily whenever the furniture array reference changes.
   const navGridRef = useRef<NavGrid | null>(null);
   const gridSourceRef = useRef<FurnitureItem[]>([]);
+  const gridIslandVersionRef = useRef(-1);
 
   const getNavGrid = useCallback((): NavGrid => {
     const furniture = furnitureRef.current ?? [];
-    if (navGridRef.current === null || gridSourceRef.current !== furniture) {
+    const islandVersion = getLoftIslandVersion();
+    if (
+      navGridRef.current === null ||
+      gridSourceRef.current !== furniture ||
+      gridIslandVersionRef.current !== islandVersion
+    ) {
       navGridRef.current = buildNavGrid(furniture);
       gridSourceRef.current = furniture;
+      gridIslandVersionRef.current = islandVersion;
     }
     return navGridRef.current;
   }, [furnitureRef]);
@@ -936,7 +1061,13 @@ function useAgentTick(
       astar(fx, fy, tx, ty, getNavGrid()),
     [getNavGrid],
   );
-  const pickRoamPoint = useCallback((agentId: string) => {
+  const pickRoamPoint = useCallback((agentId: string, fromX = 0, fromY = 0) => {
+    {
+      // Sky Station: half the walks go to see a landmark (windmill, tower...).
+      if (Math.random() < 0.5) return pickSkyLandmarkPoint();
+      const point = pickLoftRoamPoint(fromX, fromY);
+      if (point) return point;
+    }
     if (isRemoteOfficeAgentId(agentId)) {
       return REMOTE_ROAM_POINTS[
         Math.floor(Math.random() * REMOTE_ROAM_POINTS.length)
@@ -945,6 +1076,10 @@ function useAgentTick(
     return ROAM_POINTS[Math.floor(Math.random() * ROAM_POINTS.length)];
   }, []);
   const pickSpawnPoint = useCallback((agentId: string) => {
+    {
+      const point = pickLoftSpawnPoint();
+      if (point) return point;
+    }
     if (isRemoteOfficeAgentId(agentId)) {
       return REMOTE_ROAM_POINTS[
         Math.floor(Math.random() * REMOTE_ROAM_POINTS.length)
@@ -989,7 +1124,7 @@ function useAgentTick(
     (agentId: string) => {
       const participantOrder = standupMeeting?.participantOrder ?? [];
       const targetIndex = participantOrder.indexOf(agentId);
-      const seats = [...meetingSeatLocations, ...MEETING_OVERFLOW_LOCATIONS];
+      const seats = meetingSeatLocations;
       const fallbackSeat = seats[0] ?? { x: 145, y: 118, facing: Math.PI };
       if (targetIndex < 0) return fallbackSeat;
       return seats[targetIndex] ?? fallbackSeat;
@@ -1120,12 +1255,25 @@ function useAgentTick(
         );
         nextQaRef.current += 1;
       }
-      const explicitDeskHold = Boolean(deskHoldByAgentId[agent.id]);
-      const explicitGymHold = Boolean(gymHoldByAgentId[agent.id]);
-      const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]);
-      const explicitPhoneBoothHold = Boolean(phoneBoothHoldByAgentId[agent.id]);
-      const explicitQaHold = Boolean(qaHoldByAgentId[agent.id]);
-      const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]);
+      // Test switch (Sky Station): window.__skyDeskTest = true sends everyone to a desk.
+      // Test switches (Sky Station): window.__skyDeskTest = true sends everyone
+      // to a desk; window.__skyHoldTest = { agentId: "gym" | "qa" | "server" |
+      // "phone" | "sms" | "desk" } sends one agent to that equipment.
+      const skyTest = (globalThis as { __skyHoldTest?: Record<string, string> }).__skyHoldTest?.[agent.id];
+      const explicitDeskHold =
+        Boolean(deskHoldByAgentId[agent.id]) ||
+        skyTest === "desk" ||
+        ((globalThis as { __skyDeskTest?: boolean }).__skyDeskTest === true);
+      // Loft has no gym or QA lab (compact office), so those trips are skipped
+      // there; Sky Station has them as magical equipment on the islands.
+      const explicitGymHold =
+        (Boolean(gymHoldByAgentId[agent.id]) || skyTest === "gym");
+      const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]) || skyTest === "sms";
+      const explicitPhoneBoothHold =
+        Boolean(phoneBoothHoldByAgentId[agent.id]) || skyTest === "phone";
+      const explicitQaHold =
+        (Boolean(qaHoldByAgentId[agent.id]) || skyTest === "qa");
+      const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]) || skyTest === "server";
       if (
         explicitGymHold &&
         gymWorkoutLocations.length > 0 &&
@@ -1261,7 +1409,9 @@ function useAgentTick(
               existing.x - meetingTarget.x,
               existing.y - meetingTarget.y,
             ) < 15
-              ? "sitting"
+              ? skeldDeskFacing(existing.x, existing.y) === null
+                ? "standing"
+                : "sitting"
               : "walking";
           ns.facing = meetingTarget.facing;
         } else if (conversationMembership && conversationSlot) {
@@ -1364,7 +1514,7 @@ function useAgentTick(
               existing.y - gymRoute.targetY,
             ) < 15
               ? gymRoute.stage === "workout"
-                ? "working_out"
+                ? gymPoseAt(gymRoute.targetX, gymRoute.targetY)
                 : "standing"
               : "walking";
           ns.facing = gymRoute.facing;
@@ -1574,7 +1724,9 @@ function useAgentTick(
             ns.path = planPath(existing.x, existing.y, deskPos.x, deskPos.y);
           ns.state =
             Math.hypot(existing.x - deskPos.x, existing.y - deskPos.y) < 15
-              ? "sitting"
+              ? skeldDeskFacing(existing.x, existing.y) === null
+                ? "standing"
+                : "sitting"
               : "walking";
         } else if (effectiveStatus === "working") {
           ns.pingPongUntil = undefined;
@@ -1774,7 +1926,7 @@ function useAgentTick(
             ns.qaLabStage = undefined;
             ns.qaLabStationType = undefined;
             ns.workoutStyle = undefined;
-            const r = pickRoamPoint(agent.id);
+            const r = pickRoamPoint(agent.id, existing.x, existing.y);
             ns.targetX = r.x;
             ns.targetY = r.y;
             ns.path = planPath(existing.x, existing.y, r.x, r.y);
@@ -1935,9 +2087,32 @@ function useAgentTick(
   ]);
 
   // Tick called each frame — follows A* waypoints, no React state.
+  const islandSnapVersionRef = useRef(0);
   const tick = () => {
     const grid = getNavGrid();
     const now = Date.now();
+    // Loft: agents placed before the island model loaded stand in the air;
+    // once it is measured, move each onto the nearest hill top and re-plan.
+    if (isLoftIslandReady()) {
+      const islandVersion = getLoftIslandVersion();
+      if (islandSnapVersionRef.current !== islandVersion) {
+        islandSnapVersionRef.current = islandVersion;
+        renderAgentsRef.current = renderAgentsRef.current.map((agent) => {
+          const spot = isNavPointFree(grid, agent.x, agent.y)
+            ? { x: agent.x, y: agent.y }
+            : (pickLoftSpawnPoint() ?? snapToLoftIsland(agent.x, agent.y));
+          return {
+            ...agent,
+            x: spot.x,
+            y: spot.y,
+            targetX: spot.x,
+            targetY: spot.y,
+            path: [],
+            state: agent.state === "walking" ? "standing" : agent.state,
+          } as RenderAgent;
+        });
+      }
+    }
     const furnitureItems = furnitureRef.current ?? [];
     const smsBoothItem =
       furnitureItems.find((item) => item.type === "sms_booth") ?? null;
@@ -2098,7 +2273,9 @@ function useAgentTick(
           frame: agent.frame + 1,
         };
       }
-      const baseSpeed = agent.walkSpeed ?? WALK_SPEED;
+      const baseSpeed =
+        (agent.walkSpeed ?? WALK_SPEED) *
+        (resolveAgentGlbBody(agent.name)?.speedMultiplier ?? 1);
       const speed =
         agent.status === "working" && agent.state !== "sitting"
           ? baseSpeed * WORKING_WALK_SPEED_MULTIPLIER
@@ -2346,7 +2523,7 @@ function useAgentTick(
                   : agent.interactionTarget === "server_room"
                     ? "standing"
                     : agent.interactionTarget === "gym"
-                      ? "working_out"
+                      ? gymPoseAt(agent.targetX, agent.targetY)
                       : agent.interactionTarget === "qa_lab"
                         ? "standing"
                         : "sitting";
@@ -2362,6 +2539,13 @@ function useAgentTick(
               nf = agent.facing;
             } else if (agent.interactionTarget === "meeting_room") {
               nf = agent.facing;
+            } else if (ns === "sitting") {
+              // The Skeld: face the map's own computer at that seat. Away
+              // from a chair (stopped short, or a target with no seat) the
+              // crewmate stands, never sits on the floor (AO, 3 Dec 2026).
+              const facing = skeldDeskFacing(nx, ny);
+              if (facing === null) ns = "standing";
+              nf = facing ?? agent.facing;
             }
           } else if (agent.status === "error") {
             ns = "standing";
@@ -2439,7 +2623,7 @@ function useAgentTick(
                     };
               }
               if (!target) {
-                target = pickRoamPoint(agent.id);
+                target = pickRoamPoint(agent.id, nx, ny);
               }
               return {
                 ...agent,
@@ -2475,9 +2659,11 @@ function useAgentTick(
       };
     });
 
+    // Free agents gather in small chat circles.
+    const huddled = applyLoftHuddle({ agents: moved, now, grid, huddleRef: loftHuddleRef });
     // Collision bump — when agents overlap, stop them briefly and reroute them
     // in different directions without the old hard shove.
-    const movedWithCollisions = applyAgentCollisionBumps({ agents: moved, now });
+    const movedWithCollisions = applyAgentCollisionBumps({ agents: huddled, now });
 
     renderAgentsRef.current = movedWithCollisions;
     const renderAgentLookup = renderAgentLookupRef.current;
@@ -2521,10 +2707,59 @@ const getAgentInitials = (name: string | null | undefined): string => {
     .join("");
 };
 
+/** Drops decor from the removed office looks that saved layouts may still hold. */
+const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] =>
+  items.filter((item) => !RETIRED_DECOR_TYPES.has(item.type));
+
+const splitLoftHiddenFurniture = (
+  items: FurnitureItem[],
+  hiddenRef: { current: FurnitureItem[] },
+): FurnitureItem[] => {
+  
+  // Loft has no office any more (agents live on the floating islands, AO
+  // 2 Dec 2026): every item waits here and is saved back unchanged, so the
+  // Classic and Pack layouts keep their furniture.
+  hiddenRef.current = items;
+  return skeldToolCopies(items);
+};
+
+/**
+ * The Skeld (AO, 3 Dec 2026): the office's working machines (phone and text
+ * booths, server, ATM safe, QA terminal, task board) are the MAP'S OWN props;
+ * their office items are kept as unseen copies (same ids, so the views find
+ * them) for the views to open from the props' cards; the saved layout keeps
+ * the originals.
+ */
+// Unseen (the map's props stand in); at the rooms they belong to.
+const SKELD_TOOL_SPOTS: Array<{ type: string; at: [number, number]; facing: number }> = [
+  { type: "phone_booth", at: [3.6, 6.6], facing: 0 },
+  { type: "sms_booth", at: [4.5, 6.6], facing: 0 },
+  { type: "server_terminal", at: [-4.5, 1.35], facing: 0 },
+  { type: "atm", at: [0.0, 4.5], facing: 0 },
+  { type: "qa_terminal", at: [-3.6, -0.56], facing: 0 },
+  { type: "kanban_board", at: [0.87, -4.58], facing: 0 },
+];
+const skeldToolCopies = (items: FurnitureItem[]): FurnitureItem[] =>
+  SKELD_TOOL_SPOTS.flatMap(({ type, at, facing }) => {
+    const item = items.find((candidate) => candidate.type === type);
+    if (!item) return [];
+    const w = item.w ?? 40;
+    const h = item.h ?? 40;
+    return [
+      {
+        ...item,
+        x: at[0] / SCALE + CANVAS_W / 2 - w / 2,
+        y: at[1] / SCALE + CANVAS_H / 2 - h / 2,
+        facing,
+      },
+    ];
+  });
+
 const buildInitialFurnitureLayout = (
   storageNamespace: string,
   layoutPreset: OfficeLayoutPreset,
 ): FurnitureItem[] =>
+  applyOfficeStyleDecor(
   ensureOfficeKanbanBoard(
     ensureOfficeJukebox(
       ensureOfficeQaLab(
@@ -2534,7 +2769,10 @@ const buildInitialFurnitureLayout = (
               ensureOfficeSmsBooth(
                 ensureOfficeAtm(
                   ensureOfficePingPongTable(
-                    loadFurniture(storageNamespace) ?? materializeDefaults(layoutPreset),
+                    ensureOfficeZoneLayout(
+                      loadFurniture(storageNamespace) ?? materializeDefaults(layoutPreset),
+                      storageNamespace,
+                    ),
                   ),
                 ),
               ),
@@ -2543,6 +2781,7 @@ const buildInitialFurnitureLayout = (
         ),
       ),
     ),
+  ),
   );
 
 export function RetroOffice3D({
@@ -2601,8 +2840,6 @@ export function RetroOffice3D({
   onGatewayTokenChange,
   onGatewayAdapterTypeChange,
   onOpenOnboarding,
-  renderMode = "3d",
-  onRenderModeChange,
   atmAnalytics = null,
   feedEvents = EMPTY_FEED_EVENTS,
   gatewayStatus = "disconnected",
@@ -2719,8 +2956,6 @@ export function RetroOffice3D({
   onGatewayTokenChange?: (value: string) => void;
   onGatewayAdapterTypeChange?: (value: StudioGatewayAdapterType) => void;
   onOpenOnboarding?: () => void;
-  renderMode?: OfficeRenderMode;
-  onRenderModeChange?: (mode: OfficeRenderMode) => void;
   atmAnalytics?: OfficeUsageAnalyticsParams | null;
   feedEvents?: FeedEvent[];
   gatewayStatus?: string;
@@ -2779,15 +3014,6 @@ export function RetroOffice3D({
   const resolvedCleaningCues = animationState?.cleaningCues ?? cleaningCues;
   const resolvedDanceUntilByAgentId =
     animationState?.danceUntilByAgentId ?? EMPTY_NUMBER_RECORD;
-  const kanbanDeskTaskCount = useMemo(
-    () =>
-      Object.entries(taskBoardCardsByStatus).reduce(
-        (total, [status, cards]) =>
-          status === "done" ? total : total + cards.length,
-        0,
-      ),
-    [taskBoardCardsByStatus],
-  );
   const resolvedDeskHoldByAgentId =
     animationState?.deskHoldByAgentId ?? deskHoldByAgentId;
   const resolvedGymHoldByAgentId =
@@ -2803,17 +3029,19 @@ export function RetroOffice3D({
     (githubReviewAgentId
       ? { [githubReviewAgentId]: true }
       : EMPTY_BOOLEAN_RECORD);
-  const resolvedJukeboxHoldByAgentId =
-    animationState?.jukeboxHoldByAgentId ?? EMPTY_BOOLEAN_RECORD;
-  const isJukeboxActive = Object.values(resolvedJukeboxHoldByAgentId).some(
-    Boolean,
-  );
 
+  // Loft hides the east wing; its items wait here and are saved back unchanged.
+  const loftHiddenFurnitureRef = useRef<FurnitureItem[]>([]);
   const [furniture, setFurniture] = useState<FurnitureItem[]>(() =>
-    buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
-      (item) => !isRetiredPingPongLamp(item),
+    splitLoftHiddenFurniture(
+      buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
+        (item) => !isRetiredPingPongLamp(item),
+      ),
+      loftHiddenFurnitureRef,
     ),
   );
+  const skyMode = useSkyMode();
+  const morningBrief = useMorningBrief();
   const defaultRemoteLayoutFurniture = useMemo(
     () =>
       remoteOfficeEnabled
@@ -2867,13 +3095,24 @@ export function RetroOffice3D({
     x: number;
     y: number;
   } | null>(null);
+  const hudMenuOpen = useHudMenuOpen();
+  const eventConsoleShown = useEventConsoleShown();
+  useEffect(() => {
+    if (!hudMenuOpen) return;
+    const close = () => setHudMenuOpen(false);
+    window.addEventListener("pointerdown", close);
+    return () => window.removeEventListener("pointerdown", close);
+  }, [hudMenuOpen]);
   const [deskActionUid, setDeskActionUid] = useState<string | null>(null);
   const [deskAssignPickerOpen, setDeskAssignPickerOpen] = useState(false);
   // Sits below every state it resets so the setters exist when it runs.
   useEffect(() => {
     setFurniture(
-      buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
-        (item) => !isRetiredPingPongLamp(item),
+      splitLoftHiddenFurniture(
+        buildInitialFurnitureLayout(storageNamespace, layoutPreset).filter(
+          (item) => !isRetiredPingPongLamp(item),
+        ),
+        loftHiddenFurnitureRef,
       ),
     );
     setSelectedUid(null);
@@ -2956,6 +3195,27 @@ export function RetroOffice3D({
   }
   const activeSpeechAgentId =
     streamingSpeakerId ?? [...speechAgentIds][0] ?? null;
+  // The camera eases onto whoever is replying, so the reply can be read
+  // (AO, 3 Dec 2026), and back to the overview a few seconds after their
+  // bubble goes, unless the camera was moved to something else meanwhile.
+  const autoFocusAgentRef = useRef<string | null>(null);
+  useEffect(() => {
+    
+    if (activeSpeechAgentId) {
+      if (getLoftFollowedAgentId() !== activeSpeechAgentId) {
+        followLoftAgentFromView(activeSpeechAgentId);
+      }
+      autoFocusAgentRef.current = activeSpeechAgentId;
+      return undefined;
+    }
+    const focused = autoFocusAgentRef.current;
+    if (!focused) return undefined;
+    const timer = window.setTimeout(() => {
+      autoFocusAgentRef.current = null;
+      if (getLoftFollowedAgentId() === focused) returnToSavedLoftView();
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [activeSpeechAgentId]);
   const standupSpeechTextByAgentId = useMemo(() => {
     if (!standupMeeting || standupMeeting.phase !== "in_progress") return {};
     const currentCard =
@@ -3121,15 +3381,18 @@ export function RetroOffice3D({
     target: [number, number, number];
     zoom?: number;
   } | null>(null);
-  const LOCAL_CAMERA_TARGET = useMemo(
+  const LOCAL_CAMERA_TARGET = useMemo<[number, number, number]>(
     () =>
-      toWorld(LOCAL_OFFICE_CANVAS_WIDTH / 2, LOCAL_OFFICE_CANVAS_HEIGHT / 2),
+      SKY_CAMERA_TARGET,
     [],
   );
   const cameraTarget = remoteOfficeEnabled
     ? DISTRICT_CAMERA_TARGET
     : LOCAL_CAMERA_TARGET;
-  const cameraZoom = remoteOfficeEnabled ? DISTRICT_CAMERA_ZOOM : 56;
+  // Loft pulls back a little so the whole round island and its dome are in view.
+  const cameraZoom = remoteOfficeEnabled
+    ? DISTRICT_CAMERA_ZOOM
+    : SKY_OVERVIEW_ZOOM;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3210,12 +3473,12 @@ export function RetroOffice3D({
     useState(false);
   const [phoneBoothImmersiveReady, setPhoneBoothImmersiveReady] =
     useState(false);
-  const [phoneBoothDoorOpen, setPhoneBoothDoorOpen] = useState(false);
+  const [, setPhoneBoothDoorOpen] = useState(false);
   const [phoneCallStep, setPhoneCallStep] = useState<PhoneCallStep>("dialing");
   const [dialedDigits, setDialedDigits] = useState("");
   const [smsBoothCommandArrived, setSmsBoothCommandArrived] = useState(false);
   const [smsBoothImmersiveReady, setSmsBoothImmersiveReady] = useState(false);
-  const [smsBoothDoorOpen, setSmsBoothDoorOpen] = useState(false);
+  const [, setSmsBoothDoorOpen] = useState(false);
   const [textMessageStep, setTextMessageStep] =
     useState<TextMessageStep>("selecting_contact");
   const [typedMessageText, setTypedMessageText] = useState("");
@@ -3261,6 +3524,10 @@ export function RetroOffice3D({
   }, [storageNamespace]);
 
   useEffect(() => {
+    markZoneLayoutMigrationApplied(storageNamespace);
+  }, [storageNamespace]);
+
+  useEffect(() => {
     markPhoneBoothMigrationApplied(storageNamespace);
   }, [storageNamespace]);
 
@@ -3293,11 +3560,22 @@ export function RetroOffice3D({
     [agents, janitorActors],
   );
 
-  const deskItems = useMemo(
-    () => furniture.filter((item) => item.type === "desk_cubicle"),
+  // Loft draws no office furniture; its agents' logic sees the work deck's
+  // desks instead (reusing the saved desks' ids, so assignments carry over).
+  const logicFurniture = useMemo(
+    () =>
+      buildSkyDeskFurniture(
+            loftHiddenFurnitureRef.current
+              .filter((item) => item.type === "desk_cubicle")
+              .map((item) => item._uid),
+          ),
     [furniture],
   );
-  const deskLocations = useMemo(() => getDeskLocations(furniture), [furniture]);
+  const deskItems = useMemo(
+    () => logicFurniture.filter((item) => item.type === "desk_cubicle"),
+    [logicFurniture],
+  );
+  const deskLocations = useMemo(() => getDeskLocations(logicFurniture), [logicFurniture]);
   const assignedDeskIndexByAgentId = useMemo(() => {
     const next: Record<string, number> = {};
     deskItems.forEach((item, index) => {
@@ -3305,28 +3583,44 @@ export function RetroOffice3D({
       if (!agentId) return;
       next[agentId] = index;
     });
+    // Loft: every agent without an assigned desk gets the next free one on
+    // the work deck, so they sit down to work instead of standing about.
+    {
+      const taken = new Set(Object.values(next));
+      let free = 0;
+      for (const agent of agents) {
+        if (next[agent.id] !== undefined) continue;
+        while (taken.has(free) && free < deskItems.length) free += 1;
+        if (free >= deskItems.length) break;
+        next[agent.id] = free;
+        taken.add(free);
+      }
+    }
     return next;
-  }, [deskAssignmentByDeskUid, deskItems]);
+  }, [agents, deskAssignmentByDeskUid, deskItems]);
   const janitorCleaningStops = useMemo(
-    () => getJanitorCleaningStops(furniture),
+    () => SKY_JANITOR_STOPS,
     [furniture],
   );
   const gymWorkoutLocations = useMemo(
-    () => getGymWorkoutLocations(furniture),
+    () => SKY_GYM_LOCATIONS,
     [furniture],
   );
-  const qaLabStations = useMemo(() => getQaLabStations(furniture), [furniture]);
+  const qaLabStations = useMemo(
+    () => SKY_QA_STATIONS,
+    [furniture],
+  );
   const meetingSeatLocations = useMemo(
-    () => getMeetingSeatLocations(furniture),
+    () => SKY_MEETING_SEATS,
     [furniture],
   );
 
   // Keep a stable ref to furniture so the tick callback can read it without
   // being recreated every time furniture changes.
-  const furnitureRef = useRef<FurnitureItem[]>(furniture);
+  const furnitureRef = useRef<FurnitureItem[]>(logicFurniture);
   useEffect(() => {
-    furnitureRef.current = furniture;
-  }, [furniture]);
+    furnitureRef.current = logicFurniture;
+  }, [logicFurniture]);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -3356,9 +3650,18 @@ export function RetroOffice3D({
       if (!oldestCueId) break;
       seenCleaningCueIdsRef.current.delete(oldestCueId);
     }
+    // Loft has no office floor to clean; Sky Station's janitors come in over
+    // the work island's bridge, tidy round the equipment and leave the same way.
     const spawnedActors = unseenCues.flatMap((cue) =>
-      buildJanitorActorsForCue(cue, janitorCleaningStops),
-    );
+          buildJanitorActorsForCue(cue, janitorCleaningStops).map((actor) => ({
+            ...actor,
+            janitorRoute: [
+              SKY_JANITOR_GATE,
+              ...actor.janitorRoute.slice(1, -1),
+              SKY_JANITOR_GATE,
+            ],
+          })),
+        );
     if (spawnedActors.length === 0) return;
     setJanitorActors((previous) => {
       const now = Date.now();
@@ -3479,17 +3782,31 @@ export function RetroOffice3D({
   const handleAgentUnhover = useCallback(() => {
     setHoveredAgentId(null);
   }, []);
+  // A click opens the small action menu (AO, 3 Dec 2026); the chat and the
+  // camera move only when she picks them there.
   const handleAgentClick = useCallback(
+    (agentId: string, x: number, y: number) => {
+      if (isRemoteOfficeAgentId(agentId)) {
+        onAgentChatSelect?.(agentId);
+        return;
+      }
+      setContextMenu({ id: agentId, x, y });
+      followAgentRef.current(agentId);
+    },
+    [onAgentChatSelect],
+  );
+  const followAgentRef = useRef<(agentId: string) => void>(() => {});
+  const followAgent = useCallback(
     (agentId: string) => {
       const agent = renderAgentLookupRef.current.get(agentId);
       if (!agent || !orbitRef.current) return;
-      const [wx, , wz] = toWorld(agent.x, agent.y);
-      orbitRef.current.target.set(wx, 0, wz);
-      orbitRef.current.update();
-      onAgentChatSelect?.(agentId);
+      // Ease the camera onto the agent and keep it in view as it walks;
+        // closing the menu eases back to where she was looking.
+        followLoftAgentFromView(agentId);
     },
-    [onAgentChatSelect, renderAgentLookupRef],
+    [renderAgentLookupRef],
   );
+  followAgentRef.current = followAgent;
   const handleAgentContextMenu = useCallback(
     (agentId: string, x: number, y: number) => {
       if (isRemoteOfficeAgentId(agentId)) return;
@@ -3707,7 +4024,13 @@ export function RetroOffice3D({
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
-      saveFurniture(furniture, storageNamespace);
+      // The Skeld's tool copies stand in for saved items: save the originals.
+      const hidden = loftHiddenFurnitureRef.current;
+      const hiddenIds = new Set(hidden.map((item) => item._uid));
+      saveFurniture(
+        [...furniture.filter((item) => !hiddenIds.has(item._uid)), ...hidden],
+        storageNamespace,
+      );
     }, 300);
     return () => {
       window.clearTimeout(timeoutId);
@@ -4948,18 +5271,6 @@ export function RetroOffice3D({
     qaTestingAgentId,
   ]);
 
-  // --- Interaction ---
-  const handleFurniturePointerDown = useCallback(
-    (uid: string) => {
-      if (!editMode) return;
-      if (drag.kind === "placing") return;
-      setSelectedUid(uid);
-      setDrawerOpen(false);
-      setDrag({ kind: "moving", uid });
-    },
-    [drag.kind, editMode],
-  );
-
   const resolveAgentIdForDeskItem = useCallback(
     (uid: string) => {
       const item = furniture.find((entry) => entry._uid === uid);
@@ -5272,11 +5583,6 @@ export function RetroOffice3D({
     setDeskAssignPickerOpen(false);
   }, [selectedDeskActionItem, sendAssignedAgentToDesk]);
 
-  const handleFurniturePointerOver = useCallback(
-    (uid: string) => setHoverUid(uid),
-    [],
-  );
-  const handleFurniturePointerOut = useCallback(() => setHoverUid(null), []);
   const closeStandupBoard = useCallback(() => {
     setStandupBoardOpen(false);
     if (
@@ -5629,7 +5935,10 @@ export function RetroOffice3D({
   // New Idea 1: dismiss context menu on outside click.
   useEffect(() => {
     if (!contextMenu) return;
-    const dismiss = () => setContextMenu(null);
+    const dismiss = () => {
+      setContextMenu(null);
+      returnToSavedLoftView();
+    };
     window.addEventListener("pointerdown", dismiss);
     return () => window.removeEventListener("pointerdown", dismiss);
   }, [contextMenu]);
@@ -5753,6 +6062,40 @@ export function RetroOffice3D({
     cameraPresetRef.current = overviewPreset;
   }, [officeCenterSignal, overviewPreset]);
 
+  // The Skeld (AO, 3 Dec 2026): the map's own props are the tools. Clicking
+  // one shows its card with buttons that open the office's views (their
+  // items are kept unseen in the furniture list, see skeldToolCopies).
+  const openSkeldTool = (type: string) => {
+    const item = furniture.find((candidate) => candidate.type === type);
+    if (!item) return;
+    if (type === "kanban_board") openKanbanBoard(item);
+    else handleDeskClick(item._uid);
+  };
+  const skeldPlaceActions = (placeId: string): Array<{ label: string; run: () => void }> => {
+    const has = (type: string) => furniture.some((item) => item.type === type);
+    const list: Array<{ label: string; run: () => void; need?: string }> =
+      placeId === "comms"
+        ? [
+            { label: "โทรศัพท์", need: "phone_booth", run: () => openSkeldTool("phone_booth") },
+            { label: "ส่งข้อความ", need: "sms_booth", run: () => openSkeldTool("sms_booth") },
+          ]
+        : placeId === "server"
+          ? [{ label: "เปิดเทอร์มินัลเซิร์ฟเวอร์", need: "server_terminal", run: () => openSkeldTool("server_terminal") }]
+          : placeId === "vault"
+            ? [{ label: "เปิดตู้เซฟ", need: "atm", run: () => openSkeldTool("atm") }]
+            : placeId === "qa"
+              ? [{ label: "เปิดห้องทดสอบ QA", need: "qa_terminal", run: () => openSkeldTool("qa_terminal") }]
+              : placeId === "standup"
+                ? [
+                    { label: "บอร์ดงาน", need: "kanban_board", run: () => openSkeldTool("kanban_board") },
+                    { label: "เปิดเพลง", run: () => onJukeboxInteract?.() },
+                  ]
+                : placeId === "gym"
+                  ? [{ label: "ร้านสกิล", run: () => requestHudPanel("marketplace") }]
+                  : [];
+    return list.filter((action) => !action.need || has(action.need));
+  };
+
   return (
     <div className="relative w-full h-full bg-[#1a1008] font-mono text-white overflow-hidden">
       {/* 3D Canvas — fills everything. */}
@@ -5791,7 +6134,8 @@ export function RetroOffice3D({
             gl={{
               antialias: true,
               powerPreference: "high-performance",
-              toneMapping: THREE.ACESFilmicToneMapping,
+              // The Skeld keeps the model's own colours: Neutral, not ACES (AO, 3 Dec 2026).
+              toneMapping: THREE.NeutralToneMapping,
               toneMappingExposure: 1.0,
             }}
             style={{ width: "100%", height: "100%" }}
@@ -5842,6 +6186,19 @@ export function RetroOffice3D({
               focusPointRef={followFocusPointRef}
             />
 
+            {(
+              <>
+                <LoftCameraDirector
+                  orbitRef={orbitRef}
+                  agentLookupRef={renderAgentLookupRef}
+                  disabled={followAgentId !== null || editMode}
+                />
+                <LoftHuddleEffects agentLookupRef={renderAgentLookupRef} />
+                {<SkyDeskMagic agentLookupRef={renderAgentLookupRef} />}
+                {<SkyPlaceMagic agentLookupRef={renderAgentLookupRef} />}
+              </>
+            )}
+
             {/* E3 Idea 3: Spotlight effect on agent chip click. */}
             <SceneSpotlightEffect
               agentId={spotlightAgentId}
@@ -5850,11 +6207,6 @@ export function RetroOffice3D({
             />
 
             {/* Sky, image-based lighting, sun rig, fog and daylight drift. */}
-            <SceneAtmosphere
-              config={graphicsQualityConfig}
-              remoteOfficeEnabled={remoteOfficeEnabled}
-            />
-
             {/* Post-processing: AO, bloom, vignette, filmic tone mapping. */}
             <ScenePostFx
               config={graphicsQualityConfig}
@@ -5862,436 +6214,24 @@ export function RetroOffice3D({
               followFocusPointRef={followFocusPointRef}
             />
 
-            {/* Floor + walls — always visible, no async loading. */}
-            <SceneFloorAndWalls showRemoteOffice={remoteOfficeEnabled} />
-
-            {/* Wall pictures — procedural, no async loading. */}
-            <SceneWallPictures showRemoteOffice={remoteOfficeEnabled} />
+            {/* The Skeld scene (floor, walls and props in one model). */}
+            <SceneFloorAndWalls />
 
             {/* Furniture models — each loads its GLB asynchronously. */}
             <Suspense fallback={null}>
               {!editMode ? (
                 <PrimitiveInstancedWallSegmentsModel items={wallItems} />
               ) : null}
-              {!editMode ? (
-                <InstancedFurnitureItemsModel
-                  itemType="desk_cubicle"
-                  items={deskItems}
-                  onItemClick={handleDeskClick}
-                />
-              ) : null}
+              {/* Sky Station's desks are part of its model. */}
+              
               {!editMode ? (
                 <InstancedFurnitureItemsModel
                   itemType="chair"
                   items={chairItems}
                 />
               ) : null}
-              {furniture.map((item) =>
-                item.type === "wall" ? (
-                  editMode ? (
-                    <PrimitiveWallSegmentModel
-                      key={item._uid}
-                      item={item}
-                      isSelected={item._uid === selectedUid}
-                      isHovered={item._uid === hoverUid}
-                      editMode={editMode}
-                      onPointerDown={handleFurniturePointerDown}
-                      onPointerOver={handleFurniturePointerOver}
-                      onPointerOut={handleFurniturePointerOut}
-                    />
-                  ) : null
-                ) : item.type === "desk_cubicle" ? (
-                  editMode ? (
-                    <GenericFurnitureModel
-                      key={item._uid}
-                      item={item}
-                      isSelected={item._uid === selectedUid}
-                      isHovered={item._uid === hoverUid}
-                      editMode={editMode}
-                      onPointerDown={handleFurniturePointerDown}
-                      onPointerOver={handleFurniturePointerOver}
-                      onPointerOut={handleFurniturePointerOut}
-                      onClick={handleDeskClick}
-                    />
-                  ) : null
-                ) : item.type === "chair" ? (
-                  editMode ? (
-                    <GenericFurnitureModel
-                      key={item._uid}
-                      item={item}
-                      isSelected={item._uid === selectedUid}
-                      isHovered={item._uid === hoverUid}
-                      editMode={editMode}
-                      onPointerDown={handleFurniturePointerDown}
-                      onPointerOver={handleFurniturePointerOver}
-                      onPointerOut={handleFurniturePointerOut}
-                      onClick={handleDeskClick}
-                    />
-                  ) : null
-                ) : item.type === "door" ? (
-                  <PrimitiveDoorModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    agentsRef={renderAgentsRef}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "round_table" ? (
-                  <PrimitiveRoundTableModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "keyboard" ? (
-                  <PrimitiveKeyboardModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "mouse" ? (
-                  <PrimitiveMouseModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "trash" ? (
-                  <PrimitiveTrashCanModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "mug" ? (
-                  <PrimitiveMugModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "clock" ? (
-                  <PrimitiveClockModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "atm" ? (
-                  <InteractiveAtmMachineModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "jukebox" ? (
-                  <InteractiveJukeboxModel
-                    key={item._uid}
-                    item={item}
-                    active={isJukeboxActive}
-                    enabled={soundhermesEnabled}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={
-                      editMode ? handleDeskClick : () => onJukeboxInteract?.()
-                    }
-                  />
-                ) : item.type === "sms_booth" ? (
-                  <InteractiveSmsBoothModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    doorOpen={smsBoothDoorOpen}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "phone_booth" ? (
-                  <InteractivePhoneBoothModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    doorOpen={phoneBoothDoorOpen}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "server_rack" ? (
-                  <InteractiveServerRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "server_terminal" ? (
-                  <InteractiveServerTerminalModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "vending" ? (
-                  <KitchenVendingMachineModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "sink" ? (
-                  <KitchenSinkModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "dishwasher" ? (
-                  <KitchenDishwasherModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "pingpong" ? (
-                  <MachinePingPongTableModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "qa_terminal" ? (
-                  <InteractiveQaTerminalModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "device_rack" ? (
-                  <InteractiveDeviceRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "test_bench" ? (
-                  <InteractiveTestBenchModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "treadmill" ? (
-                  <InteractiveTreadmillModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "weight_bench" ? (
-                  <InteractiveWeightBenchModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "dumbbell_rack" ? (
-                  <InteractiveDumbbellRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "exercise_bike" ? (
-                  <InteractiveExerciseBikeModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "rowing_machine" ? (
-                  <InteractiveRowingMachineModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "kettlebell_rack" ? (
-                  <InteractiveKettlebellRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "punching_bag" ? (
-                  <InteractivePunchingBagModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "yoga_mat" ? (
-                  <InteractiveYogaMatModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "stove" ? (
-                  <KitchenStoveModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "microwave" ? (
-                  <KitchenMicrowaveModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "wall_cabinet" ? (
-                  <KitchenWallCabinetModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : (
-                  <GenericFurnitureModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    kanbanTaskCount={
-                      item.type === "kanban_board"
-                        ? kanbanDeskTaskCount
-                        : undefined
-                    }
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ),
-              )}
+              {/* The Skeld's tools are the map's own props: their items stay unseen. */}
+              
             </Suspense>
 
             {remoteLayoutFurniture.length > 0 ? (
@@ -6429,41 +6369,25 @@ export function RetroOffice3D({
         ) : null}
       </div>
 
+      {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
+      {!immersiveOverlayActive ? <LoftCameraBar /> : null}
+      {!immersiveOverlayActive ? <SkeldCredits /> : null}
+      {/* Hats are picked in the agent's click menu now. */}
+      {/* The "what is it doing" card while following and the hover card are
+          gone (AO, 3 Dec 2026: they popped up all the time over the view);
+          the click menu names the agent instead. */}
+      {!immersiveOverlayActive ? (
+        <SkyPlaceCard
+          agentLookupRef={renderAgentLookupRef}
+          actionsFor={skeldPlaceActions}
+        />
+      ) : null}
+
       {/* New Idea 2: Camera preset buttons — top left. */}
       {!readOnly && !immersiveOverlayActive ? (
         <div className="absolute top-3 left-3 z-20 flex flex-col items-start gap-2">
-          <div className="flex items-center gap-1">
-            {(
-              [
-                {
-                  key: "overview",
-                  icon: <Maximize size={12} />,
-                  title: "Overview",
-                },
-                {
-                  key: "frontDesk",
-                  icon: <Monitor size={12} />,
-                  title: "Front desk",
-                },
-                {
-                  key: "lounge",
-                  icon: <Armchair size={12} />,
-                  title: "Lounge",
-                },
-              ] as const
-            ).map(({ key, icon, title }) => (
-              <button
-                key={key}
-                title={title}
-                onClick={() => {
-                  cameraPresetRef.current = CAMERA_PRESET_MAP[key];
-                }}
-                className="w-7 h-7 flex items-center justify-center rounded-md bg-[#1c1610]/80 text-amber-500/60 border border-amber-900/20 hover:bg-[#2a1e14] hover:text-amber-400 backdrop-blur-sm transition-colors"
-              >
-                {icon}
-              </button>
-            ))}
-          </div>
+          {/* The island styles have their own camera bar (bottom right). */}
+          
           {standupMeeting ? (
             <button
               type="button"
@@ -6486,17 +6410,7 @@ export function RetroOffice3D({
               </div>
             </button>
           ) : null}
-          {kanbanBoardItem ? (
-            <button
-              type="button"
-              onClick={() => openKanbanBoard(kanbanBoardItem)}
-              className="rounded-xl border border-cyan-500/22 bg-[#09111a]/90 px-3 py-2 text-left shadow-lg backdrop-blur-sm transition-colors hover:border-cyan-300/40 hover:bg-[#0d1b28]/95"
-            >
-              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-200/80">
-                Kanban board
-              </div>
-            </button>
-          ) : null}
+          
         </div>
       ) : null}
 
@@ -6549,18 +6463,19 @@ export function RetroOffice3D({
                     title={agent.name}
                     onMouseEnter={() => handleAgentHover(agent.id)}
                     onMouseLeave={handleAgentUnhover}
-                    onClick={() => {
+                    onClick={(event) => {
                       setSpotlightAgentId(agent.id);
-                      if (!isRemoteAgent) {
-                        onAgentEdit?.(agent.id);
-                      }
+                      if (isRemoteAgent) return;
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      setContextMenu({ id: agent.id, x: rect.left + rect.width / 2, y: rect.bottom });
+                      followAgent(agent.id);
                     }}
                     className={`relative flex h-8 w-8 items-center justify-center rounded-full border text-[9px] font-bold text-[#120e08] shadow transition-transform hover:-translate-y-0.5 ${
                       spotlightAgentId === agent.id
                         ? "border-amber-200/80 ring-2 ring-amber-200/20"
                         : "border-[#120e08] hover:border-amber-200/50"
                     }`}
-                    style={{ backgroundColor: agent.color }}
+                    style={{ backgroundColor: agentTeamColour(agent.name) }}
                   >
                     {/* E3 Idea 1: Mood emoji float. */}
                     {mood ? (
@@ -6574,7 +6489,13 @@ export function RetroOffice3D({
                         {mood.emoji}
                       </span>
                     ) : null}
-                    <span>{getAgentInitials(agent.name)}</span>
+                    {(
+                      // Crewmate face instead of letters (AO, 4 Dec 2026).
+                      <span
+                        className="absolute inset-0 rounded-full bg-[length:115%] bg-center bg-no-repeat"
+                        style={{ backgroundImage: `url(${crewPortraitDataUrl(agentTeamColour(agent.name)) ?? ""})` }}
+                      />
+                    )}
                     <span
                       className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-[#1c1610] ${dotClass}`}
                     />
@@ -6654,7 +6575,7 @@ export function RetroOffice3D({
                       >
                         <div
                           className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-[#120e08]"
-                          style={{ backgroundColor: agent.color }}
+                          style={{ backgroundColor: agentTeamColour(agent.name) }}
                         >
                           {getAgentInitials(agent.name)}
                           <span
@@ -6741,67 +6662,7 @@ export function RetroOffice3D({
         </div>
       ) : null}
 
-      {/* Idea 1: Agent tooltip — shown when hovering an agent in the 3D scene. */}
-      {!immersiveOverlayActive &&
-        hoveredAgent &&
-        (() => {
-          const isError =
-            hoveredAgentStatus?.isError ?? hoveredAgent.status === "error";
-          const working =
-            hoveredAgentStatus?.working ?? hoveredAgent.status === "working";
-          return (
-            <div className="absolute top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none select-none">
-              <div className="flex items-center gap-3 bg-[#120e08]/95 backdrop-blur-sm border border-amber-800/30 rounded-lg px-4 py-2.5 shadow-xl">
-                <div className="relative shrink-0">
-                  <div
-                    className="w-6 h-6 rounded-sm"
-                    style={{ backgroundColor: hoveredAgent.color }}
-                  />
-                  <div
-                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-[#120e08] ${
-                      isError
-                        ? "bg-red-400"
-                        : working
-                          ? "bg-green-400"
-                          : "bg-yellow-400"
-                    }`}
-                  />
-                </div>
-                <div>
-                  <div className="text-xs font-bold text-amber-100">
-                    {hoveredAgent.name}
-                  </div>
-                  <div className="text-[10px] text-amber-600 uppercase tracking-widest">
-                    {hoveredAgent.item}
-                  </div>
-                  {/* New Idea 8: last seen timestamp. */}
-                  {(() => {
-                    const ts = lastSeenByAgentId[hoveredAgent.id];
-                    if (!ts || ts <= 0) return null;
-                    const mins = Math.round((Date.now() - ts) / 60_000);
-                    if (mins <= 0) return null;
-                    return (
-                      <div className="text-[9px] text-amber-700/70">
-                        last active {mins}m ago
-                      </div>
-                    );
-                  })()}
-                </div>
-                <div
-                  className={`text-[9px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ml-1 ${
-                    isError
-                      ? "bg-red-900/40 text-red-400 ring-1 ring-red-800/40"
-                      : working
-                        ? "bg-green-900/40 text-green-400 ring-1 ring-green-800/40"
-                        : "bg-yellow-900/30 text-yellow-500 ring-1 ring-yellow-800/30"
-                  }`}
-                >
-                  {isError ? "error" : working ? "working" : "idle"}
-                </div>
-              </div>
-            </div>
-          );
-        })()}
+      {/* Idea 1: the agent tooltip on hover was removed (see above). */}
 
       {/* Speech bubble image overlay — shows the actual image when an agent's reply contains one. */}
       {!immersiveOverlayActive &&
@@ -6820,7 +6681,7 @@ export function RetroOffice3D({
                   <div className="flex items-center gap-2 self-start">
                     <div
                       className="w-4 h-4 rounded-sm shrink-0"
-                      style={{ backgroundColor: agent.color }}
+                      style={{ backgroundColor: agentTeamColour(agent.name) }}
                     />
                     <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
                       {agent.name}
@@ -6838,33 +6699,61 @@ export function RetroOffice3D({
           );
         })()}
 
-      {/* New Idea 1: Right-click context menu on agents. */}
+      {/* Click (or right-click) on an agent: the small action menu. */}
       {!readOnly &&
         !immersiveOverlayActive &&
         contextMenu &&
         (() => {
           const agent = agents.find((a) => a.id === contextMenu.id);
+          if (!agent) return null;
+          const name = agent.name ?? agent.id;
+          const close = () => setContextMenu(null);
           return (
-            <div
-              className="absolute z-50 bg-[#120e08] border border-amber-800/30 rounded-lg shadow-xl overflow-hidden"
-              style={{ left: contextMenu.x, top: contextMenu.y }}
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <div className="px-3 py-1.5 border-b border-amber-900/20">
-                <span className="text-[10px] font-bold text-amber-500/70 uppercase tracking-widest">
-                  {agent?.name}
-                </span>
-              </div>
-              <button
-                className="w-full flex items-center gap-2 px-3 py-2 text-xs text-amber-200/80 hover:bg-amber-900/20 transition-colors text-left"
-                onClick={() => {
-                  navigator.clipboard.writeText(contextMenu.id);
-                  setContextMenu(null);
-                }}
-              >
-                Copy ID
-              </button>
-            </div>
+            <AgentActionMenu
+              key={contextMenu.id}
+              agentId={agent.id}
+              name={name}
+              colour={agentTeamColour(name)}
+              x={contextMenu.x}
+              y={contextMenu.y}
+              showHats={true}
+              canEdit={Boolean(onAgentEdit)}
+              onChat={() => {
+                close();
+                onAgentChatSelect?.(agent.id);
+              }}
+              onFollow={() => {
+                close();
+                returnToSavedLoftView();
+              }}
+              onEdit={() => {
+                close();
+                onAgentEdit?.(agent.id);
+              }}
+              onClose={() => {
+                close();
+                returnToSavedLoftView();
+              }}
+              computers={deskItems.map((item, index) => {
+                const userId = Object.keys(assignedDeskIndexByAgentId).find(
+                  (id) => assignedDeskIndexByAgentId[id] === index,
+                );
+                const user = userId ? agents.find((a) => a.id === userId) : null;
+                return {
+                  label: (SKELD_COMPUTER_NAMES[index] ?? `คอม ${index + 1}`),
+                  user: user ? (user.name ?? user.id) : null,
+                };
+              })}
+              computerIndex={assignedDeskIndexByAgentId[agent.id] ?? null}
+              onPickComputer={
+                onDeskAssignmentChange
+                  ? (index) => {
+                      const desk = deskItems[index];
+                      if (desk) onDeskAssignmentChange(desk._uid, agent.id);
+                    }
+                  : undefined
+              }
+            />
           );
         })()}
 
@@ -7566,119 +7455,208 @@ export function RetroOffice3D({
         </div>
       )}
 
-      {/* Toolbar — top right. */}
+      {!immersiveOverlayActive && morningBrief.open && morningBrief.brief ? (
+        <MorningBriefPanel brief={morningBrief.brief} onClose={morningBrief.close} />
+      ) : null}
+
+      {/* Toolbar — top right: one "เมนู" button (AO, 3 Dec 2026: too many
+          buttons, she kept pressing the wrong one); everything else is in the
+          panel it opens, in Thai. */}
       {!readOnly && !immersiveOverlayActive ? (
-        <div className="absolute top-3 right-3 flex items-center gap-2 z-20">
-          {remoteOfficeEnabled &&
-          (remoteOfficeSourceKind === "presence_endpoint"
-            ? remoteOfficePresenceUrl.trim().length > 0
-            : remoteOfficeGatewayUrl.trim().length > 0) ? (
-            <button
-              onClick={() => setSettingsModalOpen(true)}
-              title={remoteOfficeStatusText}
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
-            >
-              <span>{remoteOfficeLabel}</span>
-            </button>
-          ) : null}
-          {onAddAgent ? (
-            <button
-              onClick={onAddAgent}
-              title="Add agent"
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-cyan-500/35 bg-[#071018]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-cyan-200 transition-all backdrop-blur-sm hover:border-cyan-400/55 hover:text-white"
-            >
-              <UserPlus size={12} />
-              <span>Add</span>
-            </button>
-          ) : null}
-          {onRenderModeChange ? (
-            <button
-              onClick={() => onRenderModeChange("2d")}
-              title="Switch to the 2D pixel office"
-              className="flex h-7 items-center justify-center gap-1 rounded-md border border-white/15 bg-[#120e08]/92 px-2 text-[10px] font-semibold uppercase tracking-[0.12em] text-white/75 transition-all backdrop-blur-sm hover:border-cyan-400/45 hover:text-cyan-100"
-            >
-              <span>2D</span>
-            </button>
-          ) : null}
-          <div
-            className={`flex h-7 items-center rounded-md border px-2 text-[10px] font-mono uppercase tracking-[0.12em] ${
-              gatewayStatus === "connected"
-                ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-100"
-                : gatewayStatus === "connecting"
-                  ? "border-amber-400/25 bg-amber-500/10 text-amber-100"
-                  : "border-rose-400/25 bg-rose-500/10 text-rose-100"
-            }`}
-            title={`Runtime: ${activeAdapterType} (${gatewayStatus})`}
-          >
-            {activeAdapterType} • {gatewayStatus}
-          </div>
-          {/* New Idea 7: Heatmap toggle. */}
-          <button
-            onClick={() => setHeatmapMode((p) => !p)}
-            title="Toggle heatmap"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${heatmapMode ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            <MapIcon size={12} />
-          </button>
-          <button
-            onClick={() => setTrailMode((p) => !p)}
-            title="Toggle trails"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${trailMode ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            <Maximize size={12} />
-          </button>
-          {/* Edit office toggle. */}
-          <button
-            onClick={toggleEdit}
-            title={editMode ? "Done editing" : "Edit office"}
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${editMode ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
+        <div
+          className="absolute top-3 right-3 z-20 flex flex-col items-end gap-2"
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <div className="flex items-center gap-2">
             {editMode ? (
-              <Check size={12} strokeWidth={2.5} />
-            ) : (
-              <Pencil size={12} strokeWidth={2} />
-            )}
-          </button>
-          <button
-            onClick={() => setSettingsModalOpen(true)}
-            title="Voice reply settings"
-            className={`w-7 h-7 flex items-center justify-center rounded-md transition-all backdrop-blur-sm border ${settingsModalOpen ? "bg-amber-500/30 text-amber-300 border-amber-500/50" : "bg-[#1c1610]/80 text-amber-500/40 border-amber-900/20 hover:text-amber-400"}`}
-          >
-            <Settings2 size={12} />
-          </button>
-          {editMode && (
-            <>
-              {drag.kind === "placing" && (
-                <span className="text-[10px] text-amber-400/70">
-                  {drag.itemType === "wall"
-                    ? wallDrawStart
-                      ? "Click the end point to finish the wall."
-                      : "Click a start point, then click again to finish the wall."
-                    : "Click floor to place. Esc cancels."}
-                </span>
-              )}
-              <button
-                onClick={handleReset}
-                className="px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-[#2a1e14]/90 text-amber-400/60 border border-amber-800/20 hover:bg-[#3a2a1a] backdrop-blur-sm"
-              >
-                Reset
-              </button>
-              {selectedUid && (
-                <button
-                  onClick={handleDelete}
-                  className="px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-red-900/40 text-red-400 border border-red-800/30 hover:bg-red-900/60 backdrop-blur-sm"
-                >
-                  Delete
+              <>
+                {drag.kind === "placing" && (
+                  <span className="rounded-md bg-black/50 px-2 py-1 text-[12px] text-white/75">
+                    {drag.itemType === "wall"
+                      ? wallDrawStart
+                        ? "คลิกจุดปลายเพื่อจบกำแพง"
+                        : "คลิกจุดเริ่ม แล้วคลิกอีกครั้งเพื่อจบกำแพง"
+                      : "คลิกที่พื้นเพื่อวาง · Esc ยกเลิก"}
+                  </span>
+                )}
+                <button onClick={handleReset} className={HUD_PILL}>
+                  รีเซ็ตผัง
                 </button>
-              )}
+                {selectedUid && (
+                  <button
+                    onClick={handleDelete}
+                    className="flex h-8 items-center rounded-lg border border-red-400/30 bg-red-900/40 px-3 text-[12px] text-red-100 backdrop-blur-sm hover:bg-red-900/60"
+                  >
+                    ลบชิ้นนี้
+                  </button>
+                )}
+                <button onClick={() => setDrawerOpen((p) => !p)} className={HUD_PILL}>
+                  {drawerOpen ? "ซ่อนของ" : "เพิ่มของ"}
+                </button>
+                <button
+                  onClick={toggleEdit}
+                  className="flex h-8 items-center gap-1.5 rounded-lg bg-white/90 px-3 text-[12px] font-semibold text-[#15171b] hover:bg-white"
+                >
+                  <Check size={14} strokeWidth={2.5} />
+                  เสร็จ
+                </button>
+              </>
+            ) : (
               <button
-                onClick={() => setDrawerOpen((p) => !p)}
-                className="px-3 py-1.5 rounded-md text-xs font-bold uppercase tracking-wider bg-[#2a1e14]/90 text-amber-400 border border-amber-800/30 hover:bg-[#3a2a1a] backdrop-blur-sm"
+                onClick={() => setHudMenuOpen(!hudMenuOpen)}
+                title="เมนู"
+                className={`relative flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[12px] backdrop-blur-sm transition-colors ${
+                  hudMenuOpen
+                    ? "border-white/25 bg-white/90 text-[#15171b]"
+                    : "border-white/10 bg-[#15171b]/85 text-white/80 hover:text-white"
+                }`}
               >
-                {drawerOpen ? "Hide Objects" : "Show Objects"}
+                {hudMenuOpen ? <X size={14} /> : <MenuIcon size={14} />}
+                เมนู
+                {gatewayStatus !== "connected" ? (
+                  <span
+                    className={`absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full ${
+                      gatewayStatus === "connecting" ? "bg-amber-400" : "bg-rose-500"
+                    }`}
+                  />
+                ) : null}
               </button>
-            </>
-          )}
+            )}
+          </div>
+          {hudMenuOpen && !editMode ? (
+            <div
+              className="w-[248px] rounded-xl border border-white/10 bg-[#15171b]/95 p-1.5 text-white shadow-2xl backdrop-blur-md"
+              onPointerDown={(event) => event.stopPropagation()}
+            >
+              <div
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-white/60"
+                title={`${activeAdapterType} (${gatewayStatus})`}
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    gatewayStatus === "connected"
+                      ? "bg-emerald-400"
+                      : gatewayStatus === "connecting"
+                        ? "bg-amber-400"
+                        : "bg-rose-500"
+                  }`}
+                />
+                {gatewayStatus === "connected"
+                  ? "เชื่อมต่อทีมแล้ว"
+                  : gatewayStatus === "connecting"
+                    ? "กำลังเชื่อมต่อ…"
+                    : "ยังไม่ได้เชื่อมต่อ"}
+              </div>
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              <button className={HUD_ITEM} onClick={() => setSkyMode(skyMode === "night" ? "day" : "night")}>
+                {skyMode === "night" ? <Sun size={15} className={HUD_ICON} /> : <Moon size={15} className={HUD_ICON} />}
+                {skyMode === "night" ? "เปลี่ยนเป็นกลางวัน" : "เปลี่ยนเป็นกลางคืน"}
+              </button>
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              {morningBrief.brief ? (
+                <button
+                  className={HUD_ITEM}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    if (morningBrief.open) morningBrief.close();
+                    else morningBrief.setOpen(true);
+                  }}
+                >
+                  <Newspaper size={15} className={HUD_ICON} />
+                  สรุปเช้า
+                </button>
+              ) : null}
+              {onAddAgent ? (
+                <button
+                  className={HUD_ITEM}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    onAddAgent();
+                  }}
+                >
+                  <UserPlus size={15} className={HUD_ICON} />
+                  เพิ่มตัวละคร
+                </button>
+              ) : null}
+              <button
+                className={HUD_ITEM}
+                onClick={() => {
+                  setHudMenuOpen(false);
+                  toggleEdit();
+                }}
+              >
+                <Pencil size={15} className={HUD_ICON} />
+                จัดของในออฟฟิศ
+              </button>
+              <button
+                className={HUD_ITEM}
+                onClick={() => {
+                  setHudMenuOpen(false);
+                  setSettingsModalOpen(true);
+                }}
+              >
+                <Settings2 size={15} className={HUD_ICON} />
+                ตั้งค่าเสียงและชื่อออฟฟิศ
+              </button>
+              {remoteOfficeEnabled &&
+              (remoteOfficeSourceKind === "presence_endpoint"
+                ? remoteOfficePresenceUrl.trim().length > 0
+                : remoteOfficeGatewayUrl.trim().length > 0) ? (
+                <button
+                  className={HUD_ITEM}
+                  title={remoteOfficeStatusText}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    setSettingsModalOpen(true);
+                  }}
+                >
+                  <Users size={15} className={HUD_ICON} />
+                  ออฟฟิศอื่น: {remoteOfficeLabel}
+                </button>
+              ) : null}
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              {kanbanBoardItem ? (
+                <button
+                  className={HUD_ITEM}
+                  onClick={() => {
+                    setHudMenuOpen(false);
+                    openKanbanBoard(kanbanBoardItem);
+                  }}
+                >
+                  <ClipboardList size={15} className={HUD_ICON} />
+                  บอร์ดงาน
+                </button>
+              ) : null}
+              <button className={HUD_ITEM} onClick={() => requestHudPanel("hq")}>
+                <LayoutDashboard size={15} className={HUD_ICON} />
+                ศูนย์ควบคุม (งาน/ประวัติ)
+              </button>
+              <button className={HUD_ITEM} onClick={() => requestHudPanel("analytics")}>
+                <BarChart3 size={15} className={HUD_ICON} />
+                สถิติและค่าใช้จ่าย
+              </button>
+              <button className={HUD_ITEM} onClick={() => requestHudPanel("marketplace")}>
+                <Store size={15} className={HUD_ICON} />
+                ร้านสกิล
+              </button>              <div className="mx-1 my-1 h-px bg-white/10" />
+              <div className="px-2.5 pb-1 pt-1 text-[11px] text-white/40">แสดงบนจอ</div>
+              <button className={HUD_ITEM} onClick={() => setEventConsoleShown(!eventConsoleShown)}>
+                <ScrollText size={15} className={HUD_ICON} />
+                บันทึกเหตุการณ์
+                <HudSwitch on={eventConsoleShown} />
+              </button>
+              <button className={HUD_ITEM} onClick={() => setHeatmapMode((p) => !p)}>
+                <MapIcon size={15} className={HUD_ICON} />
+                จุดที่เดินบ่อย
+                <HudSwitch on={heatmapMode} />
+              </button>
+              <button className={HUD_ITEM} onClick={() => setTrailMode((p) => !p)}>
+                <Footprints size={15} className={HUD_ICON} />
+                รอยทางเดิน
+                <HudSwitch on={trailMode} />
+              </button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       {!readOnly && settingsModalOpen ? (
@@ -7706,8 +7684,6 @@ export function RetroOffice3D({
               <SettingsPanel
                 graphicsQuality={graphicsQuality}
                 onGraphicsQualityChange={setGraphicsQuality}
-                renderMode={renderMode}
-                onRenderModeChange={onRenderModeChange}
                 gatewayStatus={gatewayStatus}
                 gatewayUrl={gatewayUrl}
                 gatewayToken={gatewayToken}
@@ -7783,8 +7759,9 @@ export function RetroOffice3D({
           {/* Ideas 3 + 6 + 8: Mini status bar — bottom left. */}
           <div className="absolute bottom-3 left-3 flex flex-col items-start gap-1.5 z-10 pointer-events-none select-none">
             {/* Idea 3: Activity feed entries — newest on bottom. */}
+            {/* Off (AO, 3 Dec 2026): the status lines popped up all the time. */}
             {statusFeedEvents
-              .slice(0, 4)
+              .slice(0, 0)
               .reverse()
               .map((ev) => (
                 <div
@@ -7798,15 +7775,15 @@ export function RetroOffice3D({
             {/* Ideas 6 + 8: Gateway status, agent counts, vibe score. */}
             <div className="flex items-center gap-3 bg-black/60 backdrop-blur-sm rounded-full px-3 py-1 text-[10px] font-mono">
               <span className="text-amber-500/60">
-                {agents.filter((a) => a.status === "working").length} working
+                ทำงาน {agents.filter((a) => a.status === "working").length}
               </span>
               <span className="opacity-30">·</span>
               <span className="text-amber-500/60">
-                {agents.filter((a) => a.status === "idle").length} idle
+                ว่าง {agents.filter((a) => a.status === "idle").length}
               </span>
               <span className="opacity-30">·</span>
               <span className="text-amber-500/60">
-                {agents.filter((a) => a.status === "error").length} error
+                มีปัญหา {agents.filter((a) => a.status === "error").length}
               </span>
               {/* New Idea 6: Vibe score with animated EQ bars. */}
               {(() => {
@@ -7815,7 +7792,7 @@ export function RetroOffice3D({
                 ).length;
                 const ratio = workingCount / Math.max(agents.length, 1);
                 const label =
-                  ratio < 0.2 ? "quiet" : ratio < 0.6 ? "active" : "buzzing";
+                  ratio < 0.2 ? "เงียบ" : ratio < 0.6 ? "คึกคัก" : "ยุ่งมาก";
                 const animDur = ratio < 0.2 ? "1.8s" : ratio < 0.6 ? "1s" : "0.5s";
                 return (
                   <>
@@ -7843,14 +7820,14 @@ export function RetroOffice3D({
                 <>
                   <span className="opacity-30">·</span>
                   <span className="text-amber-400/40">
-                    drag · scroll · space+drag · dbl-click
+                    ลาก = หมุน · ล้อเมาส์ = ซูม
                   </span>
                 </>
               )}
               {spaceDown && (
                 <>
                   <span className="opacity-30">·</span>
-                  <span className="text-amber-300/80">pan mode</span>
+                  <span className="text-amber-300/80">โหมดเลื่อนจอ</span>
                 </>
               )}
             </div>

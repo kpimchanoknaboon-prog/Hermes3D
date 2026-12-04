@@ -2,6 +2,7 @@ export const DESK_STICKY_MS = 10_000;
 export const SNAP_GRID = 10;
 export const STORAGE_KEY = "hermes-office-furniture-v9";
 export const ATM_MIGRATION_KEY = "hermes-office-atm-migration-v1";
+export const ZONE_LAYOUT_MIGRATION_KEY = "hermes-office-zone-layout-migration-v1";
 export const SERVER_ROOM_MIGRATION_KEY =
   "hermes-office-server-room-migration-v3";
 export const GYM_ROOM_MIGRATION_KEY = "hermes-office-gym-room-migration-v3";

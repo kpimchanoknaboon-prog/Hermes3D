@@ -62,6 +62,7 @@ import { useGatewayConfigSyncController } from "@/features/agents/operations/use
 import { useFinalizedAssistantReplyListener } from "@/hooks/useFinalizedAssistantReplyListener";
 import { useStudioVoiceRepliesPreference } from "@/hooks/useStudioVoiceRepliesPreference";
 import { useVoiceReplyPlayback } from "@/hooks/useVoiceReplyPlayback";
+import { agentSpeaksReplies } from "@/lib/voiceReply/voiceAgents";
 import { isLocalGatewayUrl } from "@/lib/gateway/local-gateway";
 import type { ExecApprovalDecision, PendingExecApproval } from "@/features/agents/approvals/types";
 import {
@@ -793,8 +794,9 @@ const AgentsPageScreen = () => {
       setMobilePane("chat");
     },
   });
-  useFinalizedAssistantReplyListener(state.agents, ({ text }) => {
+  useFinalizedAssistantReplyListener(state.agents, ({ agentId, text }) => {
     if (!voiceRepliesLoaded || !voiceRepliesEnabled) return;
+    if (!agentSpeaksReplies(state.agents.find((agent) => agent.agentId === agentId))) return;
     enqueueVoiceReply({
       text,
       provider: voiceRepliesPreference.provider,

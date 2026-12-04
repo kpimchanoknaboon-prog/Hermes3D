@@ -1,20 +1,8 @@
-import {
-  AGENT_RADIUS,
-  CANVAS_H,
-  CANVAS_W,
-} from "@/features/retro-office/core/constants";
-import {
-  getItemBounds,
-  ITEM_FOOTPRINT,
-  ITEM_METADATA,
-  snap,
-} from "@/features/retro-office/core/geometry";
-import type {
-  FacingPoint,
-  FurnitureItem,
-  GymWorkoutLocation,
-  QaLabStationLocation,
-} from "@/features/retro-office/core/types";
+import { isLoftIslandCellWalkable } from "@/features/retro-office/core/loftIsland";
+import { LOFT_EAST_WING_CUT_X } from "@/features/retro-office/core/district";
+import { AGENT_RADIUS, CANVAS_H, CANVAS_W } from "@/features/retro-office/core/constants";
+import { getItemBounds, ITEM_METADATA, snap } from "@/features/retro-office/core/geometry";
+import type { FacingPoint, FurnitureItem } from "@/features/retro-office/core/types";
 export {
   GYM_DEFAULT_TARGET,
   resolveGymRoute,
@@ -63,7 +51,7 @@ export const JANITOR_ENTRY_POINTS: FacingPoint[] = [
   { x: 80, y: 360, facing: Math.PI / 2 },
   { x: 820, y: 70, facing: Math.PI },
   { x: 1540, y: 360, facing: -Math.PI / 2 },
-];
+].filter((point) => point.x < LOFT_EAST_WING_CUT_X);
 
 export const JANITOR_EXIT_POINTS: FacingPoint[] = [
   { x: 110, y: 680, facing: Math.PI / 2 },
@@ -105,6 +93,14 @@ export function buildNavGrid(furniture: FurnitureItem[]): NavGrid {
       for (let column = c1; column <= c2; column += 1) {
         grid[row * GRID_COLS + column] = 1;
       }
+    }
+  }
+
+  // Loft: agents walk only on the floating islands' hill tops (everything is
+  // blocked until the island model has loaded and been measured).
+  for (let row = 0; row < GRID_ROWS; row += 1) {
+    for (let column = 0; column < GRID_COLS; column += 1) {
+      if (!isLoftIslandCellWalkable(column, row)) grid[row * GRID_COLS + column] = 1;
     }
   }
 
@@ -182,7 +178,10 @@ export function astar(
 
   const findFree = (column: number, row: number) => {
     if (!grid[row * GRID_COLS + column]) return { c: column, r: row };
-    for (let distance = 1; distance < 10; distance += 1) {
+    // Loft targets can be far off the islands (no office furniture there):
+    // search the whole grid so they land on the nearest hill top.
+    const maxDistance = Math.max(GRID_COLS, GRID_ROWS);
+    for (let distance = 1; distance < maxDistance; distance += 1) {
       for (let rowOffset = -distance; rowOffset <= distance; rowOffset += 1) {
         for (
           let columnOffset = -distance;
@@ -219,6 +218,12 @@ export function astar(
   const startFree = findFree(sc, sr);
   const endFree = findFree(ec, er);
   if (!startFree || !endFree) return [];
+  // Loft: a target off the islands is replaced by the island cell found for
+  // it, so the agent stops on the ground instead of stepping into the air.
+  if (!isLoftIslandCellWalkable(ec, er)) {
+    ex = cellCx(endFree.c);
+    ey = cellCy(endFree.r);
+  }
   sc = startFree.c;
   sr = startFree.r;
   ec = endFree.c;
@@ -353,192 +358,6 @@ export const getDeskLocations = (items: FurnitureItem[]) =>
   items
     .filter((item) => item.type === "desk_cubicle")
     .map((item) => ({ x: item.x + 40, y: item.y - 5 }));
-
-export const getMeetingSeatLocations = (items: FurnitureItem[]) => {
-  // Meeting seats are inferred from chair placement in the conference area so standup
-  // gathering follows the authored layout instead of a hardcoded attendee list.
-  const chairs = items
-    .filter(
-      (item) =>
-        item.type === "chair" &&
-        item.x >= 0 &&
-        item.x <= 290 &&
-        item.y >= 0 &&
-        item.y <= 235,
-    )
-    .sort((left, right) => left.y - right.y || left.x - right.x);
-  if (chairs.length === 0) return [];
-
-  const chairCenters = chairs.map((item) => ({
-    item,
-    x: item.x + ITEM_FOOTPRINT.chair[0] / 2,
-    y: item.y + ITEM_FOOTPRINT.chair[1] / 2,
-  }));
-  const centerX =
-    chairCenters.reduce((sum, chair) => sum + chair.x, 0) / chairCenters.length;
-  const centerY =
-    chairCenters.reduce((sum, chair) => sum + chair.y, 0) / chairCenters.length;
-
-  return chairCenters.map((chair) => {
-    const offsetX = chair.x - centerX;
-    const offsetY = chair.y - centerY;
-    const distance = Math.hypot(offsetX, offsetY) || 1;
-    const seatPullback = 14;
-    return {
-      x: chair.x + (offsetX / distance) * seatPullback,
-      y: chair.y + (offsetY / distance) * seatPullback,
-      facing: Math.atan2(centerX - chair.x, centerY - chair.y),
-    };
-  });
-};
-
-export const getGymWorkoutLocations = (
-  items: FurnitureItem[],
-): GymWorkoutLocation[] =>
-  items
-    .filter((item) =>
-      [
-        "treadmill",
-        "weight_bench",
-        "dumbbell_rack",
-        "exercise_bike",
-        "punching_bag",
-        "rowing_machine",
-        "kettlebell_rack",
-        "yoga_mat",
-      ].includes(item.type),
-    )
-    .sort((left, right) => left.y - right.y || left.x - right.x)
-    .map((item) => {
-      // Each workout target is an agent standing point plus a facing direction toward equipment.
-      const bounds = getItemBounds(item);
-      const equipmentCenterX = bounds.x + bounds.w / 2;
-      const equipmentCenterY = bounds.y + bounds.h / 2;
-      const facingTowardEquipment = (targetX: number, targetY: number) =>
-        Math.atan2(equipmentCenterX - targetX, equipmentCenterY - targetY);
-      if (item.type === "treadmill") {
-        const x = item.x + 35;
-        const y = item.y + 65;
-        return {
-          x,
-          y,
-          facing: facingTowardEquipment(x, y),
-          workoutStyle: "run",
-        };
-      }
-      if (item.type === "weight_bench") {
-        const x = item.x + 38;
-        const y = item.y + 20;
-        return {
-          x,
-          y,
-          facing: facingTowardEquipment(x, y),
-          workoutStyle: "lift",
-        };
-      }
-      if (item.type === "dumbbell_rack" || item.type === "kettlebell_rack") {
-        const x = item.x - 18;
-        const y = item.y + 14;
-        return {
-          x,
-          y,
-          facing: facingTowardEquipment(x, y),
-          workoutStyle: "lift",
-        };
-      }
-      if (item.type === "exercise_bike") {
-        const x = item.x + 18;
-        const y = item.y + 28;
-        return {
-          x,
-          y,
-          facing: facingTowardEquipment(x, y),
-          workoutStyle: "bike",
-        };
-      }
-      if (item.type === "rowing_machine") {
-        const x = item.x + 28;
-        const y = item.y + 16;
-        return {
-          x,
-          y,
-          facing: facingTowardEquipment(x, y),
-          workoutStyle: "row",
-        };
-      }
-      if (item.type === "yoga_mat") {
-        const x = item.x + 35;
-        const y = item.y + 15;
-        return {
-          x,
-          y,
-          facing: facingTowardEquipment(x, y),
-          workoutStyle: "stretch",
-        };
-      }
-      const x = item.x - 18;
-      const y = item.y + 14;
-      return {
-        x,
-        y,
-        facing: facingTowardEquipment(x, y),
-        workoutStyle: "box",
-      };
-    });
-
-export const getQaLabStations = (
-  items: FurnitureItem[],
-): QaLabStationLocation[] =>
-  items
-    .filter((item) =>
-      ["qa_terminal", "device_rack", "test_bench"].includes(item.type),
-    )
-    .sort((left, right) => left.y - right.y || left.x - right.x)
-    .map((item) => {
-      // QA stations follow the same pattern as gym targets: derive a nearby standing point
-      // from authored furniture so scene motion stays data-driven.
-      const bounds = getItemBounds(item);
-      const stationCenterX = bounds.x + bounds.w / 2;
-      const stationCenterY = bounds.y + bounds.h / 2;
-      const facingTowardStation = (targetX: number, targetY: number) =>
-        Math.atan2(stationCenterX - targetX, stationCenterY - targetY);
-
-      if (item.type === "qa_terminal") {
-        const x = item.x + 26;
-        const y = item.y + 56;
-        return {
-          x,
-          y,
-          facing: facingTowardStation(x, y),
-          stationType: "console" as const,
-        };
-      }
-      if (item.type === "device_rack") {
-        const x = item.x - 18;
-        const y = item.y + 18;
-        return {
-          x,
-          y,
-          facing: facingTowardStation(x, y),
-          stationType: "device_rack" as const,
-        };
-      }
-      const x = item.x + 45;
-      const y = item.y + 58;
-      return {
-        x,
-        y,
-        facing: facingTowardStation(x, y),
-        stationType: "bench" as const,
-      };
-    });
-
-export const MEETING_OVERFLOW_LOCATIONS = [
-  { x: 18, y: 118, facing: Math.PI / 2 },
-  { x: 270, y: 118, facing: -Math.PI / 2 },
-  { x: 145, y: 24, facing: Math.PI },
-  { x: 145, y: 220, facing: 0 },
-];
 
 export const resolveDeskIndexForItem = (
   item: FurnitureItem,

@@ -79,6 +79,43 @@ const resolveClientIp = (req) => {
   return req.socket?.remoteAddress || "unknown";
 };
 
+/**
+ * Headers that a reverse proxy or tunnel (ngrok, `tailscale serve`, nginx,
+ * Caddy, cloudflared) adds. Such tools connect to Studio from 127.0.0.1, so a
+ * loopback socket alone does not prove the person is sitting at this machine.
+ */
+const PROXY_HEADERS = [
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  "forwarded",
+  "x-real-ip",
+  "cf-connecting-ip",
+  "tailscale-user-login",
+];
+
+const isProxiedRequest = (req) => {
+  const headers = req.headers || {};
+  return PROXY_HEADERS.some((name) => headers[name] !== undefined);
+};
+
+/**
+ * Requests made on this machine itself never need the access token.
+ * Every other device, including ones on the home network, signs in once with
+ * the QR link (the cookie then lasts a year).
+ */
+const isLoopbackRequest = (req) => {
+  if (isProxiedRequest(req)) return false;
+  const addr = String(req.socket?.remoteAddress || "");
+  if (addr === "::1" || addr.startsWith("127.") || addr.startsWith("::ffff:127.")) return true;
+  // Same machine via its own LAN address (e.g. 192.168.x.x): both ends match.
+  const local = String(req.socket?.localAddress || "");
+  return addr !== "" && addr === local;
+};
+
+/** One year: the phone stays signed in after scanning the QR link once. */
+const COOKIE_MAX_AGE_S = 365 * 24 * 60 * 60;
+
 function createAccessGate(options) {
   const token = String(options?.token ?? "").trim();
   const cookieName = String(options?.cookieName ?? "studio_access").trim() || "studio_access";
@@ -88,10 +125,18 @@ function createAccessGate(options) {
 
   const getAuthState = (req) => {
     if (!enabled) return { authorized: true, limited: false };
+    if (isLoopbackRequest(req)) return { authorized: true, limited: false };
     const ip = resolveClientIp(req);
     const cookieHeader = req.headers?.cookie;
     const cookies = parseCookies(cookieHeader);
-    const authorized = safeCompare(cookies[cookieName] || "", token);
+    const presented = cookies[cookieName];
+    // No cookie at all is "not signed in yet", not a guess: answer 401 without
+    // counting it, so a device that opened the page before scanning the QR link
+    // is not locked out of the "?key=" sign-in.
+    if (presented === undefined || presented === "") {
+      return { authorized: false, limited: rateLimiter.isLimited(ip) };
+    }
+    const authorized = safeCompare(presented, token);
     if (authorized) {
       rateLimiter.reset(ip);
       return { authorized: true, limited: false };
@@ -105,6 +150,37 @@ function createAccessGate(options) {
 
   const handleHttp = (req, res) => {
     if (!enabled) return false;
+    // "?key=<token>" (from the QR link) sets the access cookie once, then
+    // redirects to the same page without the key in the address bar.
+    const rawUrl = String(req.url || "/");
+    const queryIndex = rawUrl.indexOf("?");
+    if (queryIndex !== -1 && !isLoopbackRequest(req)) {
+      const params = new URLSearchParams(rawUrl.slice(queryIndex + 1));
+      const key = params.get("key");
+      if (key !== null) {
+        const ip = resolveClientIp(req);
+        if (rateLimiter.isLimited(ip)) {
+          res.statusCode = 429;
+          res.setHeader("Content-Type", "text/plain");
+          res.end("Too many failed studio access attempts. Wait a minute and retry.");
+          return true;
+        }
+        if (safeCompare(key, token)) {
+          rateLimiter.reset(ip);
+          params.delete("key");
+          const rest = params.toString();
+          res.statusCode = 302;
+          res.setHeader(
+            "Set-Cookie",
+            `${cookieName}=${token}; Path=/; Max-Age=${COOKIE_MAX_AGE_S}; HttpOnly; SameSite=Lax`,
+          );
+          res.setHeader("Location", rawUrl.slice(0, queryIndex) + (rest ? `?${rest}` : ""));
+          res.end();
+          return true;
+        }
+        rateLimiter.recordFailure(ip);
+      }
+    }
     const auth = getAuthState(req);
     if (!auth.authorized) {
       const statusCode = auth.limited ? 429 : 401;

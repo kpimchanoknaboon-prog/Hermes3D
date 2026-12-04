@@ -1,5 +1,6 @@
 import {
   ATM_MIGRATION_KEY,
+  ZONE_LAYOUT_MIGRATION_KEY,
   GYM_ROOM_MIGRATION_KEY,
   PHONE_BOOTH_MIGRATION_KEY,
   QA_LAB_MIGRATION_KEY,
@@ -89,4 +90,11 @@ export const hasSmsBoothMigrationApplied = (namespace = "default") =>
 
 export const markSmsBoothMigrationApplied = (namespace = "default") => {
   markStorageFlag(SMS_BOOTH_MIGRATION_KEY, namespace);
+};
+
+export const hasZoneLayoutMigrationApplied = (namespace = "default") =>
+  hasStorageFlag(ZONE_LAYOUT_MIGRATION_KEY, namespace);
+
+export const markZoneLayoutMigrationApplied = (namespace = "default") => {
+  markStorageFlag(ZONE_LAYOUT_MIGRATION_KEY, namespace);
 };

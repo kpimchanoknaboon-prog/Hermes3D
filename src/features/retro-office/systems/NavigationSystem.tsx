@@ -3,11 +3,9 @@ import {
   BUMP_FREEZE_MS,
   SEPARATION_STRENGTH,
 } from "@/features/retro-office/core/constants";
-import {
-  isRemoteOfficeAgentId,
-  REMOTE_ROAM_POINTS,
-} from "@/features/retro-office/core/district";
+import { isRemoteOfficeAgentId, REMOTE_ROAM_POINTS } from "@/features/retro-office/core/district";
 import { ROAM_POINTS } from "@/features/retro-office/core/navigation";
+import { pickLoftRoamPoint } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 
 type ApplyAgentCollisionBumpsArgs = {
@@ -49,6 +47,8 @@ export function applyAgentCollisionBumps({
     // bump's escape-reroute would trap approaching members in a loop of
     // freeze, escape, and walk-back at the circle's edge.
     if (moved[i].conversationGroupId !== undefined) continue;
+    // Loft chat huddle members stand on their circle spots (spaced apart).
+    if (moved[i].loftHuddleId !== undefined) continue;
     if (moved[i].bumpedUntil !== undefined) continue;
     if ((moved[i].collisionCooldownUntil ?? 0) > now) continue;
     let sx = 0,
@@ -104,6 +104,12 @@ export function applyAgentCollisionBumps({
         bestDot = dot;
         escapeTarget = rp;
       }
+    }
+    // Loft: the office roam points mean nothing on the islands; step away to
+    // a reachable hill-top spot instead.
+    {
+      const loftEscape = pickLoftRoamPoint(moved[i].x, moved[i].y);
+      if (loftEscape) escapeTarget = loftEscape;
     }
     moved[i] = {
       ...moved[i],
