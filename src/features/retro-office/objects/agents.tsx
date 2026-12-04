@@ -40,14 +40,22 @@ const HAT_LIFT: Record<string, number> = {
   jester: 0.17, plunger: 0.17, antenna: 0.17, paper: 0.15,
   crown: 0.1, viking: 0.1, fez: 0.1,
   cap: 0.05, beanie: 0.06, hardhat: 0.05, egg: 0.04, glove: 0.08,
+  // the pack's hats (blender/crewmate_wardrobe_build.py prints how far each rises)
+  p13: 0.19, p17: 0.18, p4: 0.17, p11: 0.14, p3: 0.13, p18: 0.13, p1: 0.12, p5: 0.12,
+  p14: 0.11, p7: 0.1, p9: 0.09, p8: 0.07, p16: 0.05, p20: 0.05, p2: 0.04, p15: 0.04,
+  p19: 0.04, p6: 0.03, p12: 0.01,
 };
 
 /**
  * Loft agents are drawn bigger to match the real-size desks on the deck;
  * Sky Station's are 2/3 of that (1x), to match its smaller props.
  */
-/** Agents are drawn 1.5x bigger on the islands (the scene is built at real size). */
-const ISLAND_AGENT_SCALE = AGENT_SCALE * 1.5 * SKY_SIZE;
+/**
+ * Agents are drawn 1.5x bigger on the islands (the scene is built at real
+ * size), and at 3/4 of that in the Skeld: the size AO picked from the HD
+ * Skeld trial (5 Dec 2026), true to the ship's tables, beds and doors.
+ */
+const ISLAND_AGENT_SCALE = AGENT_SCALE * 1.5 * SKY_SIZE * 0.75;
 const LOFT_SCALED_AGENT: [number, number, number] = [
   ISLAND_AGENT_SCALE,
   ISLAND_AGENT_SCALE,

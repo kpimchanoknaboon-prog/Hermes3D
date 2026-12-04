@@ -4,8 +4,13 @@
 import { SKY_DRACO_PATH } from "@/features/retro-office/core/skyStation";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useAgentHat } from "@/features/retro-office/state/agentHats";
+import { use, useEffect, useMemo, useRef, useState } from "react";
+import {
+  WARDROBE_FILE,
+  checkWardrobe,
+  useAgentHat,
+  useAgentOutfit,
+} from "@/features/retro-office/state/agentHats";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 
@@ -40,6 +45,8 @@ export type AgentGlbBodySpec = {
   hatOwner?: string;
   /** Size and place the model in this clip's first pose, not its rest pose. */
   fitClip?: string;
+  /** Raised this much (agent-local units) while seated, to sit on the seat, not in it. */
+  seatLift?: number;
 };
 
 const CHARACTER_BASE = "/office-assets/models/characters/";
@@ -89,6 +96,9 @@ const crewmateSpec = (name: string): AgentGlbBodySpec => {
       hatOwner: name,
       // Its rest pose is not its standing pose.
       fitClip: "idle",
+      // The sit clip puts the crewmate on a seat 0.175 world high at full size;
+      // drawn at 3/4 size (agents.tsx) it would sink 4 cm into the chairs.
+      seatLift: 0.033,
     };
     crewmateSpecs.set(name, spec);
   }
@@ -101,14 +111,20 @@ export const resolveAgentGlbBody = (
   return crewmateSpec((name ?? "").trim().toLowerCase());
 };
 
-/** A hat mesh from crewmate2.glb ("hat_<id>", or a primitive under it). */
-const hatIdOf = (object: THREE.Object3D): string | null => {
-  for (const node of [object, object.parent]) {
-    if (node?.name.startsWith("hat_")) return node.name.slice(4);
+/**
+ * A worn extra in the crewmate model: a hat ("hat_<id>", or a mesh under it)
+ * or an outfit ("outfit_<id>").
+ */
+const wornOf = (object: THREE.Object3D): { kind: "hat" | "outfit"; id: string } | null => {
+  // The parent first: a hat or outfit with several materials is a group
+  // "hat_p5" of meshes "hat_p5_1", "hat_p5_2"...
+  for (const node of [object.parent, object]) {
+    if (node?.name.startsWith("hat_")) return { kind: "hat", id: node.name.slice(4) };
+    if (node?.name.startsWith("outfit_")) return { kind: "outfit", id: node.name.slice(7) };
   }
   return null;
 };
-const isHat = (object: THREE.Object3D) => hatIdOf(object) !== null;
+const isWorn = (object: THREE.Object3D) => wornOf(object) !== null;
 
 export function AgentGlbBody({
   spec,
@@ -124,8 +140,12 @@ export function AgentGlbBody({
   /** True while the agent works at a place: a small busy bounce and nod. */
   getWorking?: () => boolean;
 }) {
+  // The crewmate with the bought pack's hats and outfits, where this server
+  // has that model (it is kept out of the repository).
+  const wardrobe = use(checkWardrobe());
+  const file = spec.file === "crewmate2.glb" && wardrobe ? WARDROBE_FILE : spec.file;
   // Local Draco decoder (public/draco/), not drei's default CDN copy.
-  const gltf = useGLTF(CHARACTER_BASE + spec.file, SKY_DRACO_PATH);
+  const gltf = useGLTF(CHARACTER_BASE + file, SKY_DRACO_PATH);
   const { model, fitted, baseY } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
     model.traverse((child) => {
@@ -158,10 +178,10 @@ export function AgentGlbBody({
     model.traverse((child) => {
       if ((child as THREE.SkinnedMesh).isSkinnedMesh) (child as THREE.SkinnedMesh).skeleton.update();
     });
-    // Fit to the crewmate alone: the hats are hidden extras.
+    // Fit to the crewmate alone: the hats and outfits are hidden extras.
     const box = new THREE.Box3();
     model.traverse((child) => {
-      if ((child as THREE.Mesh).isMesh && !isHat(child)) box.union(new THREE.Box3().setFromObject(child, true));
+      if ((child as THREE.Mesh).isMesh && !isWorn(child)) box.union(new THREE.Box3().setFromObject(child, true));
     });
     if (fitMixer) {
       fitMixer.stopAllAction();
@@ -177,12 +197,13 @@ export function AgentGlbBody({
     return { model, fitted, baseY: fitted.position.y };
   }, [gltf.animations, gltf.scene, spec]);
   const hat = useAgentHat(spec.hatOwner);
+  const outfit = useAgentOutfit(spec.hatOwner);
   useEffect(() => {
     model.traverse((child) => {
-      const id = hatIdOf(child);
-      if (id !== null && (child as THREE.Mesh).isMesh) child.visible = id === hat;
+      const worn = wornOf(child);
+      if (worn && (child as THREE.Mesh).isMesh) child.visible = worn.id === (worn.kind === "hat" ? hat : outfit);
     });
-  }, [model, hat]);
+  }, [model, hat, outfit]);
   const extraClipsJson = useLoader(
     THREE.FileLoader,
     spec.clips ? CHARACTER_BASE + spec.clips : CHARACTER_BASE + "none.json",
@@ -258,13 +279,19 @@ export function AgentGlbBody({
 
   // Work bounce (Skeld): a little hop and nod while busy at a place.
   const workAmount = useRef(0);
+  const seatAmount = useRef(0);
   useFrame(({ clock }, delta) => {
-    if (!getWorking) return;
-    const target = getWorking() ? 1 : 0;
+    if (!getWorking && !spec.seatLift) return;
+    const target = getWorking?.() ? 1 : 0;
     workAmount.current += (target - workAmount.current) * Math.min(1, delta * 5);
+    const seated = currentClip.current?.toLowerCase() === "sit" ? 1 : 0;
+    seatAmount.current += (seated - seatAmount.current) * Math.min(1, delta * 6);
     const amount = workAmount.current;
     const t = clock.elapsedTime * variety;
-    fitted.position.y = baseY + Math.abs(Math.sin(t * 4.2)) * 0.022 * amount * spec.height;
+    fitted.position.y =
+      baseY +
+      (spec.seatLift ?? 0) * seatAmount.current +
+      Math.abs(Math.sin(t * 4.2)) * 0.022 * amount * spec.height;
     fitted.rotation.x = Math.sin(t * 2.1) * 0.09 * amount;
   });
 
