@@ -129,7 +129,14 @@ function createAccessGate(options) {
     const ip = resolveClientIp(req);
     const cookieHeader = req.headers?.cookie;
     const cookies = parseCookies(cookieHeader);
-    const authorized = safeCompare(cookies[cookieName] || "", token);
+    const presented = cookies[cookieName];
+    // No cookie at all is "not signed in yet", not a guess: answer 401 without
+    // counting it, so a device that opened the page before scanning the QR link
+    // is not locked out of the "?key=" sign-in.
+    if (presented === undefined || presented === "") {
+      return { authorized: false, limited: rateLimiter.isLimited(ip) };
+    }
+    const authorized = safeCompare(presented, token);
     if (authorized) {
       rateLimiter.reset(ip);
       return { authorized: true, limited: false };

@@ -73,7 +73,11 @@ describe("createAccessGate", () => {
     for (let index = 0; index < 9; index++) {
       const res = createResponse();
       gate.handleHttp(
-        { url: "/api/studio", headers: {}, socket: { remoteAddress: "203.0.113.5" } },
+        {
+          url: "/api/studio",
+          headers: { cookie: "studio_access=wrong" },
+          socket: { remoteAddress: "203.0.113.5" },
+        },
         res
       );
       expect(res.statusCode).toBe(401);
@@ -81,7 +85,11 @@ describe("createAccessGate", () => {
 
     const limited = createResponse();
     gate.handleHttp(
-      { url: "/api/studio", headers: {}, socket: { remoteAddress: "203.0.113.5" } },
+      {
+        url: "/api/studio",
+        headers: { cookie: "studio_access=wrong" },
+        socket: { remoteAddress: "203.0.113.5" },
+      },
       limited
     );
 
@@ -116,7 +124,11 @@ describe("createAccessGate", () => {
     for (let index = 0; index < 10; index++) {
       const res = createResponse();
       gate.handleHttp(
-        { url: "/api/studio", headers: {}, socket: { remoteAddress: "203.0.113.5" } },
+        {
+          url: "/api/studio",
+          headers: { cookie: "studio_access=wrong" },
+          socket: { remoteAddress: "203.0.113.5" },
+        },
         res
       );
     }
@@ -148,6 +160,53 @@ describe("createAccessGate", () => {
 
     expect(afterReset.statusCode).toBe(401);
     expect(afterReset.body).toContain("Studio access token required");
+  });
+
+  it("does not count requests without a cookie as failed attempts", async () => {
+    const { createAccessGate } = await import("../../server/access-gate");
+    const gate = createAccessGate({ token: "abc" });
+    const headers: Record<string, string> = {};
+    const req = (url: string) => ({ url, headers, socket: { remoteAddress: "203.0.113.9" } });
+    const createResponse = () => {
+      const res = {
+        statusCode: 0,
+        headers: {} as Record<string, string>,
+        setHeader(name: string, value: string) {
+          res.headers[name.toLowerCase()] = value;
+        },
+        end: () => {},
+      };
+      return res;
+    };
+
+    // A phone that opened the page before scanning the QR link: many requests, no cookie.
+    for (let index = 0; index < 25; index++) {
+      const res = createResponse();
+      gate.handleHttp(req("/"), res);
+      expect(res.statusCode).toBe(401);
+    }
+    expect(gate.allowUpgrade(req("/"))).toBe(false);
+
+    // Scanning the QR link afterwards still signs the device in.
+    const signIn = createResponse();
+    gate.handleHttp(req("/office?key=abc"), signIn);
+    expect(signIn.statusCode).toBe(302);
+    expect(signIn.headers["location"]).toBe("/office");
+    expect(signIn.headers["set-cookie"]).toContain("studio_access=abc");
+  });
+
+  it("still throttles wrong keys from the QR link", async () => {
+    const { createAccessGate } = await import("../../server/access-gate");
+    const gate = createAccessGate({ token: "abc" });
+    const createResponse = () => ({ statusCode: 0, setHeader: () => {}, end: () => {} });
+    const socket = { remoteAddress: "203.0.113.10" };
+
+    for (let index = 0; index < 10; index++) {
+      gate.handleHttp({ url: `/?key=guess${index}`, headers: {}, socket }, createResponse());
+    }
+    const limited = createResponse();
+    gate.handleHttp({ url: "/?key=abc", headers: {}, socket }, limited);
+    expect(limited.statusCode).toBe(429);
   });
 
   it("lets a direct loopback request in without the token", async () => {
