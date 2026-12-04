@@ -1,12 +1,13 @@
 "use client";
 
+/* eslint-disable react-hooks/immutability -- three.js objects built once per instance are animated by mutating them in useFrame, the standard react-three-fiber pattern (no React Compiler here). */
+import { SKY_DRACO_PATH } from "@/features/retro-office/core/skyStation";
 import { useAnimations, useGLTF } from "@react-three/drei";
 import { useFrame, useLoader } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAgentHat } from "@/features/retro-office/state/agentHats";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 
 /**
  * Optional GLB bodies for specific agents, matched by display name
@@ -42,36 +43,6 @@ export type AgentGlbBodySpec = {
 };
 
 const CHARACTER_BASE = "/office-assets/models/characters/";
-
-/** Minions scurry about faster than regular office workers. */
-const MINION_SPEED = 1.6;
-/** Ground speed (world units / s) at which a minion's walk clip doesn't skate. */
-const MINION_STRIDE = 0.5;
-
-export const AGENT_GLB_BODIES: Record<string, AgentGlbBodySpec> = {
-  "ช่างซ่อม": { file: "neco-arc.glb", height: 0.55 },
-  dev: { file: "neco-arc.glb", height: 0.55 },
-  // Mixamo idle / strut walk / sitting, retargeted offline onto this rig.
-  lead: {
-    file: "peter-griffin.glb",
-    height: 0.62,
-    clips: "peter-anims.json",
-  },
-  // Minion models supplied by AO, with each character's own baked animation clips.
-  pixel: {
-    file: "minion-stuart-animated.glb",
-    height: 0.48,
-    speedMultiplier: MINION_SPEED,
-    strideSpeed: MINION_STRIDE,
-    partyDancer: true,
-    // Stuart has no dance of his own: Mixamo "Northern Soul Spin", retargeted.
-    clips: "minion-stuart-dance.json",
-    face: "stuart-bones",
-  },
-  memo: { file: "minion-kevin-animated.glb", height: 0.55, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "kevin-meshes" },
-  "รับงาน": { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "jerry-bones" },
-  admin: { file: "minion-jerry-animated.glb", height: 0.46, speedMultiplier: MINION_SPEED, strideSpeed: MINION_STRIDE, partyDancer: true, face: "jerry-bones" },
-};
 
 /**
  * The Skeld style (AO, 3 Dec 2026): every agent is a crewmate, "Among US
@@ -127,8 +98,7 @@ const crewmateSpec = (name: string): AgentGlbBodySpec => {
 export const resolveAgentGlbBody = (
   name: string | null | undefined,
 ): AgentGlbBodySpec | null => {
-  if (IS_SKELD_STYLE) return crewmateSpec((name ?? "").trim().toLowerCase());
-  return name ? (AGENT_GLB_BODIES[name.trim().toLowerCase()] ?? null) : null;
+  return crewmateSpec((name ?? "").trim().toLowerCase());
 };
 
 /** A hat mesh from crewmate2.glb ("hat_<id>", or a primitive under it). */
@@ -154,7 +124,8 @@ export function AgentGlbBody({
   /** True while the agent works at a place: a small busy bounce and nod. */
   getWorking?: () => boolean;
 }) {
-  const gltf = useGLTF(CHARACTER_BASE + spec.file);
+  // Local Draco decoder (public/draco/), not drei's default CDN copy.
+  const gltf = useGLTF(CHARACTER_BASE + spec.file, SKY_DRACO_PATH);
   const { model, fitted, baseY } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
     model.traverse((child) => {
@@ -226,7 +197,7 @@ export function AgentGlbBody({
   const { actions, names } = useAnimations(clips, model);
   const currentClip = useRef<string | null>(null);
   // Per-instance variety so several copies of a rig never move in lockstep.
-  const variety = useMemo(() => 0.9 + Math.random() * 0.2, []);
+  const [variety] = useState(() => 0.9 + Math.random() * 0.2);
   const lastWorldPos = useRef<THREE.Vector3 | null>(null);
   const smoothedSpeed = useRef(0);
   const tmpPos = useMemo(() => new THREE.Vector3(), []);
@@ -300,7 +271,8 @@ export function AgentGlbBody({
   // Face: random blinks + mouth moving while speaking. Registered after the
   // mixer (useAnimations) and the clip picker, so it layers on top.
   const face = useMemo(() => buildFaceRig(spec.face, model), [spec.face, model]);
-  const nextBlinkAt = useRef(1 + Math.random() * 3);
+  const [blinkSeed] = useState(() => Math.random());
+  const nextBlinkAt = useRef(1 + blinkSeed * 3);
   const blinkStart = useRef(-1);
   const smileRef = useRef(0);
   useFrame(({ clock }, delta) => {
@@ -331,7 +303,7 @@ export function AgentGlbBody({
   // Sky Station: seated agents type. Small alternating wiggles of the
   // forearms and hands, layered on the sit pose after the mixer has run.
   const typingBones = useMemo(() => {
-    if (!IS_SKY_STYLE) return [];
+    
     // Only bones the sit clip drives: the mixer resets them every frame, so
     // the wiggle added on top never builds up.
     const sitName = names.find((candidate) => candidate.toLowerCase() === "sit");

@@ -14,7 +14,6 @@ import {
   LayoutDashboard,
   Store,
   Footprints,
-  Grid2x2,
   Menu as MenuIcon,
   Moon,
   Newspaper,
@@ -23,9 +22,7 @@ import {
   Pencil,
   Check,
   Map as MapIcon,
-  Maximize,
   Monitor,
-  Armchair,
   Settings2,
   Camera,
   UserPlus,
@@ -47,7 +44,6 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 import { SettingsPanel } from "@/features/office/components/panels/SettingsPanel";
-import type { OfficeRenderMode } from "@/features/office/renderMode";
 import { AtmImmersiveScreen } from "@/features/office/screens/AtmImmersiveScreen";
 import { GithubImmersiveScreen } from "@/features/office/screens/GithubImmersiveScreen";
 import { KanbanImmersiveScreen } from "@/features/office/screens/KanbanImmersiveScreen";
@@ -72,10 +68,7 @@ import type { OfficeAnimationState } from "@/lib/office/eventTriggers";
 import type { StandupMeeting } from "@/lib/office/standup/types";
 import type { SkillStatusEntry } from "@/lib/skills/types";
 import type { StudioGatewayAdapterType } from "@/lib/studio/settings";
-import type {
-  TaskBoardCard,
-  TaskBoardStatus,
-} from "@/features/office/tasks/types";
+import type { TaskBoardCard, TaskBoardStatus } from "@/features/office/tasks/types";
 import { extractSpeechImage } from "@/lib/text/speech-image";
 import { MonitorImmersiveContent as MonitorImmersiveOverlay } from "@/features/retro-office/overlays/MonitorImmersiveContent";
 import {
@@ -100,7 +93,6 @@ import {
   ensureOfficeAtm,
   ensureOfficeGymRoom,
   ensureOfficeKanbanBoard,
-  ensureOfficePackDecor,
   ensureOfficeZoneLayout,
   ensureOfficePhoneBooth,
   ensureOfficePingPongTable,
@@ -119,7 +111,6 @@ import {
   LOCAL_OFFICE_CANVAS_HEIGHT,
   isRemoteOfficeAgentId,
   LOCAL_OFFICE_CANVAS_WIDTH,
-  LOFT_EAST_WING_CUT_X,
   projectFurnitureIntoRemoteOfficeZone,
   REMOTE_OFFICE_ZONE,
   REMOTE_ROAM_POINTS,
@@ -142,14 +133,9 @@ import {
   astar,
   buildNavGrid,
   getDeskLocations,
-  getGymWorkoutLocations,
-  getJanitorCleaningStops,
-  getMeetingSeatLocations,
-  getQaLabStations,
   GYM_DEFAULT_TARGET,
   isNavAreaFree,
   isNavPointFree,
-  MEETING_OVERFLOW_LOCATIONS as BASE_MEETING_OVERFLOW_LOCATIONS,
   QA_LAB_DEFAULT_TARGET,
   resolveDeskIndexForItem,
   resolveGymRoute as baseResolveGymRoute,
@@ -159,7 +145,6 @@ import {
   resolveSmsBoothRoute as baseResolveSmsBoothRoute,
   resolveServerRoomRoute as baseResolveServerRoomRoute,
   ROAM_POINTS,
-  SERVER_ROOM_TARGET as BASE_SERVER_ROOM_TARGET,
 } from "@/features/retro-office/core/navigation";
 import {
   isSkyVaultSpot,
@@ -192,21 +177,12 @@ import {
   speechTurnDurationMs,
   type SpeechTurn,
 } from "@/features/retro-office/core/speechTurns";
-import { agentTeamColour, resolveAgentGlbBody } from "@/features/retro-office/objects/agentGlbBodies";
 import {
-  IS_ISLAND_STYLE,
-  IS_PACK_STYLE,
-  IS_SKELD_STYLE,
-  IS_SKY_STYLE,
-  LOFT_ONLY_DECOR_TYPES,
-  OFFICE_STYLE,
-  OFFICE_STYLE_LABEL,
-  OFFICE_STYLES,
-  PACK_ONLY_DECOR_TYPES,
-  setOfficeStyle,
-} from "@/features/retro-office/core/officeStyle";
+  agentTeamColour,
+  resolveAgentGlbBody,
+} from "@/features/retro-office/objects/agentGlbBodies";
+import { RETIRED_DECOR_TYPES } from "@/features/retro-office/core/officeStyle";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
-import { buildLoftDeckFurniture } from "@/features/retro-office/core/loftDeck";
 import {
   buildSkyDeskFurniture,
   pickSkyLandmarkPoint,
@@ -221,22 +197,19 @@ import {
   pickLoftSpawnPoint,
   snapToLoftIsland,
 } from "@/features/retro-office/core/loftIsland";
-import { MorningBriefPanel, useMorningBrief } from "@/features/retro-office/components/MorningBrief";
 import {
-  applyMinionParty,
-  createMinionPartyState,
-} from "@/features/retro-office/systems/minionParty";
+  MorningBriefPanel,
+  useMorningBrief,
+} from "@/features/retro-office/components/MorningBrief";
 import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/systems/loftHuddle";
 import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
 import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
 import { SkyPlaceMagic } from "@/features/retro-office/objects/skyPlaceMagic";
 import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
 import {
-  LOFT_OVERVIEW_ZOOM,
   LoftCameraBar,
   SkeldCredits,
   LoftCameraDirector,
-  setLoftShot,
   getLoftFollowedAgentId,
   followLoftAgentFromView,
   returnToSavedLoftView,
@@ -264,9 +237,7 @@ import type {
 import type { NavGrid } from "@/features/retro-office/core/navigation";
 import type { OfficeLayoutSnapshot } from "@/lib/office/layoutSnapshot";
 import { AgentModel as AgentObjectModel } from "@/features/retro-office/objects/agents";
-import { JukeboxModel as InteractiveJukeboxModel } from "@/features/retro-office/objects/Jukebox";
 import {
-  FURNITURE_PACK,
   FurnitureModel as GenericFurnitureModel,
   InstancedFurnitureItems as InstancedFurnitureItemsModel,
   PlacementGhost as FurniturePlacementGhost,
@@ -310,22 +281,14 @@ import {
   WallSegmentModel as PrimitiveWallSegmentModel,
   PartitionModel as PrimitivePartitionModel,
 } from "@/features/retro-office/objects/primitives";
+import { FloorAndWalls as SceneFloorAndWalls } from "@/features/retro-office/scene/environment";
 import {
-  FloorAndWalls as SceneFloorAndWalls,
-  LOFT_ISLAND_CAMERA_TARGET,
-  WallPictures as SceneWallPictures,
-} from "@/features/retro-office/scene/environment";
-import {
-  CAMERA_PRESETS as CAMERA_PRESET_MAP,
   CameraAnimator as CameraPresetAnimator,
   computeOverviewCameraPosition,
   FollowCamController as FollowCamSystem,
   SCENE_CAMERA_FOV,
 } from "@/features/retro-office/systems/cameraLighting";
-import {
-  SceneAtmosphere,
-  ScenePostFx,
-} from "@/features/retro-office/systems/atmosphere";
+import { ScenePostFx } from "@/features/retro-office/systems/atmosphere";
 import {
   getGraphicsQualityConfig,
   isSoftwareWebGLRenderer,
@@ -359,13 +322,6 @@ const HUD_PILL =
   "flex h-8 items-center rounded-lg border border-white/10 bg-[#15171b]/85 px-3 text-[12px] text-white/80 backdrop-blur-sm hover:text-white";
 // Names of the Skeld's computers, in SKELD_DESK_SEATS order.
 const SKELD_COMPUTER_NAMES = ["Admin จอซ้าย", "Admin จอกลาง", "Admin จอขวา", "Navigation", "Security"];
-const OFFICE_STYLE_THAI: Partial<Record<string, string>> = {
-  classic: "คลาสสิก",
-  pack: "ออฟฟิศแพ็ก",
-  loft: "ลอฟต์",
-  sky: "ลอยฟ้า",
-  skeld: "Among Us",
-};
 function HudSwitch({ on }: { on: boolean }) {
   return (
     <span
@@ -378,27 +334,21 @@ function HudSwitch({ on }: { on: boolean }) {
   );
 }
 
-const resolveServerRoomRoute: typeof baseResolveServerRoomRoute = (x, y) =>
-  IS_SKY_STYLE ? skyServerRoute() : baseResolveServerRoomRoute(x, y);
-const resolvePhoneBoothRoute: typeof baseResolvePhoneBoothRoute = (item, x, y) =>
-  IS_SKY_STYLE ? skyPhoneBoothRoute() : baseResolvePhoneBoothRoute(item, x, y);
-const resolveSmsBoothRoute: typeof baseResolveSmsBoothRoute = (item, x, y) =>
-  IS_SKY_STYLE ? skySmsBoothRoute() : baseResolveSmsBoothRoute(item, x, y);
-const resolveGymRoute: typeof baseResolveGymRoute = (x, y, target) =>
-  IS_SKY_STYLE ? skyGymRoute(target ?? SKY_GYM_LOCATIONS[0]) : baseResolveGymRoute(x, y, target);
-const resolveQaLabRoute: typeof baseResolveQaLabRoute = (x, y, target) =>
-  IS_SKY_STYLE ? skyQaLabRoute(target ?? SKY_QA_STATIONS[0]) : baseResolveQaLabRoute(x, y, target);
-const SERVER_ROOM_TARGET = IS_SKY_STYLE
-  ? {
-      x: skyServerRoute().targetX,
-      y: skyServerRoute().targetY,
-      facing: skyServerRoute().facing,
-    }
-  : BASE_SERVER_ROOM_TARGET;
-const MEETING_OVERFLOW_LOCATIONS = IS_SKY_STYLE ? [] : BASE_MEETING_OVERFLOW_LOCATIONS;
+const resolveServerRoomRoute: typeof baseResolveServerRoomRoute = () => skyServerRoute();
+const resolvePhoneBoothRoute: typeof baseResolvePhoneBoothRoute = () => skyPhoneBoothRoute();
+const resolveSmsBoothRoute: typeof baseResolveSmsBoothRoute = () => skySmsBoothRoute();
+const resolveGymRoute: typeof baseResolveGymRoute = (_x, _y, target) =>
+  skyGymRoute(target ?? SKY_GYM_LOCATIONS[0]);
+const resolveQaLabRoute: typeof baseResolveQaLabRoute = (_x, _y, target) =>
+  skyQaLabRoute(target ?? SKY_QA_STATIONS[0]);
+const SERVER_ROOM_TARGET = {
+  x: skyServerRoute().targetX,
+  y: skyServerRoute().targetY,
+  facing: skyServerRoute().facing,
+};
 /** Gym trips train in the rune ring, except at the memory chest: there they stand. */
 const gymPoseAt = (x: number, y: number) =>
-  IS_SKY_STYLE && isSkyVaultSpot(x, y) ? ("standing" as const) : ("working_out" as const);
+  isSkyVaultSpot(x, y) ? ("standing" as const) : ("working_out" as const);
 
 type OfficeDeskMonitorMap = Record<string, OfficeDeskMonitor>;
 type RenderAgentUiSnapshot = Pick<
@@ -789,7 +739,7 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
             onPointerOver={NOOP_FURNITURE_UID_HANDLER}
             onPointerOut={NOOP_FURNITURE_HANDLER}
           />
-        ) : item.type === "vending" && !FURNITURE_PACK.vending ? (
+        ) : item.type === "vending" ? (
           <KitchenVendingMachineModel
             key={item._uid}
             item={item}
@@ -1077,7 +1027,6 @@ function useAgentTick(
   conversationExpiryRef: React.RefObject<Map<string, number>> | null = null,
 ) {
   const renderAgentsRef = useRef<RenderAgent[]>([]);
-  const minionPartyRef = useRef(createMinionPartyState());
   const loftHuddleRef = useRef(createLoftHuddleState());
   const renderAgentLookupRef = useRef<Map<string, RenderAgent>>(new Map());
   const deskByAgentRef = useRef<Map<string, number>>(new Map());
@@ -1113,9 +1062,9 @@ function useAgentTick(
     [getNavGrid],
   );
   const pickRoamPoint = useCallback((agentId: string, fromX = 0, fromY = 0) => {
-    if (IS_ISLAND_STYLE) {
+    {
       // Sky Station: half the walks go to see a landmark (windmill, tower...).
-      if (IS_SKY_STYLE && Math.random() < 0.5) return pickSkyLandmarkPoint();
+      if (Math.random() < 0.5) return pickSkyLandmarkPoint();
       const point = pickLoftRoamPoint(fromX, fromY);
       if (point) return point;
     }
@@ -1127,7 +1076,7 @@ function useAgentTick(
     return ROAM_POINTS[Math.floor(Math.random() * ROAM_POINTS.length)];
   }, []);
   const pickSpawnPoint = useCallback((agentId: string) => {
-    if (IS_ISLAND_STYLE) {
+    {
       const point = pickLoftSpawnPoint();
       if (point) return point;
     }
@@ -1175,7 +1124,7 @@ function useAgentTick(
     (agentId: string) => {
       const participantOrder = standupMeeting?.participantOrder ?? [];
       const targetIndex = participantOrder.indexOf(agentId);
-      const seats = [...meetingSeatLocations, ...MEETING_OVERFLOW_LOCATIONS];
+      const seats = meetingSeatLocations;
       const fallbackSeat = seats[0] ?? { x: 145, y: 118, facing: Math.PI };
       if (targetIndex < 0) return fallbackSeat;
       return seats[targetIndex] ?? fallbackSeat;
@@ -1310,24 +1259,19 @@ function useAgentTick(
       // Test switches (Sky Station): window.__skyDeskTest = true sends everyone
       // to a desk; window.__skyHoldTest = { agentId: "gym" | "qa" | "server" |
       // "phone" | "sms" | "desk" } sends one agent to that equipment.
-      const skyTest = IS_SKY_STYLE
-        ? (globalThis as { __skyHoldTest?: Record<string, string> }).__skyHoldTest?.[agent.id]
-        : undefined;
+      const skyTest = (globalThis as { __skyHoldTest?: Record<string, string> }).__skyHoldTest?.[agent.id];
       const explicitDeskHold =
         Boolean(deskHoldByAgentId[agent.id]) ||
         skyTest === "desk" ||
-        (IS_SKY_STYLE &&
-          (globalThis as { __skyDeskTest?: boolean }).__skyDeskTest === true);
+        ((globalThis as { __skyDeskTest?: boolean }).__skyDeskTest === true);
       // Loft has no gym or QA lab (compact office), so those trips are skipped
       // there; Sky Station has them as magical equipment on the islands.
       const explicitGymHold =
-        (!IS_ISLAND_STYLE || IS_SKY_STYLE) &&
         (Boolean(gymHoldByAgentId[agent.id]) || skyTest === "gym");
       const explicitSmsBoothHold = Boolean(smsBoothHoldByAgentId[agent.id]) || skyTest === "sms";
       const explicitPhoneBoothHold =
         Boolean(phoneBoothHoldByAgentId[agent.id]) || skyTest === "phone";
       const explicitQaHold =
-        (!IS_ISLAND_STYLE || IS_SKY_STYLE) &&
         (Boolean(qaHoldByAgentId[agent.id]) || skyTest === "qa");
       const explicitGithubHold = Boolean(githubReviewByAgentId[agent.id]) || skyTest === "server";
       if (
@@ -1465,7 +1409,7 @@ function useAgentTick(
               existing.x - meetingTarget.x,
               existing.y - meetingTarget.y,
             ) < 15
-              ? IS_SKELD_STYLE && skeldDeskFacing(existing.x, existing.y) === null
+              ? skeldDeskFacing(existing.x, existing.y) === null
                 ? "standing"
                 : "sitting"
               : "walking";
@@ -1780,7 +1724,7 @@ function useAgentTick(
             ns.path = planPath(existing.x, existing.y, deskPos.x, deskPos.y);
           ns.state =
             Math.hypot(existing.x - deskPos.x, existing.y - deskPos.y) < 15
-              ? IS_SKELD_STYLE && skeldDeskFacing(existing.x, existing.y) === null
+              ? skeldDeskFacing(existing.x, existing.y) === null
                 ? "standing"
                 : "sitting"
               : "walking";
@@ -2149,7 +2093,7 @@ function useAgentTick(
     const now = Date.now();
     // Loft: agents placed before the island model loaded stand in the air;
     // once it is measured, move each onto the nearest hill top and re-plan.
-    if (IS_ISLAND_STYLE && isLoftIslandReady()) {
+    if (isLoftIslandReady()) {
       const islandVersion = getLoftIslandVersion();
       if (islandSnapVersionRef.current !== islandVersion) {
         islandSnapVersionRef.current = islandVersion;
@@ -2595,15 +2539,13 @@ function useAgentTick(
               nf = agent.facing;
             } else if (agent.interactionTarget === "meeting_room") {
               nf = agent.facing;
-            } else if (IS_SKELD_STYLE && ns === "sitting") {
+            } else if (ns === "sitting") {
               // The Skeld: face the map's own computer at that seat. Away
               // from a chair (stopped short, or a target with no seat) the
               // crewmate stands, never sits on the floor (AO, 3 Dec 2026).
               const facing = skeldDeskFacing(nx, ny);
               if (facing === null) ns = "standing";
               nf = facing ?? agent.facing;
-            } else if (IS_ISLAND_STYLE && ns === "sitting") {
-              nf = 0; // loft desks: the chair faces south to the monitors
             }
           } else if (agent.status === "error") {
             ns = "standing";
@@ -2717,18 +2659,10 @@ function useAgentTick(
       };
     });
 
+    // Free agents gather in small chat circles.
+    const huddled = applyLoftHuddle({ agents: moved, now, grid, huddleRef: loftHuddleRef });
     // Collision bump — when agents overlap, stop them briefly and reroute them
     // in different directions without the old hard shove.
-    const partied = applyMinionParty({
-      agents: moved,
-      now,
-      grid,
-      partyRef: minionPartyRef,
-    });
-    // Loft: free agents on the hill tops gather in small chat circles.
-    const huddled = IS_ISLAND_STYLE
-      ? applyLoftHuddle({ agents: partied, now, grid, huddleRef: loftHuddleRef })
-      : partied;
     const movedWithCollisions = applyAgentCollisionBumps({ agents: huddled, now });
 
     renderAgentsRef.current = movedWithCollisions;
@@ -2773,34 +2707,20 @@ const getAgentInitials = (name: string | null | undefined): string => {
     .join("");
 };
 
-/**
- * Each style adds its own decor and leaves out the other styles' decor (only
- * from what is shown and saved now; switching back adds it again).
- */
-const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] => {
-  const withoutOtherDecor = items.filter(
-    (item) =>
-      (IS_PACK_STYLE || !PACK_ONLY_DECOR_TYPES.has(item.type)) &&
-      !LOFT_ONLY_DECOR_TYPES.has(item.type),
-  );
-  if (IS_PACK_STYLE) return ensureOfficePackDecor(withoutOtherDecor);
-  return withoutOtherDecor;
-};
+/** Drops decor from the removed office looks that saved layouts may still hold. */
+const applyOfficeStyleDecor = (items: FurnitureItem[]): FurnitureItem[] =>
+  items.filter((item) => !RETIRED_DECOR_TYPES.has(item.type));
 
 const splitLoftHiddenFurniture = (
   items: FurnitureItem[],
   hiddenRef: { current: FurnitureItem[] },
 ): FurnitureItem[] => {
-  if (!IS_ISLAND_STYLE) {
-    hiddenRef.current = [];
-    return items;
-  }
+  
   // Loft has no office any more (agents live on the floating islands, AO
   // 2 Dec 2026): every item waits here and is saved back unchanged, so the
   // Classic and Pack layouts keep their furniture.
   hiddenRef.current = items;
-  if (IS_SKELD_STYLE) return skeldToolCopies(items);
-  return [];
+  return skeldToolCopies(items);
 };
 
 /**
@@ -2920,8 +2840,6 @@ export function RetroOffice3D({
   onGatewayTokenChange,
   onGatewayAdapterTypeChange,
   onOpenOnboarding,
-  renderMode = "3d",
-  onRenderModeChange,
   atmAnalytics = null,
   feedEvents = EMPTY_FEED_EVENTS,
   gatewayStatus = "disconnected",
@@ -3038,8 +2956,6 @@ export function RetroOffice3D({
   onGatewayTokenChange?: (value: string) => void;
   onGatewayAdapterTypeChange?: (value: StudioGatewayAdapterType) => void;
   onOpenOnboarding?: () => void;
-  renderMode?: OfficeRenderMode;
-  onRenderModeChange?: (mode: OfficeRenderMode) => void;
   atmAnalytics?: OfficeUsageAnalyticsParams | null;
   feedEvents?: FeedEvent[];
   gatewayStatus?: string;
@@ -3098,15 +3014,6 @@ export function RetroOffice3D({
   const resolvedCleaningCues = animationState?.cleaningCues ?? cleaningCues;
   const resolvedDanceUntilByAgentId =
     animationState?.danceUntilByAgentId ?? EMPTY_NUMBER_RECORD;
-  const kanbanDeskTaskCount = useMemo(
-    () =>
-      Object.entries(taskBoardCardsByStatus).reduce(
-        (total, [status, cards]) =>
-          status === "done" ? total : total + cards.length,
-        0,
-      ),
-    [taskBoardCardsByStatus],
-  );
   const resolvedDeskHoldByAgentId =
     animationState?.deskHoldByAgentId ?? deskHoldByAgentId;
   const resolvedGymHoldByAgentId =
@@ -3122,11 +3029,6 @@ export function RetroOffice3D({
     (githubReviewAgentId
       ? { [githubReviewAgentId]: true }
       : EMPTY_BOOLEAN_RECORD);
-  const resolvedJukeboxHoldByAgentId =
-    animationState?.jukeboxHoldByAgentId ?? EMPTY_BOOLEAN_RECORD;
-  const isJukeboxActive = Object.values(resolvedJukeboxHoldByAgentId).some(
-    Boolean,
-  );
 
   // Loft hides the east wing; its items wait here and are saved back unchanged.
   const loftHiddenFurnitureRef = useRef<FurnitureItem[]>([]);
@@ -3140,18 +3042,6 @@ export function RetroOffice3D({
   );
   const skyMode = useSkyMode();
   const morningBrief = useMorningBrief();
-  // Floor lamps that glow warm in night mode (capped: point lights are costly on phones).
-  const nightLamps = useMemo<Array<[number, number]>>(() => {
-    if (skyMode !== "night") return [];
-    return furniture
-      .filter((item) => item.type === "lamp")
-      .slice(0, 8)
-      .map((item) => {
-        const { width, height } = getItemBaseSize(item);
-        const [wx, , wz] = toWorld(item.x + width / 2, item.y + height / 2);
-        return [wx, wz] as [number, number];
-      });
-  }, [furniture, skyMode]);
   const defaultRemoteLayoutFurniture = useMemo(
     () =>
       remoteOfficeEnabled
@@ -3310,7 +3200,7 @@ export function RetroOffice3D({
   // bubble goes, unless the camera was moved to something else meanwhile.
   const autoFocusAgentRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!IS_ISLAND_STYLE) return undefined;
+    
     if (activeSpeechAgentId) {
       if (getLoftFollowedAgentId() !== activeSpeechAgentId) {
         followLoftAgentFromView(activeSpeechAgentId);
@@ -3493,11 +3383,7 @@ export function RetroOffice3D({
   } | null>(null);
   const LOCAL_CAMERA_TARGET = useMemo<[number, number, number]>(
     () =>
-      IS_SKY_STYLE
-        ? SKY_CAMERA_TARGET
-        : IS_ISLAND_STYLE
-        ? LOFT_ISLAND_CAMERA_TARGET
-        : toWorld(LOCAL_OFFICE_CANVAS_WIDTH / 2, LOCAL_OFFICE_CANVAS_HEIGHT / 2),
+      SKY_CAMERA_TARGET,
     [],
   );
   const cameraTarget = remoteOfficeEnabled
@@ -3506,11 +3392,7 @@ export function RetroOffice3D({
   // Loft pulls back a little so the whole round island and its dome are in view.
   const cameraZoom = remoteOfficeEnabled
     ? DISTRICT_CAMERA_ZOOM
-    : IS_SKY_STYLE
-      ? SKY_OVERVIEW_ZOOM
-      : IS_ISLAND_STYLE
-        ? LOFT_OVERVIEW_ZOOM
-        : 56;
+    : SKY_OVERVIEW_ZOOM;
   const CAM_POS = useMemo<[number, number, number]>(
     () => computeOverviewCameraPosition(cameraTarget, cameraZoom),
     [cameraTarget, cameraZoom],
@@ -3591,12 +3473,12 @@ export function RetroOffice3D({
     useState(false);
   const [phoneBoothImmersiveReady, setPhoneBoothImmersiveReady] =
     useState(false);
-  const [phoneBoothDoorOpen, setPhoneBoothDoorOpen] = useState(false);
+  const [, setPhoneBoothDoorOpen] = useState(false);
   const [phoneCallStep, setPhoneCallStep] = useState<PhoneCallStep>("dialing");
   const [dialedDigits, setDialedDigits] = useState("");
   const [smsBoothCommandArrived, setSmsBoothCommandArrived] = useState(false);
   const [smsBoothImmersiveReady, setSmsBoothImmersiveReady] = useState(false);
-  const [smsBoothDoorOpen, setSmsBoothDoorOpen] = useState(false);
+  const [, setSmsBoothDoorOpen] = useState(false);
   const [textMessageStep, setTextMessageStep] =
     useState<TextMessageStep>("selecting_contact");
   const [typedMessageText, setTypedMessageText] = useState("");
@@ -3682,13 +3564,11 @@ export function RetroOffice3D({
   // desks instead (reusing the saved desks' ids, so assignments carry over).
   const logicFurniture = useMemo(
     () =>
-      IS_ISLAND_STYLE
-        ? (IS_SKY_STYLE ? buildSkyDeskFurniture : buildLoftDeckFurniture)(
+      buildSkyDeskFurniture(
             loftHiddenFurnitureRef.current
               .filter((item) => item.type === "desk_cubicle")
               .map((item) => item._uid),
-          )
-        : furniture,
+          ),
     [furniture],
   );
   const deskItems = useMemo(
@@ -3705,7 +3585,7 @@ export function RetroOffice3D({
     });
     // Loft: every agent without an assigned desk gets the next free one on
     // the work deck, so they sit down to work instead of standing about.
-    if (IS_ISLAND_STYLE) {
+    {
       const taken = new Set(Object.values(next));
       let free = 0;
       for (const agent of agents) {
@@ -3719,19 +3599,19 @@ export function RetroOffice3D({
     return next;
   }, [agents, deskAssignmentByDeskUid, deskItems]);
   const janitorCleaningStops = useMemo(
-    () => (IS_SKY_STYLE ? SKY_JANITOR_STOPS : getJanitorCleaningStops(furniture)),
+    () => SKY_JANITOR_STOPS,
     [furniture],
   );
   const gymWorkoutLocations = useMemo(
-    () => (IS_SKY_STYLE ? SKY_GYM_LOCATIONS : getGymWorkoutLocations(furniture)),
+    () => SKY_GYM_LOCATIONS,
     [furniture],
   );
   const qaLabStations = useMemo(
-    () => (IS_SKY_STYLE ? SKY_QA_STATIONS : getQaLabStations(furniture)),
+    () => SKY_QA_STATIONS,
     [furniture],
   );
   const meetingSeatLocations = useMemo(
-    () => (IS_SKY_STYLE ? SKY_MEETING_SEATS : getMeetingSeatLocations(furniture)),
+    () => SKY_MEETING_SEATS,
     [furniture],
   );
 
@@ -3772,8 +3652,7 @@ export function RetroOffice3D({
     }
     // Loft has no office floor to clean; Sky Station's janitors come in over
     // the work island's bridge, tidy round the equipment and leave the same way.
-    const spawnedActors = IS_SKY_STYLE
-      ? unseenCues.flatMap((cue) =>
+    const spawnedActors = unseenCues.flatMap((cue) =>
           buildJanitorActorsForCue(cue, janitorCleaningStops).map((actor) => ({
             ...actor,
             janitorRoute: [
@@ -3782,12 +3661,7 @@ export function RetroOffice3D({
               SKY_JANITOR_GATE,
             ],
           })),
-        )
-      : IS_ISLAND_STYLE
-        ? []
-        : unseenCues.flatMap((cue) =>
-            buildJanitorActorsForCue(cue, janitorCleaningStops),
-          );
+        );
     if (spawnedActors.length === 0) return;
     setJanitorActors((previous) => {
       const now = Date.now();
@@ -3926,15 +3800,9 @@ export function RetroOffice3D({
     (agentId: string) => {
       const agent = renderAgentLookupRef.current.get(agentId);
       if (!agent || !orbitRef.current) return;
-      if (IS_ISLAND_STYLE) {
-        // Ease the camera onto the agent and keep it in view as it walks;
+      // Ease the camera onto the agent and keep it in view as it walks;
         // closing the menu eases back to where she was looking.
         followLoftAgentFromView(agentId);
-      } else {
-        const [wx, , wz] = toWorld(agent.x, agent.y);
-        orbitRef.current.target.set(wx, 0, wz);
-        orbitRef.current.update();
-      }
     },
     [renderAgentLookupRef],
   );
@@ -5403,18 +5271,6 @@ export function RetroOffice3D({
     qaTestingAgentId,
   ]);
 
-  // --- Interaction ---
-  const handleFurniturePointerDown = useCallback(
-    (uid: string) => {
-      if (!editMode) return;
-      if (drag.kind === "placing") return;
-      setSelectedUid(uid);
-      setDrawerOpen(false);
-      setDrag({ kind: "moving", uid });
-    },
-    [drag.kind, editMode],
-  );
-
   const resolveAgentIdForDeskItem = useCallback(
     (uid: string) => {
       const item = furniture.find((entry) => entry._uid === uid);
@@ -5727,11 +5583,6 @@ export function RetroOffice3D({
     setDeskAssignPickerOpen(false);
   }, [selectedDeskActionItem, sendAssignedAgentToDesk]);
 
-  const handleFurniturePointerOver = useCallback(
-    (uid: string) => setHoverUid(uid),
-    [],
-  );
-  const handleFurniturePointerOut = useCallback(() => setHoverUid(null), []);
   const closeStandupBoard = useCallback(() => {
     setStandupBoardOpen(false);
     if (
@@ -6086,7 +5937,7 @@ export function RetroOffice3D({
     if (!contextMenu) return;
     const dismiss = () => {
       setContextMenu(null);
-      if (IS_ISLAND_STYLE) returnToSavedLoftView();
+      returnToSavedLoftView();
     };
     window.addEventListener("pointerdown", dismiss);
     return () => window.removeEventListener("pointerdown", dismiss);
@@ -6284,7 +6135,7 @@ export function RetroOffice3D({
               antialias: true,
               powerPreference: "high-performance",
               // The Skeld keeps the model's own colours: Neutral, not ACES (AO, 3 Dec 2026).
-              toneMapping: IS_SKELD_STYLE ? THREE.NeutralToneMapping : THREE.ACESFilmicToneMapping,
+              toneMapping: THREE.NeutralToneMapping,
               toneMappingExposure: 1.0,
             }}
             style={{ width: "100%", height: "100%" }}
@@ -6335,7 +6186,7 @@ export function RetroOffice3D({
               focusPointRef={followFocusPointRef}
             />
 
-            {IS_ISLAND_STYLE ? (
+            {(
               <>
                 <LoftCameraDirector
                   orbitRef={orbitRef}
@@ -6343,10 +6194,10 @@ export function RetroOffice3D({
                   disabled={followAgentId !== null || editMode}
                 />
                 <LoftHuddleEffects agentLookupRef={renderAgentLookupRef} />
-                {IS_SKY_STYLE ? <SkyDeskMagic agentLookupRef={renderAgentLookupRef} /> : null}
-                {IS_SKY_STYLE ? <SkyPlaceMagic agentLookupRef={renderAgentLookupRef} /> : null}
+                {<SkyDeskMagic agentLookupRef={renderAgentLookupRef} />}
+                {<SkyPlaceMagic agentLookupRef={renderAgentLookupRef} />}
               </>
-            ) : null}
+            )}
 
             {/* E3 Idea 3: Spotlight effect on agent chip click. */}
             <SceneSpotlightEffect
@@ -6356,12 +6207,6 @@ export function RetroOffice3D({
             />
 
             {/* Sky, image-based lighting, sun rig, fog and daylight drift. */}
-            <SceneAtmosphere
-              config={graphicsQualityConfig}
-              remoteOfficeEnabled={remoteOfficeEnabled}
-              nightLamps={nightLamps}
-            />
-
             {/* Post-processing: AO, bloom, vignette, filmic tone mapping. */}
             <ScenePostFx
               config={graphicsQualityConfig}
@@ -6369,11 +6214,8 @@ export function RetroOffice3D({
               followFocusPointRef={followFocusPointRef}
             />
 
-            {/* Floor + walls — always visible, no async loading. */}
-            <SceneFloorAndWalls showRemoteOffice={remoteOfficeEnabled} />
-
-            {/* Wall pictures — procedural, no async loading. */}
-            <SceneWallPictures showRemoteOffice={remoteOfficeEnabled} />
+            {/* The Skeld scene (floor, walls and props in one model). */}
+            <SceneFloorAndWalls />
 
             {/* Furniture models — each loads its GLB asynchronously. */}
             <Suspense fallback={null}>
@@ -6381,13 +6223,7 @@ export function RetroOffice3D({
                 <PrimitiveInstancedWallSegmentsModel items={wallItems} />
               ) : null}
               {/* Sky Station's desks are part of its model. */}
-              {!editMode && !IS_SKY_STYLE ? (
-                <InstancedFurnitureItemsModel
-                  itemType="desk_cubicle"
-                  items={deskItems}
-                  onItemClick={handleDeskClick}
-                />
-              ) : null}
+              
               {!editMode ? (
                 <InstancedFurnitureItemsModel
                   itemType="chair"
@@ -6395,423 +6231,7 @@ export function RetroOffice3D({
                 />
               ) : null}
               {/* The Skeld's tools are the map's own props: their items stay unseen. */}
-              {(IS_SKELD_STYLE ? [] : furniture).map((item) =>
-                item.type === "partition" ? (
-                  <PrimitivePartitionModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "wall" ? (
-                  editMode ? (
-                    <PrimitiveWallSegmentModel
-                      key={item._uid}
-                      item={item}
-                      isSelected={item._uid === selectedUid}
-                      isHovered={item._uid === hoverUid}
-                      editMode={editMode}
-                      onPointerDown={handleFurniturePointerDown}
-                      onPointerOver={handleFurniturePointerOver}
-                      onPointerOut={handleFurniturePointerOut}
-                    />
-                  ) : null
-                ) : item.type === "desk_cubicle" ? (
-                  editMode ? (
-                    <GenericFurnitureModel
-                      key={item._uid}
-                      item={item}
-                      isSelected={item._uid === selectedUid}
-                      isHovered={item._uid === hoverUid}
-                      editMode={editMode}
-                      onPointerDown={handleFurniturePointerDown}
-                      onPointerOver={handleFurniturePointerOver}
-                      onPointerOut={handleFurniturePointerOut}
-                      onClick={handleDeskClick}
-                    />
-                  ) : null
-                ) : item.type === "chair" ? (
-                  editMode ? (
-                    <GenericFurnitureModel
-                      key={item._uid}
-                      item={item}
-                      isSelected={item._uid === selectedUid}
-                      isHovered={item._uid === hoverUid}
-                      editMode={editMode}
-                      onPointerDown={handleFurniturePointerDown}
-                      onPointerOver={handleFurniturePointerOver}
-                      onPointerOut={handleFurniturePointerOut}
-                      onClick={handleDeskClick}
-                    />
-                  ) : null
-                ) : item.type === "door" ? (
-                  <PrimitiveDoorModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    agentsRef={renderAgentsRef}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "round_table" ? (
-                  <PrimitiveRoundTableModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "keyboard" ? (
-                  <PrimitiveKeyboardModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "mouse" ? (
-                  <PrimitiveMouseModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "trash" ? (
-                  <PrimitiveTrashCanModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "mug" ? (
-                  <PrimitiveMugModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "clock" ? (
-                  <PrimitiveClockModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "atm" ? (
-                  <InteractiveAtmMachineModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "jukebox" ? (
-                  <InteractiveJukeboxModel
-                    key={item._uid}
-                    item={item}
-                    active={isJukeboxActive}
-                    enabled={soundhermesEnabled}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={
-                      editMode ? handleDeskClick : () => onJukeboxInteract?.()
-                    }
-                  />
-                ) : item.type === "sms_booth" ? (
-                  <InteractiveSmsBoothModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    doorOpen={smsBoothDoorOpen}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "phone_booth" ? (
-                  <InteractivePhoneBoothModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    doorOpen={phoneBoothDoorOpen}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "server_rack" ? (
-                  <InteractiveServerRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "server_terminal" ? (
-                  <InteractiveServerTerminalModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "vending" && !FURNITURE_PACK.vending ? (
-                  <KitchenVendingMachineModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "sink" ? (
-                  <KitchenSinkModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "dishwasher" ? (
-                  <KitchenDishwasherModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "pingpong" ? (
-                  <MachinePingPongTableModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "qa_terminal" ? (
-                  <InteractiveQaTerminalModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "device_rack" ? (
-                  <InteractiveDeviceRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "test_bench" ? (
-                  <InteractiveTestBenchModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "treadmill" ? (
-                  <InteractiveTreadmillModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "weight_bench" ? (
-                  <InteractiveWeightBenchModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "dumbbell_rack" ? (
-                  <InteractiveDumbbellRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "exercise_bike" ? (
-                  <InteractiveExerciseBikeModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "rowing_machine" ? (
-                  <InteractiveRowingMachineModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "kettlebell_rack" ? (
-                  <InteractiveKettlebellRackModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "punching_bag" ? (
-                  <InteractivePunchingBagModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "yoga_mat" ? (
-                  <InteractiveYogaMatModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ) : item.type === "stove" ? (
-                  <KitchenStoveModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "microwave" ? (
-                  <KitchenMicrowaveModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : item.type === "wall_cabinet" ? (
-                  <KitchenWallCabinetModel
-                    key={item._uid}
-                    item={item}
-                    editMode={editMode}
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                  />
-                ) : (
-                  <GenericFurnitureModel
-                    key={item._uid}
-                    item={item}
-                    isSelected={item._uid === selectedUid}
-                    isHovered={item._uid === hoverUid}
-                    editMode={editMode}
-                    kanbanTaskCount={
-                      item.type === "kanban_board"
-                        ? kanbanDeskTaskCount
-                        : undefined
-                    }
-                    onPointerDown={handleFurniturePointerDown}
-                    onPointerOver={handleFurniturePointerOver}
-                    onPointerOut={handleFurniturePointerOut}
-                    onClick={handleDeskClick}
-                  />
-                ),
-              )}
+              
             </Suspense>
 
             {remoteLayoutFurniture.length > 0 ? (
@@ -6950,16 +6370,16 @@ export function RetroOffice3D({
       </div>
 
       {/* Loft: camera shots 1-4 (bottom right, above the chat button). */}
-      {IS_ISLAND_STYLE && !immersiveOverlayActive ? <LoftCameraBar /> : null}
-      {IS_SKELD_STYLE && !immersiveOverlayActive ? <SkeldCredits /> : null}
+      {!immersiveOverlayActive ? <LoftCameraBar /> : null}
+      {!immersiveOverlayActive ? <SkeldCredits /> : null}
       {/* Hats are picked in the agent's click menu now. */}
       {/* The "what is it doing" card while following and the hover card are
           gone (AO, 3 Dec 2026: they popped up all the time over the view);
           the click menu names the agent instead. */}
-      {IS_SKY_STYLE && !immersiveOverlayActive ? (
+      {!immersiveOverlayActive ? (
         <SkyPlaceCard
           agentLookupRef={renderAgentLookupRef}
-          actionsFor={IS_SKELD_STYLE ? skeldPlaceActions : undefined}
+          actionsFor={skeldPlaceActions}
         />
       ) : null}
 
@@ -6967,40 +6387,7 @@ export function RetroOffice3D({
       {!readOnly && !immersiveOverlayActive ? (
         <div className="absolute top-3 left-3 z-20 flex flex-col items-start gap-2">
           {/* The island styles have their own camera bar (bottom right). */}
-          {IS_ISLAND_STYLE ? null : (
-          <div className="flex items-center gap-1">
-            {(
-              [
-                {
-                  key: "overview",
-                  icon: <Maximize size={12} />,
-                  title: "ภาพรวม",
-                },
-                {
-                  key: "frontDesk",
-                  icon: <Monitor size={12} />,
-                  title: "หน้าเคาน์เตอร์",
-                },
-                {
-                  key: "lounge",
-                  icon: <Armchair size={12} />,
-                  title: "มุมพักผ่อน",
-                },
-              ] as const
-            ).map(({ key, icon, title }) => (
-              <button
-                key={key}
-                title={title}
-                onClick={() => {
-                  cameraPresetRef.current = CAMERA_PRESET_MAP[key];
-                }}
-                className="w-7 h-7 flex items-center justify-center rounded-md bg-[#1c1610]/80 text-amber-500/60 border border-amber-900/20 hover:bg-[#2a1e14] hover:text-amber-400 backdrop-blur-sm transition-colors"
-              >
-                {icon}
-              </button>
-            ))}
-          </div>
-          )}
+          
           {standupMeeting ? (
             <button
               type="button"
@@ -7023,17 +6410,7 @@ export function RetroOffice3D({
               </div>
             </button>
           ) : null}
-          {kanbanBoardItem && !IS_SKELD_STYLE ? (
-            <button
-              type="button"
-              onClick={() => openKanbanBoard(kanbanBoardItem)}
-              className="rounded-xl border border-cyan-500/22 bg-[#09111a]/90 px-3 py-2 text-left shadow-lg backdrop-blur-sm transition-colors hover:border-cyan-300/40 hover:bg-[#0d1b28]/95"
-            >
-              <div className="font-mono text-[10px] uppercase tracking-[0.16em] text-cyan-200/80">
-                Kanban board
-              </div>
-            </button>
-          ) : null}
+          
         </div>
       ) : null}
 
@@ -7098,7 +6475,7 @@ export function RetroOffice3D({
                         ? "border-amber-200/80 ring-2 ring-amber-200/20"
                         : "border-[#120e08] hover:border-amber-200/50"
                     }`}
-                    style={{ backgroundColor: IS_SKELD_STYLE ? agentTeamColour(agent.name) : agent.color }}
+                    style={{ backgroundColor: agentTeamColour(agent.name) }}
                   >
                     {/* E3 Idea 1: Mood emoji float. */}
                     {mood ? (
@@ -7112,14 +6489,12 @@ export function RetroOffice3D({
                         {mood.emoji}
                       </span>
                     ) : null}
-                    {IS_SKELD_STYLE ? (
+                    {(
                       // Crewmate face instead of letters (AO, 4 Dec 2026).
                       <span
                         className="absolute inset-0 rounded-full bg-[length:115%] bg-center bg-no-repeat"
                         style={{ backgroundImage: `url(${crewPortraitDataUrl(agentTeamColour(agent.name)) ?? ""})` }}
                       />
-                    ) : (
-                      <span>{getAgentInitials(agent.name)}</span>
                     )}
                     <span
                       className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border border-[#1c1610] ${dotClass}`}
@@ -7200,7 +6575,7 @@ export function RetroOffice3D({
                       >
                         <div
                           className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-[#120e08]"
-                          style={{ backgroundColor: IS_SKELD_STYLE ? agentTeamColour(agent.name) : agent.color }}
+                          style={{ backgroundColor: agentTeamColour(agent.name) }}
                         >
                           {getAgentInitials(agent.name)}
                           <span
@@ -7306,7 +6681,7 @@ export function RetroOffice3D({
                   <div className="flex items-center gap-2 self-start">
                     <div
                       className="w-4 h-4 rounded-sm shrink-0"
-                      style={{ backgroundColor: IS_SKELD_STYLE ? agentTeamColour(agent.name) : agent.color }}
+                      style={{ backgroundColor: agentTeamColour(agent.name) }}
                     />
                     <span className="text-[10px] font-bold text-amber-200 uppercase tracking-widest">
                       {agent.name}
@@ -7338,10 +6713,10 @@ export function RetroOffice3D({
               key={contextMenu.id}
               agentId={agent.id}
               name={name}
-              colour={IS_SKELD_STYLE ? agentTeamColour(name) : (agent.color ?? "#9aa0aa")}
+              colour={agentTeamColour(name)}
               x={contextMenu.x}
               y={contextMenu.y}
-              showHats={IS_SKELD_STYLE}
+              showHats={true}
               canEdit={Boolean(onAgentEdit)}
               onChat={() => {
                 close();
@@ -7349,7 +6724,7 @@ export function RetroOffice3D({
               }}
               onFollow={() => {
                 close();
-                if (IS_ISLAND_STYLE) returnToSavedLoftView();
+                returnToSavedLoftView();
               }}
               onEdit={() => {
                 close();
@@ -7357,7 +6732,7 @@ export function RetroOffice3D({
               }}
               onClose={() => {
                 close();
-                if (IS_ISLAND_STYLE) returnToSavedLoftView();
+                returnToSavedLoftView();
               }}
               computers={deskItems.map((item, index) => {
                 const userId = Object.keys(assignedDeskIndexByAgentId).find(
@@ -7365,7 +6740,7 @@ export function RetroOffice3D({
                 );
                 const user = userId ? agents.find((a) => a.id === userId) : null;
                 return {
-                  label: IS_SKELD_STYLE ? (SKELD_COMPUTER_NAMES[index] ?? `คอม ${index + 1}`) : `โต๊ะ ${index + 1}`,
+                  label: (SKELD_COMPUTER_NAMES[index] ?? `คอม ${index + 1}`),
                   user: user ? (user.name ?? user.id) : null,
                 };
               })}
@@ -8173,31 +7548,10 @@ export function RetroOffice3D({
                     : "ยังไม่ได้เชื่อมต่อ"}
               </div>
               <div className="mx-1 my-1 h-px bg-white/10" />
-              <div className="px-2.5 pb-1 pt-1 text-[11px] text-white/40">ฉาก</div>
-              <div suppressHydrationWarning className="mx-1 mb-1 flex flex-wrap gap-1">
-                {OFFICE_STYLES.map((style) => (
-                  <button
-                    key={style}
-                    onClick={() => (style === OFFICE_STYLE ? undefined : setOfficeStyle(style))}
-                    suppressHydrationWarning
-                    className={`rounded-md px-2.5 py-1.5 text-[12px] transition-colors ${
-                      style === OFFICE_STYLE ? "bg-white/90 text-[#15171b]" : "bg-white/5 text-white/70 hover:bg-white/12"
-                    }`}
-                  >
-                    <span suppressHydrationWarning>{OFFICE_STYLE_THAI[style] ?? OFFICE_STYLE_LABEL[style]}</span>
-                  </button>
-                ))}
-              </div>
               <button className={HUD_ITEM} onClick={() => setSkyMode(skyMode === "night" ? "day" : "night")}>
                 {skyMode === "night" ? <Sun size={15} className={HUD_ICON} /> : <Moon size={15} className={HUD_ICON} />}
                 {skyMode === "night" ? "เปลี่ยนเป็นกลางวัน" : "เปลี่ยนเป็นกลางคืน"}
               </button>
-              {onRenderModeChange ? (
-                <button className={HUD_ITEM} onClick={() => onRenderModeChange("2d")}>
-                  <Grid2x2 size={15} className={HUD_ICON} />
-                  ดูแบบ 2D
-                </button>
-              ) : null}
               <div className="mx-1 my-1 h-px bg-white/10" />
               {morningBrief.brief ? (
                 <button
@@ -8330,8 +7684,6 @@ export function RetroOffice3D({
               <SettingsPanel
                 graphicsQuality={graphicsQuality}
                 onGraphicsQualityChange={setGraphicsQuality}
-                renderMode={renderMode}
-                onRenderModeChange={onRenderModeChange}
                 gatewayStatus={gatewayStatus}
                 gatewayUrl={gatewayUrl}
                 gatewayToken={gatewayToken}

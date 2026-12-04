@@ -37,6 +37,7 @@ const eslintConfig = defineConfig([
 
     // Vendored third-party code (kept as-is; linting it adds noise).
     "src/lib/avatars/vendor/**",
+    "public/draco/**",
   ]),
   prettier,
 ]);

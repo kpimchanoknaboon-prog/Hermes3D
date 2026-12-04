@@ -351,7 +351,7 @@ describe("AgentChatPanel controls", () => {
 
     const textarea = screen.getByPlaceholderText("พิมพ์ข้อความ…");
     fireEvent.change(textarea, { target: { value: "follow up" } });
-    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    fireEvent.click(screen.getByRole("button", { name: "ส่ง" }));
 
     expect(onSend).toHaveBeenCalledWith("follow up", []);
   });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 /**
@@ -65,8 +65,10 @@ export function AgentBeanBody({
   const line = useRef<THREE.Mesh>(null);
   const prevStatus = useRef(status);
   const happyUntil = useRef(0);
-  const nextBlink = useRef(1 + Math.random() * 3);
-  const walkPhase = useRef(Math.random() * 10);
+  // Per-instance seeds, drawn once so copies never blink or step in lockstep.
+  const [seeds] = useState(() => [Math.random(), Math.random()]);
+  const nextBlink = useRef(1 + seeds[0] * 3);
+  const walkPhase = useRef(seeds[1] * 10);
 
   const mats = useMemo(
     () => ({

@@ -1,6 +1,6 @@
 "use client";
 
-import { IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
+/* eslint-disable react-hooks/immutability -- three.js objects built once per instance are animated by mutating them in useFrame, the standard react-three-fiber pattern (no React Compiler here). */
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef, type RefObject } from "react";
 import * as THREE from "three";
@@ -19,13 +19,11 @@ import { getLoftHuddle } from "@/features/retro-office/systems/loftHuddle";
 const MAX_BEAMS = 4;
 const SPARKLES = 5;
 const EMOTES = ["💬", "💡", "✨", "😄", "👍", "🤔", "🎯", "💭"];
-/** Height (world) of the beams: about chest height of a loft agent. */
-const BEAM_Y = 1.25;
 /** Height of the emote above the ground under the speaker. */
 // The Skeld's crewmates are 0.7 tall: keep the emote just over the
 // nameplate there (AO, 3 Dec 2026: it floated too high to read).
-const EMOTE_Y = IS_SKELD_STYLE ? 1.2 : 3.15;
-const EMOTE_SCALE = IS_SKELD_STYLE ? 0.32 : 0.62;
+const EMOTE_Y = 1.2;
+const EMOTE_SCALE = 0.32;
 
 const emojiTexture = (emoji: string) => {
   const canvas = document.createElement("canvas");
@@ -123,8 +121,6 @@ export function LoftHuddleEffects({
   const lastSpeaker = useRef<string | null>(null);
   const emoteIndex = useRef(0);
   const turnStarted = useRef(0);
-  const from = useMemo(() => new THREE.Vector3(), []);
-  const to = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock }) => {
     const huddle = getLoftHuddle();
@@ -158,25 +154,8 @@ export function LoftHuddleEffects({
       const [x, , z] = toWorld(agent.x, agent.y);
       return target.set(x, getLoftGroundY(agent.x, agent.y) + lift, z);
     };
-    // Beams from the speaker to each listener, a packet running along each.
-    worldOf(speaker, from, BEAM_Y);
-    let beamIndex = 0;
-    // The Skeld: no beams (AO, 3 Dec 2026: the "signal lines" go).
-    for (const listener of IS_SKELD_STYLE ? [] : members) {
-      if (listener.id === speaker.id || beamIndex >= MAX_BEAMS) continue;
-      worldOf(listener, to, BEAM_Y);
-      const { beam, packet } = beams[beamIndex];
-      const length = from.distanceTo(to);
-      beam.position.copy(from).lerp(to, 0.5);
-      beam.lookAt(to);
-      beam.scale.set(1, 1, length);
-      beam.visible = true;
-      const t = (time * 0.9 + beamIndex * 0.27) % 1;
-      packet.position.copy(from).lerp(to, t);
-      packet.visible = true;
-      beamIndex += 1;
-    }
-    for (; beamIndex < MAX_BEAMS; beamIndex += 1) {
+    // The Skeld: no beams between speaker and listeners (AO, 3 Dec 2026).
+    for (let beamIndex = 0; beamIndex < MAX_BEAMS; beamIndex += 1) {
       beams[beamIndex].beam.visible = beams[beamIndex].packet.visible = false;
     }
     beamMaterial.opacity = 0.32 + Math.sin(time * 3) * 0.12;
@@ -211,7 +190,7 @@ export function LoftHuddleEffects({
       const twinkle = 0.12 + 0.08 * Math.abs(Math.sin(time * 4 + index * 2.1));
       sprite.scale.set(twinkle, twinkle, 1);
       // The Skeld: no sparkles (AO, 3 Dec 2026: less clutter).
-      sprite.visible = !IS_SKELD_STYLE;
+      sprite.visible = false;
     });
   });
 

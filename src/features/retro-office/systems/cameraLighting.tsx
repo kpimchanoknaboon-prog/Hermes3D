@@ -6,10 +6,8 @@ import * as THREE from "three";
 import {
   DISTRICT_CAMERA_POSITION,
   DISTRICT_CAMERA_TARGET,
-  DISTRICT_CAMERA_ZOOM,
 } from "@/features/retro-office/core/district";
 import { toWorld } from "@/features/retro-office/core/geometry";
-import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 
@@ -67,24 +65,6 @@ export type CameraPreset = {
   target: [number, number, number];
   zoom?: number;
 };
-
-export const CAMERA_PRESETS = {
-  overview: {
-    pos: DISTRICT_CAMERA_POSITION,
-    target: DISTRICT_CAMERA_TARGET,
-    zoom: DISTRICT_CAMERA_ZOOM,
-  },
-  frontDesk: {
-    pos: [-2, 8, 4],
-    target: [-3, 0, -2],
-    zoom: 70,
-  },
-  lounge: {
-    pos: [7, 7, -5],
-    target: [5, 0, -3],
-    zoom: 62,
-  },
-} satisfies Record<string, CameraPreset>;
 
 type OrbitControllerLike = {
   target: THREE.Vector3;
@@ -268,24 +248,20 @@ export function FollowCamController({
 
     const [wx, , wz] = toWorld(agent.x, agent.y);
     // Loft: agents stand on hill tops at many heights and are drawn 1.5x.
-    const groundY = IS_ISLAND_STYLE ? getLoftGroundY(agent.x, agent.y) : 0;
-    const radius = radiusRef.current * (IS_ISLAND_STYLE ? 1.8 : 1);
+    const groundY = getLoftGroundY(agent.x, agent.y);
+    const radius = radiusRef.current * (1.8);
     const theta = thetaRef.current;
     const phi = phiRef.current;
 
     cameraPositionRef.current.set(
       wx + radius * Math.sin(phi) * Math.sin(theta),
-      groundY + (IS_ISLAND_STYLE ? 0.9 : 0.4) + radius * Math.cos(phi),
+      groundY + (0.9) + radius * Math.cos(phi),
       wz + radius * Math.sin(phi) * Math.cos(theta),
     );
-    if (IS_ISLAND_STYLE) {
-      // Ease in loft so steps up and down the hills do not jolt the view.
+    // Ease in loft so steps up and down the hills do not jolt the view.
       perspectiveCameraRef.current.position.lerp(cameraPositionRef.current, 0.18);
-    } else {
-      perspectiveCameraRef.current.position.copy(cameraPositionRef.current);
-    }
 
-    lookAtRef.current.set(wx, groundY + (IS_ISLAND_STYLE ? 1.1 : 0.5), wz);
+    lookAtRef.current.set(wx, groundY + (1.1), wz);
     if (focusPointRef) focusPointRef.current.copy(lookAtRef.current);
     perspectiveCameraRef.current.lookAt(lookAtRef.current);
     perspectiveCameraRef.current.aspect = size.width / size.height;

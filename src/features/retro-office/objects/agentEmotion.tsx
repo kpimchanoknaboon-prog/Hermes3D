@@ -46,28 +46,28 @@ export function AgentEmotionBadge({
   /** Sideways offset: beside the nameplate. */
   x?: number;
 }) {
-  const previous = useRef(status);
-  const [happyUntil, setHappyUntil] = useState(0);
-  const [, forceTick] = useState(0);
+  // Smiles for HAPPY_MS after finishing a task (working -> idle). The status
+  // change is picked up while rendering, React's pattern for state that
+  // follows a prop; only the timeout that ends the smile runs in an effect.
+  const [previousStatus, setPreviousStatus] = useState(status);
+  const [happy, setHappy] = useState(false);
+  if (status !== previousStatus) {
+    setPreviousStatus(status);
+    setHappy(previousStatus === "working" && status === "idle");
+  }
 
   useEffect(() => {
-    if (previous.current === "working" && status === "idle") {
-      const until = Date.now() + HAPPY_MS;
-      setHappyUntil(until);
-      const timer = window.setTimeout(() => forceTick((n) => n + 1), HAPPY_MS + 50);
-      previous.current = status;
-      return () => window.clearTimeout(timer);
-    }
-    previous.current = status;
-    return undefined;
-  }, [status]);
+    if (!happy) return undefined;
+    const timer = window.setTimeout(() => setHappy(false), HAPPY_MS);
+    return () => window.clearTimeout(timer);
+  }, [happy]);
 
   const emoji =
     status === "error"
       ? "😰"
       : status === "working"
         ? "💭"
-        : happyUntil > Date.now()
+        : happy
           ? "😊"
           : null;
   const texture = useMemo(() => (emoji ? getEmojiTexture(emoji) : null), [emoji]);

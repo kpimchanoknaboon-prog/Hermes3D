@@ -12,10 +12,10 @@ import type { RenderAgent } from "@/features/retro-office/core/types";
  * agents close together start one on the spot; now and then the free agents
  * are called together on a hill top.
  *
- * Runs after the normal movement tick (and after the minion party), and only
+ * Runs after the normal movement tick, and only
  * overrides the members while a huddle is gathering or talking, so the rest of
  * the office logic is untouched. Members carry `loftHuddleId`, which keeps the
- * collision bumps and the minion party off them.
+ * collision bumps off them.
  */
 
 /** Free agents within this distance (canvas px) of each other start a huddle. */

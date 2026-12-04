@@ -4,7 +4,13 @@ import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
 import { SkeldNameLabel } from "@/features/retro-office/objects/skeldBubble";
-import { SkeldHearts, SkeldHelpers, SkeldNotice, SkeldReplyBubble, SkeldTodoCard } from "@/features/retro-office/objects/skeldSignals";
+import {
+  SkeldHearts,
+  SkeldHelpers,
+  SkeldNotice,
+  SkeldReplyBubble,
+  SkeldTodoCard,
+} from "@/features/retro-office/objects/skeldSignals";
 import {
   AgentBeanBody,
   resolveAgentBeanBody,
@@ -16,25 +22,17 @@ import {
 } from "@/features/retro-office/objects/agentGlbBodies";
 import * as THREE from "three";
 import { createDefaultAgentAvatarProfile } from "@/lib/avatars/profile";
-import {
-  AGENT_SCALE,
-  WALK_ANIM_SPEED,
-} from "@/features/retro-office/core/constants";
+import { AGENT_SCALE, WALK_ANIM_SPEED } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
 import { agentMenuAnchor } from "@/features/retro-office/state/agentMenuAnchor";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
-import { IS_ISLAND_STYLE, IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
 import {
   SkeldAgentFx,
   isSkeldWorking,
   skeldActivity,
 } from "@/features/retro-office/objects/skeldAgentFx";
-import { LOFT_AGENT_SCALE } from "@/features/retro-office/core/loftDeck";
 import { SKY_SIZE } from "@/features/retro-office/core/skyStation";
-import type {
-  JanitorActor,
-  RenderAgent,
-} from "@/features/retro-office/core/types";
+import type { JanitorActor, RenderAgent } from "@/features/retro-office/core/types";
 import { AgentModelProps } from "@/features/retro-office/objects/types";
 
 /** Lifts the name above a hat (crewmate 0.4 tall in agent units). */
@@ -48,7 +46,8 @@ const HAT_LIFT: Record<string, number> = {
  * Loft agents are drawn bigger to match the real-size desks on the deck;
  * Sky Station's are 2/3 of that (1x), to match its smaller props.
  */
-const ISLAND_AGENT_SCALE = AGENT_SCALE * LOFT_AGENT_SCALE * (IS_SKY_STYLE ? SKY_SIZE : 1);
+/** Agents are drawn 1.5x bigger on the islands (the scene is built at real size). */
+const ISLAND_AGENT_SCALE = AGENT_SCALE * 1.5 * SKY_SIZE;
 const LOFT_SCALED_AGENT: [number, number, number] = [
   ISLAND_AGENT_SCALE,
   ISLAND_AGENT_SCALE,
@@ -193,9 +192,7 @@ export const AgentModel = memo(function AgentModel({
 }: AgentModelProps) {
   // Test handle (the Skeld): window.__skeldSpeechTest = "text" set before load
   // shows that text in every agent's bubble.
-  const speechTest = IS_SKELD_STYLE
-    ? (globalThis as { __skeldSpeechTest?: string }).__skeldSpeechTest
-    : undefined;
+  const speechTest = (globalThis as { __skeldSpeechTest?: string }).__skeldSpeechTest;
   const showSpeech = speechTest ? true : showSpeechProp;
   const speechText = speechTest ?? speechTextProp;
   const groupRef = useRef<THREE.Group>(null);
@@ -252,7 +249,7 @@ export const AgentModel = memo(function AgentModel({
     if (agentMenuAnchor.id === agentId && groupRef.current) {
       // The action menu follows this agent: its head on screen.
       menuPoint.setFromMatrixPosition(groupRef.current.matrixWorld);
-      menuPoint.y += IS_SKELD_STYLE ? 0.45 : 0.9;
+      menuPoint.y += 0.45;
       menuPoint.project(camera);
       const rect = gl.domElement.getBoundingClientRect();
       agentMenuAnchor.x = rect.left + ((menuPoint.x + 1) / 2) * rect.width;
@@ -269,10 +266,8 @@ export const AgentModel = memo(function AgentModel({
     groupRef.current.position.lerp(pos.current, 0.15);
     // Loft: stand on the floating island's hill top under the agent, eased
     // so steps up and down the hill look smooth.
-    if (IS_ISLAND_STYLE) {
-      groundYRef.current +=
+    groundYRef.current +=
         (getLoftGroundY(agent.x, agent.y) - groundYRef.current) * 0.2;
-    }
 
     const targetY = agent.facing;
     let rotDelta = targetY - groupRef.current.rotation.y;
@@ -296,7 +291,7 @@ export const AgentModel = memo(function AgentModel({
     );
     groupRef.current.rotation.z = 0;
     groupRef.current.rotation.x =
-      agent.state === "sitting" && !IS_SKELD_STYLE
+      agent.state === "sitting" && false
         ? -0.15
         : isDancing
           ? Math.sin(agent.frame * 0.18 + (agent.phaseOffset ?? 0)) * 0.06
@@ -839,7 +834,7 @@ export const AgentModel = memo(function AgentModel({
   const inHuddle = huddleSeatIndex !== null;
   // Just over the head (AO, 3 Dec 2026: the plate floated too high to read
   // as the agent's); the mood emoji sits beside it, not under it.
-  const hat = useAgentHat(IS_SKELD_STYLE ? name : null);
+  const hat = useAgentHat(name);
   const nameplateHeight =
     (glbBody ? glbBody.height + 0.13 : beanBody ? beanBody.height + 0.13 : 0.75) +
     (HAT_LIFT[hat] ?? 0) +
@@ -876,7 +871,7 @@ export const AgentModel = memo(function AgentModel({
   return (
     <group
       ref={groupRef}
-      scale={IS_ISLAND_STYLE ? LOFT_SCALED_AGENT : [AGENT_SCALE, AGENT_SCALE, AGENT_SCALE]}
+      scale={LOFT_SCALED_AGENT}
       onPointerOver={(event) => {
         event.stopPropagation();
         onHover?.(agentId);
@@ -906,11 +901,11 @@ export const AgentModel = memo(function AgentModel({
             getState={getAgentState}
             speaking={activeSpeechBubble}
             hasError={status === "error"}
-            getWorking={IS_SKELD_STYLE ? getSkeldWorking : undefined}
+            getWorking={getSkeldWorking}
           />
         </Suspense>
       ) : null}
-      {IS_SKELD_STYLE && glbBody?.tint ? (
+      {glbBody?.tint ? (
         <SkeldAgentFx agentId={agentId} tint={glbBody.tint} getAgent={getAgent} groupRef={groupRef} />
       ) : null}
       {beanBody && !glbBody ? (
@@ -1339,50 +1334,18 @@ export const AgentModel = memo(function AgentModel({
         />
       </mesh>
       <AgentEmotionBadge status={status} height={nameplateHeight} x={nameplatePill.width / 2 + 0.09} />
-      {IS_SKELD_STYLE && !activeSpeechBubble && nameplateText ? (
+      {!activeSpeechBubble && nameplateText ? (
         <SkeldNameLabel name={nameplateText} y={nameplateHeight} />
       ) : null}
-      {IS_SKELD_STYLE ? (
+      {(
         <>
           <SkeldTodoCard agentId={agentId} y={nameplateHeight + 0.1} x={0.2} />
           <SkeldHearts agentId={agentId} y={nameplateHeight + 0.05} />
           <SkeldHelpers agentId={agentId} colour={glbBody?.tint ?? agentTeamColour(name)} />
           {!activeSpeechBubble ? <SkeldNotice agentId={agentId} bottom={speechBubbleBottom} /> : null}
         </>
-      ) : null}
-      {!IS_SKELD_STYLE && !activeSpeechBubble && nameplateText ? (
-        <Billboard position={[0, nameplateHeight, 0]}>
-          {/* Frosted pill: status dot + name. The role shows in the hover card. */}
-          <mesh position={[0, 0, -0.002]} geometry={nameplatePill.geometry}>
-            <meshBasicMaterial color="#0b0f17" transparent opacity={0.62} depthWrite={false} />
-          </mesh>
-          <mesh position={[0, 0, -0.003]} geometry={nameplatePill.outline}>
-            <meshBasicMaterial color="#ffffff" transparent opacity={0.14} depthWrite={false} />
-          </mesh>
-          <mesh position={[-nameplatePill.width / 2 + NAMEPLATE_PILL_H / 2, 0, 0]}>
-            <circleGeometry args={[0.026, 16]} />
-            <meshBasicMaterial ref={statusDotMatRef} color="#ef4444" />
-          </mesh>
-          <Text
-            position={[NAMEPLATE_DOT_SPACE / 2, 0.004, 0.001]}
-            fontSize={NAMEPLATE_FONT}
-            color="#f3f5fa"
-            anchorX="center"
-            anchorY="middle"
-            font={undefined}
-            onSync={(troika: { textRenderInfo?: { blockBounds?: number[] } }) => {
-              const bounds = troika.textRenderInfo?.blockBounds;
-              if (!bounds) return;
-              const measured = bounds[2] - bounds[0];
-              if (Math.abs(measured - nameplateTextWidth) > 0.004) {
-                setNameplateTextWidth(measured);
-              }
-            }}
-          >
-            {nameplateText}
-          </Text>
-        </Billboard>
-      ) : null}
+      )}
+      
       <group ref={awayBubbleRef} visible={false}>
         <Billboard position={[0, 1.3, 0]}>
           <mesh position={[0, 0, -0.001]}>
@@ -1401,7 +1364,7 @@ export const AgentModel = memo(function AgentModel({
         </Billboard>
       </group>
       <group ref={speechBubbleRef} visible={false}>
-        {IS_SKELD_STYLE ? (
+        {(
           <SkeldReplyBubble
             agentId={agentId}
             kind={activeSpeechBubble ? "speech" : status === "error" ? "error" : "dots"}
@@ -1410,79 +1373,6 @@ export const AgentModel = memo(function AgentModel({
             text={speechBubbleDisplayText}
             bottom={speechBubbleBottom}
           />
-        ) : (
-          <Billboard position={[0, speechBubbleBottom + speechBubbleHeight / 2, 0]}>
-            {activeSpeechBubble ? (
-              <mesh
-                position={[-speechBubbleWidth * 0.22, -speechBubbleHeight / 2 - 0.005, -0.0012]}
-                rotation={[0, 0, Math.PI / 4]}
-                renderOrder={99998}
-              >
-                <planeGeometry args={[0.09, 0.09]} />
-                <meshBasicMaterial
-                  color={status === "error" ? ERROR_BUBBLE : bubble.fill}
-                  transparent
-                  opacity={0.95}
-                  depthTest={false}
-                  depthWrite={false}
-                />
-              </mesh>
-            ) : null}
-            <mesh position={[0, 0, -0.001]} renderOrder={99999} geometry={speechBubbleGeometry}>
-              <meshBasicMaterial
-                ref={speechBubbleMatRef}
-                color={status === "error" ? ERROR_BUBBLE : bubble.fill}
-                transparent
-                opacity={0.95}
-                depthTest={false}
-                depthWrite={false}
-              />
-            </mesh>
-            <Text
-              position={[0, speechHintH / 2, 0.001]}
-              fontSize={activeSpeechBubble ? speechBubbleFontSize : DOTS_FONT}
-              color={speechBubbleTextColor}
-              anchorX="center"
-              anchorY="middle"
-              maxWidth={speechBubbleMaxWidth}
-              textAlign={activeSpeechBubble ? "left" : "center"}
-              lineHeight={1.3}
-              renderOrder={100000}
-              depthOffset={-10}
-              material-depthTest={false}
-              material-depthWrite={false}
-              onSync={(troika: { textRenderInfo?: { blockBounds?: number[] } }) => {
-                if (!activeSpeechBubble) return;
-                const bounds = troika.textRenderInfo?.blockBounds;
-                if (!bounds) return;
-                const w = bounds[2] - bounds[0];
-                const h = bounds[3] - bounds[1];
-                if (
-                  Math.abs(w - speechTextSize.w) > 0.004 ||
-                  Math.abs(h - speechTextSize.h) > 0.004
-                ) {
-                  setSpeechTextSize({ w, h });
-                }
-              }}
-            >
-              {speechBubbleDisplayText}
-            </Text>
-            {activeSpeechBubble && speechBubbleWasTruncated ? (
-              <Text
-                position={[0, -speechBubbleHeight / 2 + SPEECH_PAD_Y + 0.03, 0.001]}
-                fontSize={0.05}
-                color={IS_SKELD_STYLE ? "#8fc9cf" : "#8ab4ff"}
-                anchorX="center"
-                anchorY="middle"
-                renderOrder={100001}
-                depthOffset={-10}
-                material-depthTest={false}
-                material-depthWrite={false}
-              >
-                click for full chat
-              </Text>
-            ) : null}
-          </Billboard>
         )}
       </group>
     </group>

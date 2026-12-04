@@ -4,23 +4,13 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
 import * as THREE from "three";
 import { toWorld } from "@/features/retro-office/core/geometry";
-import { LOFT_DECK_CENTER, LOFT_ISLANDS_CENTER } from "@/features/retro-office/core/loftDeck";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 import {
   computeOverviewCameraPosition,
   orthoZoomToDistance,
 } from "@/features/retro-office/systems/cameraLighting";
-import { LOFT_ISLAND_CAMERA_TARGET } from "@/features/retro-office/scene/environment";
-import { IS_SKELD_STYLE, IS_SKY_STYLE } from "@/features/retro-office/core/officeStyle";
-import {
-  SKY_CAMERA_TARGET,
-  SKY_MAIN_ISLAND_CENTER,
-  SKY_MAIN_SHOT_Y,
-  SKY_OVERVIEW_ZOOM,
-  SKY_WORK_ISLAND_CENTER,
-  SKY_WORK_SHOT_Y,
-} from "@/features/retro-office/core/skyStation";
+import { SKY_CAMERA_TARGET, SKY_OVERVIEW_ZOOM } from "@/features/retro-office/core/skyStation";
 
 /**
  * Loft camera shots (AO, 3 Dec 2026): keys 1-4 and a small button bar.
@@ -45,24 +35,8 @@ type Command = {
   settled?: boolean;
 } | null;
 
-/** Overview zoom: also the scene's starting camera (RetroOffice3D). */
-export const LOFT_OVERVIEW_ZOOM = 27;
-
 type Shot = { target: [number, number, number]; zoom: number };
 type FixedShot = "overview" | "work" | "islands" | "right";
-const LOFT_SHOTS: Record<FixedShot, Shot> = {
-  overview: { target: LOFT_ISLAND_CAMERA_TARGET, zoom: LOFT_OVERVIEW_ZOOM },
-  work: { target: [LOFT_DECK_CENTER[0], 0.4, LOFT_DECK_CENTER[1]], zoom: 50 },
-  islands: { target: [LOFT_ISLANDS_CENTER[0] + 0.6, -0.8, LOFT_ISLANDS_CENTER[1] - 0.6], zoom: 37 },
-  right: { target: LOFT_ISLAND_CAMERA_TARGET, zoom: LOFT_OVERVIEW_ZOOM },
-};
-/** Sky Station: the same keys; "islands" is the main island (hill_1). */
-const SKY_SHOTS: Record<FixedShot, Shot> = {
-  overview: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
-  work: { target: [SKY_WORK_ISLAND_CENTER[0], SKY_WORK_SHOT_Y, SKY_WORK_ISLAND_CENTER[1]], zoom: 46 },
-  islands: { target: [SKY_MAIN_ISLAND_CENTER[0], SKY_MAIN_SHOT_Y, SKY_MAIN_ISLAND_CENTER[1]], zoom: 44 },
-  right: { target: SKY_CAMERA_TARGET, zoom: SKY_OVERVIEW_ZOOM },
-};
 /**
  * The Skeld (AO, 3 Dec 2026): 1 the whole ship, 2 the Cafeteria desks and
  * emergency table, 3 the left wing (Reactor, Electrical, MedBay), 4 the right
@@ -74,7 +48,7 @@ const SKELD_SHOTS: Record<FixedShot, Shot> = {
   islands: { target: [-8.4, 0, 0.4], zoom: 44 },
   right: { target: [8.6, 0, 0.4], zoom: 42 },
 };
-const SHOTS = IS_SKELD_STYLE ? SKELD_SHOTS : IS_SKY_STYLE ? SKY_SHOTS : LOFT_SHOTS;
+const SHOTS = SKELD_SHOTS;
 /** Distance (world) of the camera from a followed agent. */
 const AGENT_DISTANCE = 10;
 /** Distance (world) of the camera from a clicked place. */
@@ -204,9 +178,7 @@ export function LoftCameraDirector({
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping()) return;
-      const keys = IS_SKELD_STYLE
-        ? ({ "1": "overview", "2": "work", "3": "islands", "4": "right", "5": "orbit" } as const)
-        : ({ "1": "overview", "2": "work", "3": "islands", "4": "orbit" } as const);
+      const keys = ({ "1": "overview", "2": "work", "3": "islands", "4": "right", "5": "orbit" } as const);
       const shot = (keys as Record<string, LoftShot | undefined>)[event.key];
       if (shot) {
         setLoftShot(shot);
@@ -312,21 +284,12 @@ export function LoftCameraDirector({
   return null;
 }
 
-const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = IS_SKELD_STYLE
-  ? [
+const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string }> = [
       { key: "1", shot: "overview", label: "ทั้งยาน", title: "ดูทั้งยาน" },
       { key: "2", shot: "work", label: "โรงอาหาร", title: "โต๊ะทำงานและโต๊ะประชุมฉุกเฉิน" },
       { key: "3", shot: "islands", label: "ปีกซ้าย", title: "Reactor, Electrical, MedBay" },
       { key: "4", shot: "right", label: "ปีกขวา", title: "Weapons, Navigation, Comms" },
       { key: "5", shot: "orbit", label: "หมุนรอบ", title: "หมุนกล้องช้าๆ รอบยาน (คลิกหรือกดปุ่มใดก็ได้เพื่อหยุด)" },
-    ]
-  : [
-      { key: "1", shot: "overview", label: "ภาพรวม", title: "ทุกเกาะและเกาะทำงาน" },
-      { key: "2", shot: "work", label: "โต๊ะทำงาน", title: "เกาะทำงานและโต๊ะ" },
-      IS_SKY_STYLE
-        ? { key: "3", shot: "islands", label: "เกาะหลัก", title: "เกาะหลักฝั่งสะพาน" }
-        : { key: "3", shot: "islands", label: "หมู่เกาะ", title: "สี่เกาะลอยฟ้า" },
-      { key: "4", shot: "orbit", label: "หมุนรอบ", title: "หมุนกล้องช้าๆ รอบฉาก (คลิกหรือกดปุ่มใดก็ได้เพื่อหยุด)" },
     ];
 
 /** Model credits, shown only in the Skeld style (both models are CC-BY-4.0). */

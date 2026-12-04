@@ -20,10 +20,7 @@ import {
   hasServerRoomMigrationApplied,
   hasZoneLayoutMigrationApplied,
 } from "@/features/retro-office/core/persistence";
-import type {
-  FurnitureItem,
-  FurnitureSeed,
-} from "@/features/retro-office/core/types";
+import type { FurnitureItem, FurnitureSeed } from "@/features/retro-office/core/types";
 
 export type OfficeLayoutPreset = "office" | "lobby";
 
@@ -637,49 +634,6 @@ export const ensureOfficeAtm = (items: FurnitureItem[]): FurnitureItem[] => {
   if (items.some((item) => item.type === "atm")) return items;
   if (hasAtmMigrationApplied()) return items;
   return [...items, { ...DEFAULT_ATM_MACHINE, _uid: nextUid() }];
-};
-
-/** Decor from the Office Pack; each is added once if that type is missing. */
-const DEFAULT_PACK_DECOR: FurnitureSeed[] = [
-  { type: "rug_round", x: 950, y: 330 },
-  { type: "fire_extinguisher", x: 1080, y: 640 },
-  { type: "cardboard_boxes", x: 860, y: 560 },
-  { type: "coat_rack", x: 30, y: 400 },
-  { type: "file_cabinet", x: 700, y: 150 },
-  { type: "water_cooler", x: 860, y: 240, w: 24, h: 24 },
-  { type: "window_blinds", x: 290, y: 4, elevation: 0.35 },
-  { type: "window_blinds", x: 420, y: 4, elevation: 0.35 },
-  { type: "wall_art_a", x: 248, y: 4, elevation: 0.55 },
-  { type: "wall_art_b", x: 516, y: 4, elevation: 0.55 },
-  { type: "wall_art_c", x: 1120, y: 4, elevation: 0.55 },
-];
-
-/** First-release spots that ended up inside walls; moved to the new ones. */
-const RETIRED_PACK_DECOR_SPOTS: Record<string, [number, number]> = {
-  fire_extinguisher: [1110, 20],
-  cardboard_boxes: [760, 670],
-  coat_rack: [14, 620],
-  file_cabinet: [700, 20],
-  wall_art_a: [700, 4],
-  wall_art_b: [742, 4],
-};
-
-export const ensureOfficePackDecor = (items: FurnitureItem[]): FurnitureItem[] => {
-  const moved = items.map((item) => {
-    const retired = RETIRED_PACK_DECOR_SPOTS[item.type];
-    if (!retired || item.x !== retired[0] || item.y !== retired[1]) return item;
-    const seed = DEFAULT_PACK_DECOR.find((entry) => entry.type === item.type);
-    return seed ? { ...item, x: seed.x, y: seed.y } : item;
-  });
-  const missing = DEFAULT_PACK_DECOR.filter((seed) =>
-    seed.type === "window_blinds"
-      ? !moved.some(
-          (item) => item.type === seed.type && item.x === seed.x && item.y === seed.y,
-        )
-      : !moved.some((item) => item.type === seed.type),
-  );
-  if (missing.length === 0) return moved;
-  return [...moved, ...missing.map((seed) => ({ ...seed, _uid: nextUid() }))];
 };
 
 export const ensureOfficeJukebox = (items: FurnitureItem[]): FurnitureItem[] => {

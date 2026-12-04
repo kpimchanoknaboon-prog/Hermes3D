@@ -5,7 +5,6 @@ import type { AgentAvatarProfile } from "@/lib/avatars/profile";
 import { buildAvatarDataUrl } from "@/lib/avatars/multiavatar";
 import { buildAgentAvatarPortraitDataUrl } from "@/lib/avatars/profilePortrait";
 import { crewPortraitDataUrl } from "@/lib/avatars/crewPortrait";
-import { IS_SKELD_STYLE } from "@/features/retro-office/core/officeStyle";
 import { agentTeamColour } from "@/features/retro-office/objects/agentGlbBodies";
 
 type AgentAvatarProps = {
@@ -28,7 +27,7 @@ export const AgentAvatar = ({
   const src = useMemo(() => {
     // Among Us style: the agent is a crewmate in its team colour, so the
     // picture is too (AO, 3 Dec 2026: the chat avatar didn't match the model).
-    if (IS_SKELD_STYLE) {
+    {
       const crew = crewPortraitDataUrl(agentTeamColour(name));
       if (crew) return crew;
     }

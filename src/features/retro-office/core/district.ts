@@ -1,7 +1,6 @@
 import { SNAP_GRID } from "@/features/retro-office/core/constants";
 import { snap } from "@/features/retro-office/core/geometry";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
-import { IS_ISLAND_STYLE } from "@/features/retro-office/core/officeStyle";
 
 export type DistrictZone = {
   minX: number;
@@ -16,7 +15,7 @@ export type DistrictZone = {
  * Items in the east wing stay in the saved layout; they are only hidden in loft.
  */
 export const LOFT_EAST_WING_CUT_X = 1092;
-export const LOCAL_OFFICE_CANVAS_WIDTH = IS_ISLAND_STYLE ? 1140 : 1800;
+export const LOCAL_OFFICE_CANVAS_WIDTH = 1140;
 export const LOCAL_OFFICE_CANVAS_HEIGHT = 720;
 
 export const LOCAL_OFFICE_ZONE: DistrictZone = {

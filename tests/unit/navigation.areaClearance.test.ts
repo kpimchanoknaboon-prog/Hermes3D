@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { AGENT_RADIUS } from "@/features/retro-office/core/constants";
 import { getItemBounds } from "@/features/retro-office/core/geometry";
@@ -8,6 +8,15 @@ import {
   isNavPointFree,
 } from "@/features/retro-office/core/navigation";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
+
+// The office walks the Skeld's island mask, which blocks every cell until the
+// ground file has loaded. These tests cover the furniture and path logic on
+// top of it, so the whole floor counts as ground here.
+vi.mock("@/features/retro-office/core/loftIsland", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/retro-office/core/loftIsland")>()),
+  isLoftIslandCellWalkable: () => true,
+}));
+
 
 // desk_cubicle is one of the types that blocks navigation, so it produces the
 // blocked cells this clearance check exists for.

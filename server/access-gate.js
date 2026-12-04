@@ -79,16 +79,38 @@ const resolveClientIp = (req) => {
   return req.socket?.remoteAddress || "unknown";
 };
 
-/** Requests made on this machine itself never need the access token. */
+/**
+ * Headers that a reverse proxy or tunnel (ngrok, `tailscale serve`, nginx,
+ * Caddy, cloudflared) adds. Such tools connect to Studio from 127.0.0.1, so a
+ * loopback socket alone does not prove the person is sitting at this machine.
+ */
+const PROXY_HEADERS = [
+  "x-forwarded-for",
+  "x-forwarded-host",
+  "x-forwarded-proto",
+  "forwarded",
+  "x-real-ip",
+  "cf-connecting-ip",
+  "tailscale-user-login",
+];
+
+const isProxiedRequest = (req) => {
+  const headers = req.headers || {};
+  return PROXY_HEADERS.some((name) => headers[name] !== undefined);
+};
+
+/**
+ * Requests made on this machine itself never need the access token.
+ * Every other device, including ones on the home network, signs in once with
+ * the QR link (the cookie then lasts a year).
+ */
 const isLoopbackRequest = (req) => {
+  if (isProxiedRequest(req)) return false;
   const addr = String(req.socket?.remoteAddress || "");
   if (addr === "::1" || addr.startsWith("127.") || addr.startsWith("::ffff:127.")) return true;
   // Same machine via its own LAN address (e.g. 192.168.x.x): both ends match.
   const local = String(req.socket?.localAddress || "");
-  if (addr !== "" && addr === local) return true;
-  // Home Wi-Fi, approved by AO 4 Dec 2026 (the iPad kept asking for the key):
-  // any device on 192.168.1.x gets in without the QR key.
-  return /^(::ffff:)?192\.168\.1\.\d+$/.test(addr);
+  return addr !== "" && addr === local;
 };
 
 /** One year: the phone stays signed in after scanning the QR link once. */

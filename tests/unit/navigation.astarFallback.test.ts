@@ -7,9 +7,19 @@
  * can treat an empty array as "no path found" and keep the agent still.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
+import { CANVAS_H, CANVAS_W } from "@/features/retro-office/core/constants";
 import { astar, buildNavGrid } from "@/features/retro-office/core/navigation";
+
+// The office walks the Skeld's island mask, which blocks every cell until the
+// ground file has loaded. These tests cover the furniture and path logic on
+// top of it, so the whole floor counts as ground here.
+vi.mock("@/features/retro-office/core/loftIsland", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/retro-office/core/loftIsland")>()),
+  isLoftIslandCellWalkable: () => true,
+}));
+
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -42,12 +52,10 @@ function setCell(
 
 // ---------------------------------------------------------------------------
 // The real nav grid dimensions used by astar() internally.
-// CANVAS_W = 1800, CANVAS_H = 720, GRID_CELL = 25
-// GRID_COLS = ceil(1800/25) = 72, GRID_ROWS = ceil(720/25) = 29
-// ---------------------------------------------------------------------------
+// Same grid size as core/navigation.ts (cells of 25 canvas px).
 const GRID_CELL = 25;
-const GRID_COLS = 72; // Math.ceil(1800 / 25)
-const GRID_ROWS = 29; // Math.ceil(720 / 25)
+const GRID_COLS = Math.ceil(CANVAS_W / GRID_CELL);
+const GRID_ROWS = Math.ceil(CANVAS_H / GRID_CELL);
 
 // ---------------------------------------------------------------------------
 // Tests

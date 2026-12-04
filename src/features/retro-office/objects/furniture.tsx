@@ -1,6 +1,5 @@
 "use client";
 
-import { IS_LOFT_STYLE, IS_PACK_STYLE } from "@/features/retro-office/core/officeStyle";
 import { useGLTF } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
@@ -17,99 +16,6 @@ import {
 import { getBrushedMetalTextures } from "@/features/retro-office/core/proceduralTextures";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
 import type { InteractiveFurnitureModelProps } from "@/features/retro-office/objects/types";
-
-/**
- * Models from the "Office Pack" set. Each one is auto-fitted (uniform scale,
- * centred, resting on the floor) into the bounding box of the original model
- * it replaces, so placement, footprints and FURNITURE_SCALE keep working.
- * These keep their own colours (no FURNITURE_TINT).
- * target = [minX, minY, minZ, maxX, maxY, maxZ] of the replaced model.
- */
-type PackFit = {
-  file: string;
-  /** Folder of the file; defaults to the Office Pack folder. */
-  base?: string;
-  target: [number, number, number, number, number, number];
-  rotY?: number;
-};
-
-const PACK_BASE = "/office-assets/models/pack/";
-
-const FURNITURE_PACK_MODELS: Record<string, PackFit> = {
-  desk_cubicle: { file: "desk.glb", target: [-0.01, 0, -0.38, 0.72, 0.38, 0.01] },
-  chair: { file: "office-chair.glb", target: [0, 0, -0.31, 0.33, 0.61, 0] },
-  couch: { file: "couch-wide.glb", target: [0, 0, -0.41, 0.98, 0.46, 0] },
-  couch_v: { file: "couch-small.glb", target: [0, 0, -0.41, 0.73, 0.4, 0] },
-  plant: { file: "houseplant.glb", target: [-0.11, 0, -0.12, 0.11, 0.65, 0.12] },
-  computer: {
-    file: "monitor.glb",
-    target: [0, 0, -0.1, 0.39, 0.29, 0],
-    rotY: Math.PI / 2,
-  },
-  table_rect: { file: "table.glb", target: [0, 0, -0.45, 0.84, 0.33, 0] },
-  lamp: { file: "light-floor.glb", target: [-0.02, 0, -0.15, 0.14, 0.86, 0.03] },
-  printer: { file: "printer.glb", target: [0, 0, -0.24, 0.19, 0.18, 0] },
-  // New decor types: target is the item footprint in world units
-  // (footprint * SCALE) with a height cap; FURNITURE_SCALE is [1, 1, 1].
-  rug_round: { file: "rug-round.glb", target: [0, 0, 0, 2.34, 1, 2.34] },
-  fire_extinguisher: {
-    file: "fire-extinguisher.glb",
-    target: [0, 0, 0, 0.252, 0.5, 0.252],
-  },
-  cardboard_boxes: {
-    file: "cardboard-boxes.glb",
-    target: [0, 0, 0, 0.72, 0.6, 0.612],
-  },
-  coat_rack: { file: "coat-rack.glb", target: [0, 0, 0, 0.396, 1.3, 0.396] },
-  file_cabinet: {
-    file: "file-cabinet.glb",
-    target: [0, 0, 0, 0.54, 0.95, 0.504],
-  },
-  vending: { file: "vending.glb", target: [0, 0, 0, 0.72, 1.5, 1.08] },
-  water_cooler: { file: "water-cooler.glb", target: [0, 0, 0, 0.43, 1.1, 0.43] },
-  // Wall-mounted (placed with elevation against a wall, front facing +Z).
-  wall_art_a: {
-    file: "wall-art-a.glb",
-    target: [0, 0, 0, 0.54, 0.95, 0.072],
-    rotY: Math.PI,
-  },
-  wall_art_b: {
-    file: "wall-art-b.glb",
-    target: [0, 0, 0, 0.54, 0.95, 0.072],
-    rotY: Math.PI,
-  },
-  wall_art_c: {
-    file: "wall-art-c.glb",
-    target: [0, 0, 0, 0.54, 0.95, 0.072],
-    rotY: Math.PI,
-  },
-  window_blinds: {
-    file: "window-blinds.glb",
-    target: [0, 0, 0, 1.62, 1.1, 0.108],
-  },
-};
-
-const LOFT_BASE = "/office-assets/models/loft/";
-
-/**
- * Loft style: black furniture from the "office sphere" model (origin
- * bottom-centre, auto-fitted like the Office Pack). Facing is checked in the
- * browser; rotY turns a model to the classic model's front.
- */
-const FURNITURE_LOFT_MODELS: Record<string, PackFit> = {
-  desk_cubicle: { file: "desk.glb", base: LOFT_BASE, target: [-0.01, 0, -0.38, 0.72, 0.38, 0.01] },
-  chair: { file: "chair.glb", base: LOFT_BASE, target: [0, 0, -0.31, 0.33, 0.61, 0] },
-  computer: { file: "monitor.glb", base: LOFT_BASE, target: [0, 0, -0.1, 0.39, 0.29, 0] },
-  plant: { file: "tree.glb", base: LOFT_BASE, target: [-0.11, 0, -0.12, 0.11, 0.65, 0.12] },
-};
-
-/** GLB swaps for the current office style ("classic" uses none). */
-export const FURNITURE_PACK: Record<string, PackFit> = IS_PACK_STYLE
-  ? FURNITURE_PACK_MODELS
-  : IS_LOFT_STYLE
-    ? FURNITURE_LOFT_MODELS
-    : {};
-
 
 export const FURNITURE_GLB: Record<string, string> = {
   desk_cubicle: "/office-assets/models/furniture/desk.glb",
@@ -132,12 +38,6 @@ export const FURNITURE_GLB: Record<string, string> = {
   computer: "/office-assets/models/furniture/computerScreen.glb",
   lamp: "/office-assets/models/furniture/lampRoundFloor.glb",
   printer: "/office-assets/models/furniture/kitchenCoffeeMachine.glb",
-  ...Object.fromEntries(
-    Object.entries(FURNITURE_PACK).map(([type, fit]) => [
-      type,
-      (fit.base ?? PACK_BASE) + fit.file,
-    ]),
-  ),
 };
 
 export const FURNITURE_SCALE: Record<string, [number, number, number]> = {
@@ -203,43 +103,6 @@ type InstancedFurnitureMeshDef = {
   receiveShadow: boolean;
 };
 
-const fitPackTemplate = (
-  inner: THREE.Object3D,
-  itemType: string,
-  fit: PackFit,
-): THREE.Object3D => {
-  const scale = FURNITURE_SCALE[itemType] ?? [1, 1, 1];
-  const holder = new THREE.Group();
-  const rotator = new THREE.Group();
-  rotator.rotation.y = fit.rotY ?? 0;
-  rotator.add(inner);
-  holder.add(rotator);
-  holder.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(rotator);
-  if (box.isEmpty()) return holder;
-  const size = box.getSize(new THREE.Vector3());
-  const center = box.getCenter(new THREE.Vector3());
-  const [x0, y0, z0, x1, y1, z1] = fit.target;
-  // Uniform world-space fit; FURNITURE_SCALE is divided back out so the
-  // final (scale * holder) transform does not stretch the model.
-  const k = Math.min(
-    ((x1 - x0) * scale[0]) / Math.max(size.x, 1e-6),
-    ((y1 - y0) * scale[1]) / Math.max(size.y, 1e-6),
-    ((z1 - z0) * scale[2]) / Math.max(size.z, 1e-6),
-  );
-  const sx = k / scale[0];
-  const sy = k / scale[1];
-  const sz = k / scale[2];
-  holder.scale.set(sx, sy, sz);
-  holder.position.set(
-    (x0 + x1) / 2 - center.x * sx,
-    y0 - box.min.y * sy,
-    (z0 + z1) / 2 - center.z * sz,
-  );
-  holder.updateMatrixWorld(true);
-  return holder;
-};
-
 const resolveFurnitureTemplate = (params: {
   glbPath: string;
   itemColor: string | undefined;
@@ -250,17 +113,12 @@ const resolveFurnitureTemplate = (params: {
   const cached = furnitureTemplateCache.get(cacheKey);
   if (cached) return cached;
 
-  const packFit = FURNITURE_PACK[params.itemType];
-  const rawTint = packFit
-    ? null
-    : params.itemType === "beanbag"
+  const rawTint =
+    params.itemType === "beanbag"
       ? (params.itemColor ?? null)
       : FURNITURE_TINT[params.itemType];
   const tintColor = rawTint ? new THREE.Color(rawTint) : null;
-  const source = params.scene.clone(true);
-  const template = packFit
-    ? fitPackTemplate(source, params.itemType, packFit)
-    : source;
+  const template = params.scene.clone(true);
 
   let meshIndex = 0;
   template.traverse((child) => {
@@ -943,7 +801,7 @@ export function FurnitureModel({
             highlightColor={highlightColor}
             highlightIntensity={highlightIntensity}
           />
-        ) : itemType === "water_cooler" && !FURNITURE_PACK.water_cooler ? (
+        ) : itemType === "water_cooler" ? (
           <WaterCoolerProceduralModel
             widthWorld={width * SCALE}
             depthWorld={height * SCALE}
@@ -1183,7 +1041,7 @@ export function PlacementGhost({
           highlightColor="#000000"
           highlightIntensity={0}
         />
-      ) : itemType === "water_cooler" && !FURNITURE_PACK.water_cooler ? (
+      ) : itemType === "water_cooler" ? (
         <WaterCoolerProceduralModel
           widthWorld={footprint[0] * SCALE}
           depthWorld={footprint[1] * SCALE}

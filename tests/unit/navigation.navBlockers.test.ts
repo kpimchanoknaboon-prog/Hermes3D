@@ -1,9 +1,18 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { CANVAS_H, CANVAS_W } from "@/features/retro-office/core/constants";
 import { astar, buildNavGrid } from "@/features/retro-office/core/navigation";
 import { ITEM_METADATA } from "@/features/retro-office/core/geometry";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
+
+// The office walks the Skeld's island mask, which blocks every cell until the
+// ground file has loaded. These tests cover the furniture and path logic on
+// top of it, so the whole floor counts as ground here.
+vi.mock("@/features/retro-office/core/loftIsland", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/features/retro-office/core/loftIsland")>()),
+  isLoftIslandCellWalkable: () => true,
+}));
+
 
 // Minimal helper: creates a FurnitureItem at a given position.
 const makeItem = (type: string, x = 100, y = 100): FurnitureItem => ({
