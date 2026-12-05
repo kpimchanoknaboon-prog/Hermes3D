@@ -2,7 +2,7 @@ import { Billboard, Text } from "@react-three/drei";
 import { useAgentHat } from "@/features/retro-office/state/agentHats";
 import { useFrame } from "@react-three/fiber";
 import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AgentEmotionBadge } from "@/features/retro-office/objects/agentEmotion";
+import { AgentSymbol, emptySymbolCue } from "@/features/retro-office/objects/agentSymbols";
 import { SkeldNameLabel } from "@/features/retro-office/objects/skeldBubble";
 import {
   SkeldHearts,
@@ -229,6 +229,7 @@ export const AgentModel = memo(function AgentModel({
   const heldBucketRef = useRef<THREE.Group>(null);
   const heldScrubberRef = useRef<THREE.Group>(null);
   const speechBubbleRef = useRef<THREE.Group>(null);
+  const symbolCueRef = useRef(emptySymbolCue());
   const speechBubbleMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const awayBubbleRef = useRef<THREE.Group>(null);
   const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -666,6 +667,17 @@ export const AgentModel = memo(function AgentModel({
       agent.state === "standing" &&
       !bumpTalking &&
       !showSpeech;
+
+    // What the head symbol should say this frame (objects/agentSymbols.tsx).
+    const cue = symbolCueRef.current;
+    cue.hidden =
+      suppressSpeechBubble ||
+      isAway ||
+      waitingForTurnInHuddle ||
+      (showSpeech && Boolean(speechText?.trim()));
+    cue.error = isError;
+    cue.talking = showSpeech || bumpTalking;
+    cue.working = working;
 
     if (speechBubbleRef.current) {
       const bubbleVisible =
@@ -1355,14 +1367,25 @@ export const AgentModel = memo(function AgentModel({
           depthWrite={false}
         />
       </mesh>
-      <AgentEmotionBadge status={status} height={nameplateHeight} x={nameplatePill.width / 2 + 0.09} />
+      <Suspense fallback={null}>
+        <AgentSymbol
+          agentId={agentId}
+          colour={glbBody?.tint ?? agentTeamColour(name)}
+          y={nameplateHeight}
+          // The label is bold 0.09 type: about 0.055 a letter.
+          nameHalfWidth={nameplateText ? [...nameplateText].length * 0.0275 : 0}
+          cueRef={symbolCueRef}
+        />
+      </Suspense>
       {!activeSpeechBubble && nameplateText ? (
         <SkeldNameLabel name={nameplateText} y={nameplateHeight} />
       ) : null}
       {(
         <>
           <SkeldTodoCard agentId={agentId} y={nameplateHeight + 0.1} x={0.2} />
-          <SkeldHearts agentId={agentId} y={nameplateHeight + 0.05} />
+          <Suspense fallback={null}>
+            <SkeldHearts agentId={agentId} y={nameplateHeight + 0.05} />
+          </Suspense>
           <SkeldHelpers agentId={agentId} colour={glbBody?.tint ?? agentTeamColour(name)} />
           {!activeSpeechBubble ? <SkeldNotice agentId={agentId} bottom={speechBubbleBottom} /> : null}
         </>
@@ -1386,16 +1409,16 @@ export const AgentModel = memo(function AgentModel({
         </Billboard>
       </group>
       <group ref={speechBubbleRef} visible={false}>
-        {(
+        {activeSpeechBubble ? (
           <SkeldReplyBubble
             agentId={agentId}
-            kind={activeSpeechBubble ? "speech" : status === "error" ? "error" : "dots"}
+            kind="speech"
             name={name ?? ""}
             colour={glbBody?.tint ?? agentTeamColour(name)}
             text={speechBubbleDisplayText}
             bottom={speechBubbleBottom}
           />
-        )}
+        ) : null}
       </group>
     </group>
   );

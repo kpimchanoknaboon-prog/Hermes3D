@@ -49,8 +49,19 @@ const SKELD_SHOTS: Record<FixedShot, Shot> = {
   right: { target: [8.6, 0, 0.4], zoom: 42 },
 };
 const SHOTS = SKELD_SHOTS;
-/** Distance (world) of the camera from a followed agent. */
-const AGENT_DISTANCE = 10;
+/**
+ * A clicked agent gets a close-up that follows it (AO, 5 Dec 2026): the
+ * camera stands AGENT_DISTANCE from its visor (AGENT_LOOK_Y above its feet;
+ * a crewmate is ~0.53 tall), AGENT_PITCH above level and AGENT_SIDE round
+ * from straight ahead, so the face shows three-quarter on and turns with it.
+ */
+const AGENT_DISTANCE = 2.6;
+const AGENT_LOOK_Y = 0.55;
+const AGENT_PITCH = 0.6;
+const AGENT_SIDE = 0.6;
+/** OrbitControls' usual nearest zoom; the close-up may come nearer. */
+const ORBIT_MIN_DISTANCE = 4;
+const AGENT_MIN_DISTANCE = 1.2;
 /** Distance (world) of the camera from a clicked place. */
 const PLACE_DISTANCE = 9;
 /** Orbit speed (radians per second). */
@@ -184,7 +195,7 @@ export const useLoftFollowedAgentId = () =>
 /** Stop following the agent and go back to the overview. */
 export const stopLoftFollow = () => setLoftShot("overview");
 
-type OrbitLike = { target: THREE.Vector3; update: () => void };
+type OrbitLike = { target: THREE.Vector3; update: () => void; minDistance: number };
 
 const isTyping = () => {
   const element = document.activeElement as HTMLElement | null;
@@ -280,6 +291,12 @@ export function LoftCameraDirector({
       lastView.target = [orbit.target.x, orbit.target.y, orbit.target.z];
       lastView.position = [camera.position.x, camera.position.y, camera.position.z];
     }
+    if (orbit) {
+      const nearest = current?.shot === "agent" && !disabled ? AGENT_MIN_DISTANCE : ORBIT_MIN_DISTANCE;
+      // Let go of the close-up gently: the controls would snap straight out.
+      orbit.minDistance =
+        nearest < orbit.minDistance ? nearest : Math.min(nearest, Math.max(orbit.minDistance, camera.position.distanceTo(orbit.target)));
+    }
     if (!current || !orbit || disabled) return;
     const ease = 1 - Math.exp(-Math.min(delta, 0.1) * 2.6);
     const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 42;
@@ -291,11 +308,10 @@ export function LoftCameraDirector({
         return;
       }
       const [x, , z] = toWorld(agent.x, agent.y);
-      goalTarget.set(x, getLoftGroundY(agent.x, agent.y) + 1.1, z);
-      // Keep looking from the side the camera is on, a little above.
-      offset.copy(camera.position).sub(orbit.target);
-      offset.y = Math.max(offset.y, offset.length() * 0.55);
-      offset.setLength(AGENT_DISTANCE);
+      goalTarget.set(x, getLoftGroundY(agent.x, agent.y) + AGENT_LOOK_Y, z);
+      const around = agent.facing + AGENT_SIDE;
+      const level = Math.cos(AGENT_PITCH) * AGENT_DISTANCE;
+      offset.set(Math.sin(around) * level, Math.sin(AGENT_PITCH) * AGENT_DISTANCE, Math.cos(around) * level);
       goalPosition.copy(goalTarget).add(offset);
     } else if (current.shot === "view") {
       if (!current.point || !current.position) {
@@ -364,7 +380,7 @@ const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string
       { key: "5", shot: "orbit", label: "หมุนรอบ", title: "หมุนกล้องช้าๆ รอบยาน (คลิกหรือกดปุ่มใดก็ได้เพื่อหยุด)" },
     ];
 
-/** Model credits, shown only in the Skeld style (both models are CC-BY-4.0). */
+/** Model credits, shown only in the Skeld style (all the models are CC-BY-4.0). */
 export function SkeldCredits() {
   return (
     <div className="pointer-events-auto absolute bottom-2 left-3 z-20 rounded-md bg-black/40 px-2.5 py-1 font-mono text-[9px] tracking-wide text-slate-300/70 backdrop-blur-sm">
@@ -374,9 +390,29 @@ export function SkeldCredits() {
       <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-red-a4a45370aeed4ec7ade18b4c9343a3d3" target="_blank" rel="noreferrer">YourBoy</a>
       {" · "}
       <a className="underline decoration-dotted hover:text-slate-100" href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
+      <div className="mt-0.5 text-[8px] text-slate-400/50">
+        Symbols:{" "}
+        {SYMBOL_CREDITS.map((credit, index) => (
+          <span key={credit.href}>
+            {index > 0 ? " · " : ""}
+            <a className="hover:text-slate-200" href={credit.href} target="_blank" rel="noreferrer">
+              {credit.title}
+            </a>{" "}
+            by {credit.author}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
+
+/** The CC-BY models behind the symbols beside agents' names (agentSymbols.tsx). */
+const SYMBOL_CREDITS = [
+  { title: "Typing Bubble", author: "pravdin", href: "https://sketchfab.com/3d-models/typing-bubble-3d-icon-6e6cf244f7de45aea5054ef56079aada" },
+  { title: "Cloudsculpt2", author: "curiositysphere", href: "https://sketchfab.com/3d-models/cloudsculpt2-2c6409c6f3db4c4a8fea3c6f1ef3d334" },
+  { title: "thumb-up", author: "realvjy", href: "https://sketchfab.com/3d-models/thumb-upfbx-285868277013466ab0d6f50203bfaabd" },
+  { title: "heart symbol 3d", author: "Victor.Alfonso.Ibarra.Ortega", href: "https://sketchfab.com/3d-models/heart-symbol-3d-3699450120eb4feca1b9f34583a2dddd" },
+];
 
 /**
  * The camera views as a list under the round map button (ship HUD, AO,

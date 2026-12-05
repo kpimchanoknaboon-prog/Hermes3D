@@ -17,6 +17,7 @@ import {
   type Measured,
 } from "@/features/retro-office/objects/skeldBubble";
 import type { ComponentProps } from "react";
+import { useSymbolHeart } from "@/features/retro-office/objects/agentSymbols";
 import {
   useOfficeHelpers,
   useOfficeReplyTokens,
@@ -158,6 +159,9 @@ export function SkeldHearts({ agentId, y }: { agentId: string; y: number }) {
   const at = useOfficeHeartAt(agentId);
   const group = useRef<THREE.Group>(null);
   const texture = useMemo(() => (typeof document === "undefined" ? null : getHeartTexture()), []);
+  // The 3D heart from the symbols pack (AO, 5 Dec 2026); the drawn heart is
+  // kept for when the pack has none.
+  const heart = useSymbolHeart();
   useFrame(() => {
     const root = group.current;
     if (!root) return;
@@ -169,20 +173,28 @@ export function SkeldHearts({ agentId, y }: { agentId: string; y: number }) {
       child.visible = t >= HEARTS[index].delay && local < 1;
       child.position.set(HEARTS[index].x + Math.sin(local * 6 + index) * 0.03, local * 0.45, 0);
       const scale = 0.13 * Math.min(1, local * 4) * (1 - local * 0.3);
-      child.scale.set(scale, scale, 1);
-      const material = (child as THREE.Sprite).material as THREE.SpriteMaterial;
+      child.scale.set(scale, scale, heart ? scale : 1);
+      const material = (child as THREE.Mesh).material as THREE.Material;
       material.opacity = 1 - Math.max(0, local - 0.6) / 0.4;
     });
   });
   if (!texture) return null;
   return (
-    <group ref={group} position={[0, y, 0]} visible={false}>
-      {HEARTS.map((_, index) => (
-        <sprite key={index} renderOrder={99997}>
-          <spriteMaterial map={texture} depthTest={false} depthWrite={false} transparent toneMapped={false} />
-        </sprite>
-      ))}
-    </group>
+    <Billboard position={[0, y, 0]}>
+      <group ref={group} visible={false}>
+        {HEARTS.map((_, index) =>
+          heart ? (
+            <mesh key={index} geometry={heart} renderOrder={99997}>
+              <meshToonMaterial color="#ff3b5c" depthTest={false} depthWrite={false} transparent toneMapped={false} />
+            </mesh>
+          ) : (
+            <sprite key={index} renderOrder={99997}>
+              <spriteMaterial map={texture} depthTest={false} depthWrite={false} transparent toneMapped={false} />
+            </sprite>
+          ),
+        )}
+      </group>
+    </Billboard>
   );
 }
 
