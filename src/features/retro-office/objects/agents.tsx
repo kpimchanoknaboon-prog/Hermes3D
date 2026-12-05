@@ -62,6 +62,8 @@ const LOFT_SCALED_AGENT: [number, number, number] = [
   ISLAND_AGENT_SCALE,
 ];
 
+/** Radius of the invisible pointer target round an agent (agent-local units). */
+const HIT_RADIUS = 0.17;
 const MAX_NAMEPLATE_TEXT_LENGTH = 10;
 const MAX_SUBTITLE_TEXT_LENGTH = 20;
 const menuPoint = new THREE.Vector3();
@@ -876,28 +878,40 @@ export const AgentModel = memo(function AgentModel({
     [nameplatePill],
   );
 
+  const hitHeight = (glbBody ? glbBody.height : beanBody ? beanBody.height : 0.6) + 0.08;
+
   return (
-    <group
-      ref={groupRef}
-      scale={LOFT_SCALED_AGENT}
-      onPointerOver={(event) => {
-        event.stopPropagation();
-        onHover?.(agentId);
-      }}
-      onPointerOut={() => onUnhover?.()}
-      onClick={(event) => {
-        event.stopPropagation();
-        // A camera drag that starts on an agent is not a click on it.
-        if (event.delta > 4) return;
-        const nativeEvent = event.nativeEvent as MouseEvent;
-        onClick?.(agentId, nativeEvent.clientX, nativeEvent.clientY);
-      }}
-      onContextMenu={(event) => {
-        event.stopPropagation();
-        const nativeEvent = event.nativeEvent as MouseEvent;
-        onContextMenu?.(agentId, nativeEvent.clientX, nativeEvent.clientY);
-      }}
-    >
+    <group ref={groupRef} scale={LOFT_SCALED_AGENT}>
+      {/* The only thing a pointer is tested against (AO, 5 Dec 2026): a plain
+          invisible cylinder. With the handlers on the group, every pointer
+          event raycast the whole body tree, skinned crewmate and every hidden
+          hat and outfit included (three.js ignores visibility when it
+          raycasts): 80-90 ms per event, so a click lagged by a quarter of a
+          second. A little wider than the body, so a walking agent is easy to
+          hit. */}
+      <mesh
+        visible={false}
+        position={[0, hitHeight / 2, 0]}
+        onPointerOver={(event) => {
+          event.stopPropagation();
+          onHover?.(agentId);
+        }}
+        onPointerOut={() => onUnhover?.()}
+        onClick={(event) => {
+          event.stopPropagation();
+          // A camera drag that starts on an agent is not a click on it.
+          if (event.delta > 4) return;
+          const nativeEvent = event.nativeEvent as MouseEvent;
+          onClick?.(agentId, nativeEvent.clientX, nativeEvent.clientY);
+        }}
+        onContextMenu={(event) => {
+          event.stopPropagation();
+          const nativeEvent = event.nativeEvent as MouseEvent;
+          onContextMenu?.(agentId, nativeEvent.clientX, nativeEvent.clientY);
+        }}
+      >
+        <cylinderGeometry args={[HIT_RADIUS, HIT_RADIUS, hitHeight, 10]} />
+      </mesh>
       <mesh position={[0, 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <circleGeometry args={[0.12, 12]} />
         <meshBasicMaterial color="#000" transparent opacity={0.2} />
