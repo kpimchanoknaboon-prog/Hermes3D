@@ -305,7 +305,10 @@ import {
   PingPongBall as ScenePingPongBall,
   SpotlightEffect as SceneSpotlightEffect,
 } from "@/features/retro-office/systems/sceneRuntime";
-import { applyAgentCollisionBumps } from "@/features/retro-office/systems/NavigationSystem";
+import {
+  applyAgentCollisionBumps,
+  spreadStackedAgents,
+} from "@/features/retro-office/systems/NavigationSystem";
 import {
   HeatmapSystem as AgentHeatmapSystem,
   TrailSystem as AgentTrailSystem,
@@ -2681,7 +2684,9 @@ function useAgentTick(
     const huddled = applyLoftHuddle({ agents: moved, now, grid, huddleRef: loftHuddleRef });
     // Collision bump — when agents overlap, stop them briefly and reroute them
     // in different directions without the old hard shove.
-    const movedWithCollisions = applyAgentCollisionBumps({ agents: huddled, now });
+    const movedWithCollisions = spreadStackedAgents(
+      applyAgentCollisionBumps({ agents: huddled, now }),
+    );
 
     renderAgentsRef.current = movedWithCollisions;
     const renderAgentLookup = renderAgentLookupRef.current;

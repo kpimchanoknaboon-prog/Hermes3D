@@ -5,7 +5,8 @@ import {
 } from "@/features/retro-office/core/constants";
 import { isRemoteOfficeAgentId, REMOTE_ROAM_POINTS } from "@/features/retro-office/core/district";
 import { ROAM_POINTS } from "@/features/retro-office/core/navigation";
-import { pickLoftRoamPoint } from "@/features/retro-office/core/loftIsland";
+import { isLoftPointWalkable, pickLoftRoamPoint } from "@/features/retro-office/core/loftIsland";
+import { getSkeldClearanceAt } from "@/features/retro-office/core/skeldClearance";
 import type { RenderAgent } from "@/features/retro-office/core/types";
 
 type ApplyAgentCollisionBumpsArgs = {
@@ -124,4 +125,53 @@ export function applyAgentCollisionBumps({
   }
 
   return moved;
+}
+
+/** Bodies closer than this (canvas px, centre to centre) are stacked. */
+const PERSONAL_SPACE = 40;
+/** How far a stacked, standing agent eases aside per tick (canvas px). */
+const SPREAD_STEP = 0.8;
+
+/**
+ * Agents standing on top of each other ease apart, a little each tick, onto
+ * open floor (AO, 6 Dec 2026: "sometimes they stand inside each other").
+ * Only standing agents move; anyone sitting, dancing or in a chat circle
+ * stays put but still counts as someone to keep clear of.
+ */
+export function spreadStackedAgents(agents: RenderAgent[]): RenderAgent[] {
+  let changed = false;
+  const result = agents.map((agent, i) => {
+    if (agent.state !== "standing" || agent.loftHuddleId !== undefined) return agent;
+    if ("role" in agent && agent.role === "janitor") return agent;
+    let pushX = 0;
+    let pushY = 0;
+    for (let j = 0; j < agents.length; j += 1) {
+      if (i === j) continue;
+      const other = agents[j];
+      if (other.state === "away") continue;
+      let dx = agent.x - other.x;
+      let dy = agent.y - other.y;
+      let distance = Math.hypot(dx, dy);
+      if (distance >= PERSONAL_SPACE) continue;
+      if (distance < 0.01) {
+        // Exactly on top: split by id so the two go opposite ways.
+        const angle = agent.id < other.id ? 0.7 : 0.7 + Math.PI;
+        dx = Math.cos(angle);
+        dy = Math.sin(angle);
+        distance = 1;
+      }
+      const weight = 1 - Math.min(distance, PERSONAL_SPACE) / PERSONAL_SPACE;
+      pushX += (dx / distance) * weight;
+      pushY += (dy / distance) * weight;
+    }
+    const length = Math.hypot(pushX, pushY);
+    if (length < 1e-6) return agent;
+    const nx = agent.x + (pushX / length) * SPREAD_STEP;
+    const ny = agent.y + (pushY / length) * SPREAD_STEP;
+    if (!isLoftPointWalkable(nx, ny) || (getSkeldClearanceAt(nx, ny) ?? 1) < 0.15) return agent;
+    changed = true;
+    // Position only: the target stays, so errands still count as arrived.
+    return { ...agent, x: nx, y: ny };
+  });
+  return changed ? result : agents;
 }

@@ -258,3 +258,23 @@ export function findSkeldFinePath(
   else kept.push({ x: ex, y: ey });
   return kept;
 }
+
+/**
+ * True when nothing stands between a and b (every point on the line has at
+ * least `minRoom` metres of floor round it): the two can see each other.
+ * Always true without data.
+ */
+export function hasOpenLine(
+  a: { x: number; y: number },
+  b: { x: number; y: number },
+  minRoom = 0.12,
+): boolean {
+  if (!clearance) return true;
+  const length = Math.hypot(b.x - a.x, b.y - a.y);
+  const samples = Math.max(1, Math.ceil(length / (FINE_PX / 2)));
+  for (let s = 0; s <= samples; s += 1) {
+    const index = fineIndexAt(a.x + ((b.x - a.x) * s) / samples, a.y + ((b.y - a.y) * s) / samples);
+    if (index < 0 || clearance[index] < minRoom) return false;
+  }
+  return true;
+}

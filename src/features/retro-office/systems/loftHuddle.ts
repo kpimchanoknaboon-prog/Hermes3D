@@ -1,3 +1,4 @@
+import { getSkeldClearanceAt, hasOpenLine } from "@/features/retro-office/core/skeldClearance";
 import { astar, type NavGrid } from "@/features/retro-office/core/navigation";
 import {
   isLoftHillPoint,
@@ -20,8 +21,12 @@ import type { RenderAgent } from "@/features/retro-office/core/types";
 
 /** Free agents within this distance (canvas px) of each other start a huddle. */
 const NEAR_RADIUS = 150;
-/** Circle radius (canvas px) by member count: always wider than the bump distance. */
-const circleRadius = (count: number) => 34 + count * 8;
+/**
+ * Circle radius (canvas px) by member count: neighbours stand 46 px (0.8 m)
+ * apart, a natural chatting distance, still wider than the bump distance.
+ * Was 34 + 8n: two agents chatted 1.8 m apart (AO, 6 Dec 2026).
+ */
+const circleRadius = (count: number) => Math.max(24, 23 / Math.sin(Math.PI / Math.max(2, count)));
 const GATHER_TIMEOUT_MS = 25_000;
 const TALK_MIN_MS = 12_000;
 const TALK_EXTRA_MS = 8_000;
@@ -96,7 +101,15 @@ const spotsAround = (center: Spot, ids: string[]): Record<string, Spot> | null =
         x: center.x + Math.cos(angle) * radius,
         y: center.y + Math.sin(angle) * radius,
       };
-      if (!isLoftHillPoint(spot.x, spot.y)) ok = false;
+      // On the floor with room to stand, and in sight of the middle: no
+      // chatting through a wall from the corridor into a room.
+      if (
+        !isLoftHillPoint(spot.x, spot.y) ||
+        (getSkeldClearanceAt(spot.x, spot.y) ?? 1) < 0.2 ||
+        !hasOpenLine(center, spot)
+      ) {
+        ok = false;
+      }
       spots[id] = spot;
     });
     if (ok && isLoftPointWalkable(center.x, center.y)) return spots;
@@ -178,7 +191,10 @@ function applyInner({
     for (const a of free) {
       if (!isLoftHillPoint(a.x, a.y)) continue;
       const near = free.filter(
-        (b) => isLoftHillPoint(b.x, b.y) && Math.hypot(a.x - b.x, a.y - b.y) <= NEAR_RADIUS,
+        (b) =>
+          isLoftHillPoint(b.x, b.y) &&
+          Math.hypot(a.x - b.x, a.y - b.y) <= NEAR_RADIUS &&
+          hasOpenLine(a, b),
       );
       if (near.length > cluster.length) cluster = near;
     }
