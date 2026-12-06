@@ -23,6 +23,7 @@ import {
   SKY_STATION_GROUND_URL,
   SKY_STATION_URL,
 } from "@/features/retro-office/core/skyStation";
+import { withAssetVersion } from "../core/assetVersion";
 
 /**
  * Sky Station style: the whole scene is one Blender model (sky-station.glb,
@@ -145,7 +146,7 @@ function SkyStationWorld() {
  * viewer the reference comes from (black, violet dust on the right). Made by
  * blender/skeld_space.py.
  */
-const SKELD_SPACE_URL = "/models/skeld-space.jpg";
+const SKELD_SPACE_URL = withAssetVersion("/models/skeld-space.jpg");
 
 function SkeldSpace() {
   const scene = useThree((state) => state.scene);

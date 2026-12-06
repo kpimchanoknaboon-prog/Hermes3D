@@ -13,6 +13,7 @@ import {
 } from "@/features/retro-office/state/agentHats";
 import * as THREE from "three";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
+import { withAssetVersion } from "../core/assetVersion";
 
 /**
  * Optional GLB bodies for specific agents, matched by display name
@@ -145,7 +146,7 @@ export function AgentGlbBody({
   const wardrobe = use(checkWardrobe());
   const file = spec.file === "crewmate2.glb" && wardrobe ? WARDROBE_FILE : spec.file;
   // Local Draco decoder (public/draco/), not drei's default CDN copy.
-  const gltf = useGLTF(CHARACTER_BASE + file, SKY_DRACO_PATH);
+  const gltf = useGLTF(withAssetVersion(CHARACTER_BASE + file), SKY_DRACO_PATH);
   const { model, fitted, baseY } = useMemo(() => {
     const model = cloneSkinned(gltf.scene);
     model.traverse((child) => {
@@ -206,7 +207,7 @@ export function AgentGlbBody({
   }, [model, hat, outfit]);
   const extraClipsJson = useLoader(
     THREE.FileLoader,
-    spec.clips ? CHARACTER_BASE + spec.clips : CHARACTER_BASE + "none.json",
+    spec.clips ? withAssetVersion(CHARACTER_BASE + spec.clips) : CHARACTER_BASE + "none.json",
   ) as string;
   const clips = useMemo(() => {
     if (!spec.clips) return gltf.animations;

@@ -66,6 +66,8 @@ const nextConfig: NextConfig = {
   // rebuild-office.ps1 builds into a side folder (NEXT_DIST_DIR) while the
   // live server keeps serving .next, then swaps the folders in a few seconds.
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // Cache-busting stamp for scene/character files (core/assetVersion.ts).
+  env: { NEXT_PUBLIC_ASSET_VERSION: String(Date.now()) },
   turbopack: {
     root: path.resolve(__dirname),
   },

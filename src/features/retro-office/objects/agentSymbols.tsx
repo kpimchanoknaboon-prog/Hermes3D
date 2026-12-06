@@ -10,6 +10,7 @@ import {
   useOfficeNotice,
   useOfficeTodos,
 } from "@/features/retro-office/state/officeSignals";
+import { withAssetVersion } from "../core/assetVersion";
 
 /**
  * One small symbol beside an agent's name (AO, 5 Dec 2026), in place of the
@@ -34,7 +35,7 @@ import {
  * The anger mark is built here (AngerMark), no file.
  */
 
-export const SYMBOLS_URL = "/office-assets/symbols/symbols.glb";
+export const SYMBOLS_URL = withAssetVersion("/office-assets/symbols/symbols.glb");
 
 export type AgentSymbolCue = {
   /** Nothing may show (away, huddle wait, its reply is up, bubbles off). */

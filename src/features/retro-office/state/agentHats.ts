@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { withAssetVersion } from "../core/assetVersion";
 
 /**
  * The hat and outfit each crewmate wears in the Skeld, picked in the agent's
@@ -74,7 +75,7 @@ const notify = () => listeners.forEach((listener) => listener());
 /** Whether this server has the wardrobe model (asked once per page load). */
 export const checkWardrobe = (): Promise<boolean> => {
   if (!wardrobeCheck) {
-    wardrobeCheck = fetch(WARDROBE_URL, { method: "HEAD" })
+    wardrobeCheck = fetch(withAssetVersion(WARDROBE_URL), { method: "HEAD" })
       .then((response) => response.ok)
       .catch(() => false)
       .then((ok) => {

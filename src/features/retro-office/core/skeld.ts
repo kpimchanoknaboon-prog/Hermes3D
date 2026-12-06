@@ -1,3 +1,4 @@
+import { withAssetVersion } from "./assetVersion";
 /**
  * The Skeld style (AO, 3 Dec 2026), in place of the Batcave: built the same
  * way as Sky Station, so all the Sky Station machinery (desks, desk magic,
@@ -25,8 +26,8 @@
 
 type World = [number, number];
 
-export const SKELD_URL = "/models/skeld.glb";
-export const SKELD_GROUND_URL = "/models/skeld-ground.json";
+export const SKELD_URL = withAssetVersion("/models/skeld.glb");
+export const SKELD_GROUND_URL = withAssetVersion("/models/skeld-ground.json");
 
 /** The Cafeteria (desks) and Storage. */
 export const SKELD_WORK_CENTER: World = [0.87, -4.6];

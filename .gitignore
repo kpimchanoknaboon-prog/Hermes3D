@@ -102,3 +102,9 @@ __pycache__/
 
 # QR images carry the Studio access key
 QR_*.png
+
+# Local working files (kept on disk, not in the repo)
+blender/crew2/
+blender/preview_v1.png
+/*.cmd
+/ผังออฟฟิศ_เสนอ.html
