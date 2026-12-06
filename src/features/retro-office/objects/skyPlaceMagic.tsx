@@ -203,7 +203,9 @@ export function SkyPlaceMagic({
       });
       root.add(group);
       // The rune ring and the star dais glow a little even when nobody is there.
-      const idle = place.id === "gym" || place.id === "standup" ? 0.35 : 0.2;
+      // The Skeld: nothing glows while a place is unused; the faint idle
+      // glows read as big X marks over the map (AO, 6 Dec 2026).
+      const idle = 0;
       return { place, group, halo, haloMaterial, rune, runeMaterial, sparkles, sparkleMaterial, level: 0, idle };
     });
     // Beam from the server's link crystal up to the big crystal on the tower.

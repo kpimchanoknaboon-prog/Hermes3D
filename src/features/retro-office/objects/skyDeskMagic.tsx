@@ -39,9 +39,7 @@ export const glowTexture = () => {
   gradient.addColorStop(1, "rgba(150,200,255,0)");
   context.fillStyle = gradient;
   context.fillRect(0, 0, 64, 64);
-  context.fillStyle = "rgba(255,255,255,0.95)";
-  context.fillRect(30, 6, 4, 52);
-  context.fillRect(6, 30, 52, 4);
+  // No cross lines: on the Skeld they read as big faint X marks (AO, 6 Dec 2026).
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
