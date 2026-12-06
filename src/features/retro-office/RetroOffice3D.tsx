@@ -203,7 +203,6 @@ import {
 } from "@/features/retro-office/components/MorningBrief";
 import { applyLoftHuddle, createLoftHuddleState } from "@/features/retro-office/systems/loftHuddle";
 import { LoftHuddleEffects } from "@/features/retro-office/objects/loftHuddleEffects";
-import { SkyDeskMagic } from "@/features/retro-office/objects/skyDeskMagic";
 import { SkyPlaceMagic } from "@/features/retro-office/objects/skyPlaceMagic";
 import { SkyPlaceCard } from "@/features/retro-office/objects/skyPlaceCard";
 import {
@@ -6236,7 +6235,7 @@ export function RetroOffice3D({
                   disabled={followAgentId !== null || editMode}
                 />
                 <LoftHuddleEffects agentLookupRef={renderAgentLookupRef} />
-                {<SkyDeskMagic agentLookupRef={renderAgentLookupRef} />}
+                {/* SkyDeskMagic (rune circles at desks) is Sky Station magic, not the Skeld's (AO, 6 Dec 2026). */}
                 {<SkyPlaceMagic agentLookupRef={renderAgentLookupRef} />}
               </>
             )}

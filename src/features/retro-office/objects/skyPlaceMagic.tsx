@@ -133,6 +133,8 @@ export function skyPlaceUsers(place: SkyClickPlace, agents: Iterable<RenderAgent
 }
 
 const SPARKLES = 6;
+/** The Skeld shows none of the Sky Station place effects. */
+const SHOW_SKY_MAGIC = false;
 
 type PlaceFx = {
   place: SkyClickPlace;
@@ -286,7 +288,10 @@ export function SkyPlaceMagic({
 
   return (
     <group>
-      <primitive object={root} />
+      {/* The glows, runes, sparkles and server beam are Sky Station magic
+          left over in the Skeld (faint X marks, a floating light in
+          Electrical; AO, 6 Dec 2026). Only the click targets stay. */}
+      {SHOW_SKY_MAGIC ? <primitive object={root} /> : null}
       {SKY_CLICK_PLACES.map((place) => (
         <mesh
           key={place.id}
