@@ -26,6 +26,7 @@ import {
   useOfficeTodos,
   type OfficeTodo,
 } from "@/features/retro-office/state/officeSignals";
+import { PROMPT_3D_REGULAR, PROMPT_3D_SEMIBOLD } from "@/features/retro-office/core/fonts3d";
 
 /**
  * Hermes signals over a Skeld agent (AO, 3 Dec 2026), in the chat box look:
@@ -79,6 +80,7 @@ export function SkeldTodoCard({ agentId, y, x }: { agentId: string; y: number; x
       <group position={[x + CARD_W / 2, -height / 2, 0]}>
         <Box width={CARD_W} height={height} order={99990} withTail={false} rim={CHAT_RIM} border={CHAT_BORDER} />
         <Text
+          font={PROMPT_3D_SEMIBOLD}
           position={[left, top, 0.002]}
           fontSize={ROW_FONT}
           fontWeight="bold"
@@ -102,6 +104,7 @@ export function SkeldTodoCard({ agentId, y, x }: { agentId: string; y: number; x
                 <meshBasicMaterial color={colour} {...overlay} />
               </mesh>
               <Text
+                font={PROMPT_3D_REGULAR}
                 position={[left + MARK + 0.03, rowY, 0.002]}
                 fontSize={ROW_FONT}
                 color={finished ? "#8a8a8a" : INK}
@@ -214,6 +217,7 @@ export function SkeldNotice({ agentId, bottom }: { agentId: string; bottom: numb
     <Billboard position={[0, bottom, 0]}>
       <Box width={width} height={height} order={99996} withTail={false} rim="#e0251b" border={CHAT_BORDER * 1.5} />
       <Text
+        font={PROMPT_3D_SEMIBOLD}
         position={[-width / 2 + NOTICE_PAD + 0.03, height / 2, 0.002]}
         fontSize={0.09}
         fontWeight="bold"
@@ -227,6 +231,7 @@ export function SkeldNotice({ agentId, bottom }: { agentId: string; bottom: numb
         !
       </Text>
       <Text
+        font={PROMPT_3D_REGULAR}
         position={[-width / 2 + NOTICE_PAD + 0.09, height / 2, 0.002]}
         fontSize={NOTICE_FONT}
         color={INK}

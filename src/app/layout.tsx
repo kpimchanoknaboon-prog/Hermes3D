@@ -1,19 +1,21 @@
 import type { Metadata } from "next";
 // Fonts are bundled from npm (@fontsource) so the build never fetches Google
 // Fonts; its CSS format changed in Dec 2026 and broke next/font/google.
-import "@fontsource/bebas-neue/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-400.css";
-import "@fontsource/ibm-plex-sans/latin-500.css";
-import "@fontsource/ibm-plex-sans/latin-600.css";
-import "@fontsource/ibm-plex-sans/latin-700.css";
 import "@fontsource/ibm-plex-mono/latin-400.css";
 import "@fontsource/ibm-plex-mono/latin-500.css";
 import "@fontsource/ibm-plex-mono/latin-600.css";
-// Mitr: the round Thai/Latin face of the ship HUD (AO, 5 Dec 2026).
-import "@fontsource/mitr/thai-500.css";
-import "@fontsource/mitr/latin-500.css";
-import "@fontsource/mitr/thai-600.css";
-import "@fontsource/mitr/latin-600.css";
+// Prompt: the Thai/Latin face of the whole UI (AO, 5 Dec 2026), light for
+// hints, regular for text, medium for the HUD, semibold/bold for titles.
+import "@fontsource/prompt/thai-300.css";
+import "@fontsource/prompt/latin-300.css";
+import "@fontsource/prompt/thai-400.css";
+import "@fontsource/prompt/latin-400.css";
+import "@fontsource/prompt/thai-500.css";
+import "@fontsource/prompt/latin-500.css";
+import "@fontsource/prompt/thai-600.css";
+import "@fontsource/prompt/latin-600.css";
+import "@fontsource/prompt/thai-700.css";
+import "@fontsource/prompt/latin-700.css";
 import "./globals.css";
 
 export const metadata: Metadata = {

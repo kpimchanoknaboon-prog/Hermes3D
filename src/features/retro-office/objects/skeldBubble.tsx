@@ -4,6 +4,7 @@ import { Billboard, Text } from "@react-three/drei";
 import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { drawCrewHead } from "@/lib/avatars/crewPortrait";
+import { PROMPT_3D_REGULAR, PROMPT_3D_SEMIBOLD } from "@/features/retro-office/core/fonts3d";
 
 /**
  * The Skeld's labels in the game's own look (AO, 3 Dec 2026, from in-game
@@ -13,6 +14,11 @@ import { drawCrewHead } from "@/lib/avatars/crewPortrait";
  * bold white text with a black outline, no plate.
  */
 
+/**
+ * The whole chat box drawn at 3/4 size (AO, 5 Dec 2026: it covered too much
+ * of the ship), shrunk towards its tail's tip so it stays over the agent.
+ */
+const BUBBLE_SCALE = 0.75;
 const BORDER = 0.024;
 const RADIUS = 0.05;
 const TAIL_W = 0.07;
@@ -46,7 +52,7 @@ let measureCtx: CanvasRenderingContext2D | null = null;
 const measure = (value: string) => {
   if (!measureCtx) {
     measureCtx = document.createElement("canvas").getContext("2d");
-    if (measureCtx) measureCtx.font = '100px "Noto Sans Thai", "Noto Sans", Tahoma, sans-serif';
+    if (measureCtx) measureCtx.font = '100px "Prompt", "Noto Sans Thai", Tahoma, sans-serif';
   }
   return measureCtx ? measureCtx.measureText(value).width / 100 : value.length * 0.5;
 };
@@ -215,6 +221,7 @@ export function SkeldNameLabel({ name, y }: { name: string; y: number }) {
   return (
     <Billboard position={[0, y, 0]}>
       <Text
+        font={PROMPT_3D_SEMIBOLD}
         fontSize={0.09}
         fontWeight="bold"
         color="#f0f0f0"
@@ -259,9 +266,10 @@ export function SkeldBubble({
     const width = 0.17;
     const height = 0.12;
     return (
-      <Billboard position={[0, bottom, 0]}>
+      <Billboard position={[0, bottom, 0]} scale={BUBBLE_SCALE}>
         <Box width={width} height={height} order={99996} rim={CHAT_RIM} border={CHAT_BORDER} />
         <Text
+          font={PROMPT_3D_SEMIBOLD}
           position={[0, TAIL_H + height / 2 + (kind === "dots" ? 0.012 : 0), 0.002]}
           fontSize={kind === "dots" ? 0.09 : 0.1}
           fontWeight="bold"
@@ -290,13 +298,14 @@ export function SkeldBubble({
   const left = -width / 2 + PAD;
   const textX = left + ICON + GAP;
   return (
-    <Billboard position={[0, bottom, 0]}>
+    <Billboard position={[0, bottom, 0]} scale={BUBBLE_SCALE}>
       <Box width={width} height={height} order={99996} withTail={false} rim={CHAT_RIM} border={CHAT_BORDER} />
       <mesh position={[left + ICON / 2, height / 2, 0.002]} renderOrder={99998}>
         <planeGeometry args={[ICON, ICON]} />
         <meshBasicMaterial map={head} {...overlay} />
       </mesh>
       <Text
+        font={PROMPT_3D_SEMIBOLD}
         position={[textX, top, 0.002]}
         lineHeight={1.05}
         fontSize={NAME_FONT}
@@ -318,6 +327,7 @@ export function SkeldBubble({
         {name}
       </Text>
       <Text
+        font={PROMPT_3D_REGULAR}
         position={[textX, top - nameSize.h - NAME_GAP, 0.002]}
         fontSize={MSG_FONT}
         color={INK}
@@ -340,6 +350,7 @@ export function SkeldBubble({
       </Text>
       {tokens > 0 ? (
         <Text
+          font={PROMPT_3D_REGULAR}
           position={[width / 2 - PAD, PAD, 0.002]}
           fontSize={TOKEN_FONT}
           color="#8a8a8a"

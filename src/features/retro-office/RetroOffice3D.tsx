@@ -317,7 +317,7 @@ import type { OfficeCleaningCue } from "@/lib/office/janitorReset";
 // (core/skyPlaces.ts) instead of the classic office's rooms and doors.
 // The top-right menu (AO, 3 Dec 2026): Thai labels, one look for every row.
 const HUD_ITEM =
-  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] text-white/85 transition-colors hover:bg-white/10 hover:text-white";
+  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] font-normal text-white/85 transition-colors hover:bg-white/10 hover:text-white";
 const HUD_ICON = "shrink-0 text-white/55";
 const HUD_PILL =
   "flex h-8 items-center rounded-lg border border-white/10 bg-[#15171b]/85 px-3 text-[12px] text-white/80 backdrop-blur-sm hover:text-white";
@@ -6400,14 +6400,13 @@ export function RetroOffice3D({
       {!immersiveOverlayActive ? (
         <div className="ship-hud pointer-events-none absolute bottom-7 left-1/2 z-10 flex -translate-x-1/2 select-none flex-col items-center gap-2">
           {pickHint && !contextMenu ? (
-            <span className="rounded-full bg-black/60 px-3 py-1 text-[13px] text-white/85">
+            <span className="rounded-full bg-black/60 px-3 py-1 text-[13px] font-light text-white/85">
               {agents.find((agent) => agent.id === pickHint)?.name ?? ""} · กดอีกครั้งเพื่อเปิดเมนู
             </span>
           ) : null}
-          <span className="ship-text text-[30px] leading-none">{viewLabel}</span>
+          <span className="ship-text text-[28px] font-semibold leading-none">{viewLabel}</span>
         </div>
       ) : null}
-      {!immersiveOverlayActive ? <SkeldCredits /> : null}
       {/* Hats are picked in the agent's click menu now. */}
       {/* The "what is it doing" card while following and the hover card are
           gone (AO, 3 Dec 2026: they popped up all the time over the view);
@@ -6453,7 +6452,7 @@ export function RetroOffice3D({
       {/* Title — top center overlay. */}
       {!immersiveOverlayActive ? (
         <div className="absolute top-3 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 pointer-events-none select-none z-10">
-          <span className="ship-hud ship-text text-[17px] uppercase tracking-[0.12em]">
+          <span className="ship-hud ship-text text-[16px] font-semibold uppercase tracking-[0.12em]">
             {officeTitle}
           </span>
         </div>
@@ -7575,7 +7574,7 @@ export function RetroOffice3D({
               onPointerDown={(event) => event.stopPropagation()}
             >
               <div
-                className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] text-white/60"
+                className="flex items-center gap-2 px-2.5 py-1.5 text-[12px] font-light text-white/60"
                 title={`${activeAdapterType} (${gatewayStatus})`}
               >
                 <span
@@ -7685,7 +7684,7 @@ export function RetroOffice3D({
                 <Store size={15} className={HUD_ICON} />
                 ร้านสกิล
               </button>              <div className="mx-1 my-1 h-px bg-white/10" />
-              <div className="px-2.5 pb-1 pt-1 text-[11px] text-white/40">แสดงบนจอ</div>
+              <div className="px-2.5 pb-1 pt-1 text-[11px] font-light text-white/40">แสดงบนจอ</div>
               <button className={HUD_ITEM} onClick={() => setEventConsoleShown(!eventConsoleShown)}>
                 <ScrollText size={15} className={HUD_ICON} />
                 บันทึกเหตุการณ์
@@ -7701,6 +7700,8 @@ export function RetroOffice3D({
                 รอยทางเดิน
                 <HudSwitch on={trailMode} />
               </button>
+              <div className="mx-1 my-1 h-px bg-white/10" />
+              <SkeldCredits />
             </div>
           ) : null}
         </div>
@@ -7809,9 +7810,11 @@ export function RetroOffice3D({
             const total = Math.max(agents.length, 1);
             const working = agents.filter((agent) => agentStatusLookup[agent.id]?.working).length;
             const broken = agents.filter((agent) => agentStatusLookup[agent.id]?.isError).length;
+            // The "งาน" tab only while someone has work (or a problem).
+            const hasWork = working + broken > 0;
             return (
               <div className="ship-hud absolute left-3 top-3 z-20 select-none" onPointerDown={(event) => event.stopPropagation()}>
-                <div className="relative h-9 w-[min(360px,34vw)] min-w-[220px] overflow-hidden rounded-md border-[3px] border-[#101216] bg-[#3a4148] shadow-[0_3px_0_#101216]">
+                <div className="relative h-[26px] w-[min(360px,34vw)] min-w-[220px] overflow-hidden rounded-full border-[2.5px] border-[#101216] bg-[#3a4148] shadow-[0_2px_0_#101216]">
                   <div
                     className="absolute inset-y-0 left-0 bg-gradient-to-b from-[#5fe36a] to-[#2fb341] transition-[width] duration-700"
                     style={{ width: `${(working / total) * 100}%` }}
@@ -7829,23 +7832,25 @@ export function RetroOffice3D({
                       style={{ left: `${((index + 1) / total) * 100}%` }}
                     />
                   ))}
-                  <div className="ship-text absolute inset-0 flex items-center justify-between px-2.5 text-[15px] [-webkit-text-stroke:3px_#101216]">
+                  <div className="ship-text absolute inset-0 flex items-center justify-between px-3.5 text-[13px] font-medium [-webkit-text-stroke:2.5px_#101216]">
                     <span>ทีมกำลังทำงาน</span>
                     <span>
                       {working}/{agents.length}
                     </span>
                   </div>
                 </div>
-                <div className="mt-2 flex items-start gap-2">
+                {hasWork ? (
+                <div className="mt-1.5 flex items-start gap-2">
                   <button
                     type="button"
                     onClick={() => setTaskListOpen((open) => !open)}
-                    className="ship-text rounded-md border-[3px] border-[#101216] bg-[#3a4148]/90 px-2.5 py-1 text-[15px] shadow-[0_3px_0_#101216] hover:bg-[#4a525a] [-webkit-text-stroke:3px_#101216]"
+                    className="ship-text rounded-full border-[2.5px] border-[#101216] bg-[#3a4148]/90 px-3 py-0.5 text-[13px] font-medium shadow-[0_2px_0_#101216] hover:bg-[#4a525a] [-webkit-text-stroke:2.5px_#101216]"
                   >
                     งาน {taskListOpen ? "▴" : "▾"}
                   </button>
                 </div>
-                {taskListOpen ? (
+                ) : null}
+                {hasWork && taskListOpen ? (
                   <div className="mt-2 w-[min(320px,80vw)] rounded-md bg-black/55 p-2.5 backdrop-blur-[2px]">
                     {agents.length === 0 ? (
                       <div className="ship-text text-[14px] [-webkit-text-stroke:3px_#101216]">ยังไม่มีตัวละคร</div>
@@ -7884,7 +7889,7 @@ export function RetroOffice3D({
                         );
                       })
                     )}
-                    <div className="mt-2 border-t border-white/15 pt-1.5 text-[12px] text-white/60">
+                    <div className="mt-2 border-t border-white/15 pt-1.5 text-[12px] font-light text-white/60">
                       {spaceDown ? "โหมดเลื่อนจอ" : "ลาก = หมุน · ล้อเมาส์ = ซูม · ปุ่ม 1-5 = มุมกล้อง"}
                     </div>
                   </div>

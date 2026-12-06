@@ -1,4 +1,8 @@
-import { isLoftIslandCellWalkable } from "@/features/retro-office/core/loftIsland";
+import {
+  getLoftCellWaypoint,
+  getLoftWallPenalty,
+  isLoftIslandCellWalkable,
+} from "@/features/retro-office/core/loftIsland";
 import { LOFT_EAST_WING_CUT_X } from "@/features/retro-office/core/district";
 import { AGENT_RADIUS, CANVAS_H, CANVAS_W } from "@/features/retro-office/core/constants";
 import { getItemBounds, ITEM_METADATA, snap } from "@/features/retro-office/core/geometry";
@@ -173,8 +177,6 @@ export function astar(
     c: clamp(Math.floor(x / GRID_CELL), 0, GRID_COLS - 1),
     r: clamp(Math.floor(y / GRID_CELL), 0, GRID_ROWS - 1),
   });
-  const cellCx = (column: number) => column * GRID_CELL + GRID_CELL / 2;
-  const cellCy = (row: number) => row * GRID_CELL + GRID_CELL / 2;
 
   const findFree = (column: number, row: number) => {
     if (!grid[row * GRID_COLS + column]) return { c: column, r: row };
@@ -221,8 +223,7 @@ export function astar(
   // Loft: a target off the islands is replaced by the island cell found for
   // it, so the agent stops on the ground instead of stepping into the air.
   if (!isLoftIslandCellWalkable(ec, er)) {
-    ex = cellCx(endFree.c);
-    ey = cellCy(endFree.r);
+    ({ x: ex, y: ey } = getLoftCellWaypoint(endFree.c, endFree.r));
   }
   sc = startFree.c;
   sr = startFree.r;
@@ -301,10 +302,9 @@ export function astar(
       const path: { x: number; y: number }[] = [];
       let node = current;
       while (node !== startIndex) {
-        path.push({
-          x: cellCx(node % GRID_COLS),
-          y: cellCy(Math.floor(node / GRID_COLS)),
-        });
+        // Through each cell's point farthest from the walls (the Skeld), so
+        // bodies do not sink into walls along the way.
+        path.push(getLoftCellWaypoint(node % GRID_COLS, Math.floor(node / GRID_COLS)));
         node = parent[node];
       }
       path.reverse();
@@ -339,7 +339,8 @@ export function astar(
           currentRow * GRID_COLS + (currentColumn + columnOffset);
         if (grid[orthogonalA] || grid[orthogonalB]) continue;
       }
-      const nextCost = gCost[current] + cost;
+      // Paths keep off the walls where there is room (0 when clear of them).
+      const nextCost = gCost[current] + cost + getLoftWallPenalty(nextColumn, nextRow);
       if (nextCost < gCost[nextIndex]) {
         gCost[nextIndex] = nextCost;
         parent[nextIndex] = current;

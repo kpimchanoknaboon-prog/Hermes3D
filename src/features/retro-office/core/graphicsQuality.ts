@@ -153,11 +153,28 @@ export const detectSoftwareWebGL = (): boolean => {
 };
 
 /**
+ * True on phones and tablets. Their GPUs share memory with the whole device
+ * and an iPad screen holds millions of pixels, so the full pipeline stutters
+ * there. iPadOS reports a Mac user agent; its touch points give it away.
+ */
+export const isTouchPrimaryDevice = (): boolean => {
+  if (typeof window === "undefined") return false;
+  try {
+    if (window.matchMedia("(pointer: coarse)").matches) return true;
+  } catch {
+    // matchMedia unavailable: fall back to the user agent check.
+  }
+  const nav = window.navigator;
+  return /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1;
+};
+
+/**
  * The quality the office should boot with: the user's stored choice, or a
  * hardware-appropriate default.
  */
 export const resolveInitialGraphicsQuality = (): GraphicsQuality =>
-  loadStoredGraphicsQuality() ?? (detectSoftwareWebGL() ? "low" : "balanced");
+  loadStoredGraphicsQuality() ??
+  (detectSoftwareWebGL() || isTouchPrimaryDevice() ? "low" : "balanced");
 
 export const saveGraphicsQuality = (quality: GraphicsQuality) => {
   if (typeof window === "undefined") return;

@@ -34,6 +34,7 @@ import {
 import { SKY_SIZE } from "@/features/retro-office/core/skyStation";
 import type { JanitorActor, RenderAgent } from "@/features/retro-office/core/types";
 import { AgentModelProps } from "@/features/retro-office/objects/types";
+import { PROMPT_3D_MEDIUM } from "@/features/retro-office/core/fonts3d";
 
 /** Lifts the name above a hat (crewmate 0.4 tall in agent units). */
 const HAT_LIFT: Record<string, number> = {
@@ -230,6 +231,9 @@ export const AgentModel = memo(function AgentModel({
   const heldScrubberRef = useRef<THREE.Group>(null);
   const speechBubbleRef = useRef<THREE.Group>(null);
   const symbolCueRef = useRef(emptySymbolCue());
+  /** The reply a walk has closed: it stays closed (AO, 5 Dec 2026). */
+  const dismissedSpeechRef = useRef<string | null>(null);
+  const [dismissedSpeech, setDismissedSpeech] = useState<string | null>(null);
   const speechBubbleMatRef = useRef<THREE.MeshBasicMaterial>(null);
   const awayBubbleRef = useRef<THREE.Group>(null);
   const bodyMatRef = useRef<THREE.MeshStandardMaterial>(null);
@@ -668,13 +672,25 @@ export const AgentModel = memo(function AgentModel({
       !bumpTalking &&
       !showSpeech;
 
+    // Nothing hangs over an agent that has moved on (AO, 5 Dec 2026): the
+    // moment it walks, its reply closes for good and its symbol goes.
+    const walkingNow = agent.state === "walking";
+    const replyText = showSpeech ? speechText?.trim() ?? "" : "";
+    if (walkingNow && replyText && dismissedSpeechRef.current !== replyText) {
+      dismissedSpeechRef.current = replyText;
+      // The name label comes back in place of the closed chat box.
+      setDismissedSpeech(replyText);
+    }
+    const replyShown = Boolean(replyText) && replyText !== dismissedSpeechRef.current;
+
     // What the head symbol should say this frame (objects/agentSymbols.tsx).
     const cue = symbolCueRef.current;
     cue.hidden =
       suppressSpeechBubble ||
       isAway ||
       waitingForTurnInHuddle ||
-      (showSpeech && Boolean(speechText?.trim()));
+      replyShown;
+    cue.walking = walkingNow;
     cue.error = isError;
     cue.talking = showSpeech || bumpTalking;
     cue.working = working;
@@ -683,7 +699,8 @@ export const AgentModel = memo(function AgentModel({
       const bubbleVisible =
         !suppressSpeechBubble &&
         !waitingForTurnInHuddle &&
-        (showSpeech || bumpTalking || ambientBubbleVisible);
+        !walkingNow &&
+        (replyText ? replyShown : showSpeech || bumpTalking || ambientBubbleVisible);
       speechBubbleRef.current.visible = bubbleVisible;
       if (bubbleVisible) {
         if (showSpeech && speechText?.trim()) {
@@ -810,7 +827,8 @@ export const AgentModel = memo(function AgentModel({
       : status === "error"
         ? "error"
         : "...";
-  const activeSpeechBubble = showSpeech && Boolean(speechText?.trim());
+  const activeSpeechBubble =
+    showSpeech && Boolean(speechText?.trim()) && speechText?.trim() !== dismissedSpeech;
   const normalizedSpeechBubbleText = activeSpeechBubble
     ? flattenSpeechBubbleMarkdown(resolvedSpeechText)
     : resolvedSpeechText;
@@ -1398,6 +1416,7 @@ export const AgentModel = memo(function AgentModel({
             <meshBasicMaterial color={bubble.fill} transparent opacity={0.95} />
           </mesh>
           <Text
+            font={PROMPT_3D_MEDIUM}
             position={[0, 0, 0.001]}
             fontSize={0.11}
             color={bubble.dots}

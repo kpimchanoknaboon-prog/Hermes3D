@@ -1,4 +1,4 @@
-import { CANVAS_H, CANVAS_W } from "@/features/retro-office/core/constants";
+import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constants";
 
 /**
  * Loft style: the agents live on the floating islands of the "cloud station"
@@ -31,12 +31,28 @@ let areaOf: Int32Array | null = null; // area id per cell, -1 = none
 let areas: number[][] = []; // cell indices per area, largest first
 let hillCellsOfArea: number[][] = []; // the hill-top cells of each area (not deck)
 let version = 0;
+// Wall clearance (the Skeld, AO 6 Dec 2026): per cell, the point inside it
+// farthest from walls and props (canvas offset from the centre) and how far
+// that point is from them (world units). Measured in Blender with the
+// ground; null when the ground file has none.
+let safeOffsets: Float32Array | null = null;
+let clearances: Float32Array | null = null;
+/** Clearance at which a body (0.15 wide each side, its pack 0.22 behind) is clear of walls. */
+const WALL_COMFORT = 0.25;
+/** Extra path cost (in cells) of a cell right against a wall. */
+const WALL_PENALTY = 3;
 
 const cellIndex = (column: number, row: number) => row * ISLAND_COLS + column;
 const cellCenter = (index: number) => ({
   x: (index % ISLAND_COLS) * ISLAND_CELL + ISLAND_CELL / 2,
   y: Math.floor(index / ISLAND_COLS) * ISLAND_CELL + ISLAND_CELL / 2,
 });
+/** Where an agent stands in a cell: its point farthest from the walls. */
+const cellPoint = (index: number) => {
+  const center = cellCenter(index);
+  if (!safeOffsets) return center;
+  return { x: center.x + safeOffsets[index * 2], y: center.y + safeOffsets[index * 2 + 1] };
+};
 const toCell = (x: number, y: number) => ({
   c: Math.min(ISLAND_COLS - 1, Math.max(0, Math.floor(x / ISLAND_CELL))),
   r: Math.min(ISLAND_ROWS - 1, Math.max(0, Math.floor(y / ISLAND_CELL))),
@@ -157,6 +173,29 @@ export function setLoftIslandGround(
   };
 }
 
+/**
+ * Wall clearance from the ground file: o = world (dx, dz) per cell to its
+ * point farthest from walls, c = that point's clearance in centimetres.
+ */
+export function setLoftIslandSafety(offsets: number[], clearanceCm: number[]) {
+  const total = ISLAND_COLS * ISLAND_ROWS;
+  if (offsets.length !== total * 2 || clearanceCm.length !== total) return;
+  safeOffsets = Float32Array.from(offsets, (value) => value / SCALE);
+  clearances = Float32Array.from(clearanceCm, (value) => value / 100);
+  version += 1;
+}
+
+/** The canvas point an agent walks through in a nav cell (away from walls). */
+export const getLoftCellWaypoint = (column: number, row: number) =>
+  cellPoint(cellIndex(column, row));
+
+/** Extra A* cost of stepping onto a cell close to a wall (0 when clear). */
+export const getLoftWallPenalty = (column: number, row: number): number => {
+  if (!clearances) return 0;
+  const clearance = clearances[cellIndex(column, row)];
+  return clearance >= WALL_COMFORT ? 0 : ((WALL_COMFORT - clearance) / WALL_COMFORT) * WALL_PENALTY;
+};
+
 export const isLoftIslandReady = () => walkable !== null;
 export const getLoftIslandVersion = () => version;
 export const getLoftIslandAreaCount = () => areas.length;
@@ -204,7 +243,7 @@ export function snapToLoftIsland(x: number, y: number): { x: number; y: number }
   const index = nearestWalkableIndex(x, y);
   if (index === -1) return { x, y };
   if (walkable && walkable[cellIndex(toCell(x, y).c, toCell(x, y).r)]) return { x, y };
-  return cellCenter(index);
+  return cellPoint(index);
 }
 
 /**
@@ -244,12 +283,18 @@ export function getLoftGroundY(x: number, y: number): number {
 }
 
 const randomCellOf = (cells: number[]) => {
-  const index = cells[Math.floor(Math.random() * cells.length)];
-  const center = cellCenter(index);
-  // A little jitter inside the cell so agents do not line up on a grid.
+  // Spots well clear of the walls when there are any: a few tries.
+  let index = cells[Math.floor(Math.random() * cells.length)];
+  for (let attempt = 0; clearances && attempt < 8 && clearances[index] < WALL_COMFORT; attempt += 1) {
+    index = cells[Math.floor(Math.random() * cells.length)];
+  }
+  const point = cellPoint(index);
+  // A little jitter inside the cell so agents do not line up on a grid,
+  // only where there is room for it.
+  const room = clearances ? Math.min(1, Math.max(0, (clearances[index] - 0.2) / 0.1)) : 1;
   return {
-    x: center.x + (Math.random() - 0.5) * ISLAND_CELL * 0.5,
-    y: center.y + (Math.random() - 0.5) * ISLAND_CELL * 0.5,
+    x: point.x + (Math.random() - 0.5) * ISLAND_CELL * 0.5 * room,
+    y: point.y + (Math.random() - 0.5) * ISLAND_CELL * 0.5 * room,
   };
 };
 

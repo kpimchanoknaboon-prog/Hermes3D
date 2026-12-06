@@ -1,7 +1,7 @@
 "use client";
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import * as THREE from "three";
 import { toWorld } from "@/features/retro-office/core/geometry";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
@@ -380,34 +380,46 @@ const BUTTONS: Array<{ key: string; shot: LoftShot; label: string; title: string
       { key: "5", shot: "orbit", label: "หมุนรอบ", title: "หมุนกล้องช้าๆ รอบยาน (คลิกหรือกดปุ่มใดก็ได้เพื่อหยุด)" },
     ];
 
-/** Model credits, shown only in the Skeld style (all the models are CC-BY-4.0). */
+/**
+ * Model credits (all CC-BY-4.0), folded into the bottom of the gear menu
+ * (AO, 5 Dec 2026): they cluttered the bottom-left corner of the view.
+ */
 export function SkeldCredits() {
+  const [open, setOpen] = useState(false);
+  const link = "underline decoration-dotted decoration-white/30 hover:text-white";
   return (
-    <div className="pointer-events-auto absolute bottom-2 left-3 z-20 rounded-md bg-black/40 px-2.5 py-1 font-mono text-[9px] tracking-wide text-slate-300/70 backdrop-blur-sm">
-      3D: &quot;Among Us - Map &apos;The Skeld&apos;&quot; by{" "}
-      <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-map-the-skeld-59a93886f9e74ff6836dff0c269da45f" target="_blank" rel="noreferrer">Pablopcb</a>
-      {" · "}&quot;Among US [Red]&quot; by{" "}
-      <a className="underline decoration-dotted hover:text-slate-100" href="https://sketchfab.com/3d-models/among-us-red-a4a45370aeed4ec7ade18b4c9343a3d3" target="_blank" rel="noreferrer">YourBoy</a>
-      {" · "}
-      <a className="underline decoration-dotted hover:text-slate-100" href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>
-      <div className="mt-0.5 text-[8px] text-slate-400/50">
-        Symbols:{" "}
-        {SYMBOL_CREDITS.map((credit, index) => (
-          <span key={credit.href}>
-            {index > 0 ? " · " : ""}
-            <a className="hover:text-slate-200" href={credit.href} target="_blank" rel="noreferrer">
-              {credit.title}
-            </a>{" "}
-            by {credit.author}
-          </span>
-        ))}
-      </div>
+    <div className="px-2.5 pb-1 pt-1">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        className="flex w-full items-center justify-between text-[11px] font-light text-white/40 hover:text-white/70"
+      >
+        เครดิตโมเดล 3D
+        <span>{open ? "▴" : "▾"}</span>
+      </button>
+      {open ? (
+        <div className="mt-1 space-y-0.5 text-[10px] font-light leading-snug text-white/45">
+          {MODEL_CREDITS.map((credit) => (
+            <div key={credit.href}>
+              <a className={link} href={credit.href} target="_blank" rel="noreferrer">
+                {credit.title}
+              </a>{" "}
+              by {credit.author}
+            </div>
+          ))}
+          <a className={link} href="http://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
+            CC BY 4.0
+          </a>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-/** The CC-BY models behind the symbols beside agents' names (agentSymbols.tsx). */
-const SYMBOL_CREDITS = [
+/** The CC-BY models: the map, the crewmate, and the symbols beside names (agentSymbols.tsx). */
+const MODEL_CREDITS = [
+  { title: "Among Us - Map 'The Skeld'", author: "Pablopcb", href: "https://sketchfab.com/3d-models/among-us-map-the-skeld-59a93886f9e74ff6836dff0c269da45f" },
+  { title: "Among US [Red]", author: "YourBoy", href: "https://sketchfab.com/3d-models/among-us-red-a4a45370aeed4ec7ade18b4c9343a3d3" },
   { title: "Typing Bubble", author: "pravdin", href: "https://sketchfab.com/3d-models/typing-bubble-3d-icon-6e6cf244f7de45aea5054ef56079aada" },
   { title: "Cloudsculpt2", author: "curiositysphere", href: "https://sketchfab.com/3d-models/cloudsculpt2-2c6409c6f3db4c4a8fea3c6f1ef3d334" },
   { title: "thumb-up", author: "realvjy", href: "https://sketchfab.com/3d-models/thumb-upfbx-285868277013466ab0d6f50203bfaabd" },
@@ -431,7 +443,7 @@ export function LoftMapMenu({ onPick }: { onPick?: () => void }) {
             setLoftShot(button.shot);
             onPick?.();
           }}
-          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[14px] transition-colors ${
+          className={`flex items-center justify-between rounded-lg px-2.5 py-1.5 text-left text-[14px] font-normal transition-colors ${
             active === button.shot
               ? "bg-white text-[#15171b]"
               : "text-white/85 hover:bg-white/15 hover:text-white"

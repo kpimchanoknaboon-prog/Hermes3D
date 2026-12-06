@@ -2,7 +2,7 @@
 
 /* eslint-disable react-hooks/immutability -- three.js objects built once per instance are animated by mutating them in useFrame, the standard react-three-fiber pattern (no React Compiler here). */
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef, type RefObject } from "react";
+import { useMemo, type RefObject } from "react";
 import * as THREE from "three";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
@@ -11,37 +11,14 @@ import { getLoftHuddle } from "@/features/retro-office/systems/loftHuddle";
 
 /**
  * Loft chat huddle effects: thin light beams from the speaker to each
- * listener with a little glowing packet running along them, an emote over the
- * speaker's head (changes every turn) and sparkles circling above the group.
+ * listener with a little glowing packet running along them, and sparkles
+ * circling above the group. (The emoji over the speaker's head is gone, AO
+ * 5 Dec 2026: only the symbol beside the name and the chat bubble show.)
  * Everything is made once and only moved / shown each frame.
  */
 
 const MAX_BEAMS = 4;
 const SPARKLES = 5;
-const EMOTES = ["💬", "💡", "✨", "😄", "👍", "🤔", "🎯", "💭"];
-/** Height of the emote above the ground under the speaker. */
-// The Skeld's crewmates are 0.7 tall: keep the emote just over the
-// nameplate there (AO, 3 Dec 2026: it floated too high to read).
-const EMOTE_Y = 1.2;
-const EMOTE_SCALE = 0.32;
-
-const emojiTexture = (emoji: string) => {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext("2d")!;
-  // No frame behind the emoji (AO, 3 Dec 2026); a soft shadow keeps it legible.
-  context.shadowColor = "rgba(0,0,0,0.45)";
-  context.shadowBlur = 8;
-  context.shadowOffsetY = 2;
-  context.font = '72px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(emoji, 64, 70);
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  return texture;
-};
-
 const sparkleTexture = () => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 64;
@@ -95,14 +72,6 @@ export function LoftHuddleEffects({
       root.add(beam, packet);
       return { beam, packet };
     });
-    const emoteMaterials = EMOTES.map(
-      (emoji) =>
-        new THREE.SpriteMaterial({ map: emojiTexture(emoji), transparent: true, depthWrite: false }),
-    );
-    const emote = new THREE.Sprite(emoteMaterials[0]);
-    emote.scale.set(EMOTE_SCALE, EMOTE_SCALE, 1);
-    emote.visible = false;
-    emote.renderOrder = 20;
     const sparkleMaterial = new THREE.SpriteMaterial({
       map: sparkleTexture(),
       transparent: true,
@@ -115,24 +84,18 @@ export function LoftHuddleEffects({
       root.add(sprite);
       return sprite;
     });
-    root.add(emote);
-    return { root, beams, emote, emoteMaterials, sparkles, beamMaterial };
+    return { root, beams, sparkles, beamMaterial };
   }, []);
-  const lastSpeaker = useRef<string | null>(null);
-  const emoteIndex = useRef(0);
-  const turnStarted = useRef(0);
 
   useFrame(({ clock }) => {
     const huddle = getLoftHuddle();
-    const { beams, emote, emoteMaterials, sparkles, beamMaterial } = parts;
+    const { beams, sparkles, beamMaterial } = parts;
     const hideAll = () => {
       for (const { beam, packet } of beams) beam.visible = packet.visible = false;
-      emote.visible = false;
       for (const sprite of sparkles) sprite.visible = false;
     };
     if (huddle.phase !== "talk") {
       hideAll();
-      lastSpeaker.current = null;
       return;
     }
     const lookup = agentLookupRef.current;
@@ -145,27 +108,11 @@ export function LoftHuddleEffects({
       return;
     }
     const time = clock.elapsedTime;
-    if (lastSpeaker.current !== speaker.id) {
-      lastSpeaker.current = speaker.id;
-      emoteIndex.current = (emoteIndex.current + 1 + Math.floor(Math.random() * 3)) % EMOTES.length;
-      turnStarted.current = time;
-    }
-    const worldOf = (agent: RenderAgent, target: THREE.Vector3, lift: number) => {
-      const [x, , z] = toWorld(agent.x, agent.y);
-      return target.set(x, getLoftGroundY(agent.x, agent.y) + lift, z);
-    };
     // The Skeld: no beams between speaker and listeners (AO, 3 Dec 2026).
     for (let beamIndex = 0; beamIndex < MAX_BEAMS; beamIndex += 1) {
       beams[beamIndex].beam.visible = beams[beamIndex].packet.visible = false;
     }
     beamMaterial.opacity = 0.32 + Math.sin(time * 3) * 0.12;
-    // The speaker's emote pops in at each turn and bobs.
-    const age = time - turnStarted.current;
-    const pop = Math.min(1, age * 5);
-    emote.material = emoteMaterials[emoteIndex.current];
-    worldOf(speaker, emote.position, EMOTE_Y + Math.sin(time * 3.2) * 0.06);
-    emote.scale.setScalar(EMOTE_SCALE * (0.6 + 0.4 * pop));
-    emote.visible = true;
     // Sparkles circling over the middle of the group.
     let cx = 0;
     let cz = 0;

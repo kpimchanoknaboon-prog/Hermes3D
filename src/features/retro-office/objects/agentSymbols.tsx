@@ -23,7 +23,7 @@ import {
  *
  * It sits to the right of the name, or to the left while the task card is
  * up on the right, and stays away while the reply bubble, a warning box or
- * hearts are showing.
+ * hearts are showing. It goes the moment the agent starts walking.
  *
  * Models (Sketchfab, CC-BY-4.0), cut down and packed by
  * blender/symbols_build.py into public/office-assets/symbols/symbols.glb:
@@ -39,6 +39,8 @@ export const SYMBOLS_URL = "/office-assets/symbols/symbols.glb";
 export type AgentSymbolCue = {
   /** Nothing may show (away, huddle wait, its reply is up, bubbles off). */
   hidden: boolean;
+  /** It is walking: whatever was up goes at once, nothing new comes up. */
+  walking: boolean;
   error: boolean;
   talking: boolean;
   working: boolean;
@@ -46,6 +48,7 @@ export type AgentSymbolCue = {
 
 export const emptySymbolCue = (): AgentSymbolCue => ({
   hidden: true,
+  walking: false,
   error: false,
   talking: false,
   working: false,
@@ -64,10 +67,10 @@ const GAP = 0.035;
 
 /** Size (largest side, agent-local units) per symbol. */
 const SIZE: Record<Mode, number> = {
-  anger: 0.16,
-  talk: 0.15,
-  think: 0.15,
-  done: 0.13,
+  anger: 0.12,
+  talk: 0.11,
+  think: 0.11,
+  done: 0.1,
 };
 
 const overlay = { depthTest: false, depthWrite: false, toneMapped: false } as const;
@@ -232,6 +235,7 @@ export function AgentSymbol({
       if (next) raised.current = { mode: next, at: t, until: t + SHOW_S };
     }
     last.current = { ...cue };
+    if (cue.walking) raised.current = null;
     if (raised.current && t > raised.current.until) raised.current = null;
 
     const blocked = cue.hidden || Boolean(notice?.text) || Date.now() - heartAt < HEART_MS;

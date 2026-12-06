@@ -14,9 +14,10 @@ import {
 } from "three";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { setLoftIslandGround } from "@/features/retro-office/core/loftIsland";
+import { setLoftIslandGround, setLoftIslandSafety } from "@/features/retro-office/core/loftIsland";
 import { SKY_BLOCKED_CELLS, SKY_PLACES } from "@/features/retro-office/core/skyPlaces";
 import { isSkeldMeetingOn } from "@/features/retro-office/objects/skeldAgentFx";
+import { SkeldStars } from "@/features/retro-office/objects/skeldStars";
 import {
   SKY_DRACO_PATH,
   SKY_STATION_GROUND_URL,
@@ -31,7 +32,15 @@ import {
  * shared with the Loft scene.
  */
 
-type GroundFile = { cols: number; rows: number; h: Array<number | null>; k: number[] };
+/** o, c: per cell, the point farthest from walls (world dx, dz) and its clearance (cm). */
+type GroundFile = {
+  cols: number;
+  rows: number;
+  h: Array<number | null>;
+  k: number[];
+  o?: number[];
+  c?: number[];
+};
 
 function prepareStation(scene: THREE.Object3D) {
   scene.traverse((child) => {
@@ -108,6 +117,7 @@ function SkyStationWorld() {
           heights[index] = value === null ? Number.NaN : value;
         });
         setLoftIslandGround(heights, Uint8Array.from(ground.k), SKY_BLOCKED_CELLS);
+        if (ground.o && ground.c) setLoftIslandSafety(ground.o, ground.c);
         const mixer = new AnimationMixer(station.scene);
         for (const clip of station.animations) mixer.clipAction(clip).play();
         mixerRef.current = mixer;
@@ -226,6 +236,7 @@ function SkeldLights() {
   return (
     <group>
       <SkeldSpace />
+      <SkeldStars />
       {/* Matched to the reference by measuring: light mostly from straight
           above, so floors are lit and the hull sides stay dark. */}
       <ambientLight color="#fff2e6" intensity={0.15} />

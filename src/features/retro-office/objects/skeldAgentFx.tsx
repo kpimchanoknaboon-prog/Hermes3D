@@ -13,7 +13,8 @@ import type { RenderAgent } from "@/features/retro-office/core/types";
  *    (desk, MedBay, Electrical, Reactor, Comms, the emergency table);
  *  - a scan ring sweeping up and down the body while it processes
  *    (MedBay QA, Electrical commands, Reactor skills);
- *  - a floating status hologram over the head for the job it is doing;
+ *  (the emoji over the head for the job it was doing is gone, AO 5 Dec
+ *  2026: only the symbol beside the name and the chat bubble show now);
  *  - a jetpack glow and a fading trail (world space) while it walks.
  * Agents at the emergency table also switch the table's siren on
  * (isSkeldMeetingOn, read by the scene).
@@ -55,36 +56,6 @@ export const isSkeldMeetingOn = () => {
     meetingSeen.delete(id);
   }
   return false;
-};
-
-const ICON_GLYPH: Record<Exclude<SkeldActivity, null | "walk">, string[]> = {
-  server: ["⚡"],
-  comms: ["📡"],
-  qa: ["🔍"],
-  gym: ["✨"],
-  desk: ["💻"],
-  meeting: ["❗", "💡"],
-};
-
-const textureCache = new Map<string, THREE.Texture>();
-const iconTexture = (glyph: string) => {
-  let texture = textureCache.get(glyph);
-  if (texture) return texture;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
-  const context = canvas.getContext("2d")!;
-  // No frame behind the emoji (AO, 3 Dec 2026); a soft shadow keeps it legible.
-  context.shadowColor = "rgba(0,0,0,0.45)";
-  context.shadowBlur = 8;
-  context.shadowOffsetY = 2;
-  context.font = '58px "Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
-  context.textAlign = "center";
-  context.textBaseline = "middle";
-  context.fillText(glyph, 64, 68);
-  texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  textureCache.set(glyph, texture);
-  return texture;
 };
 
 let glowTex: THREE.Texture | null = null;
@@ -184,10 +155,6 @@ export function SkeldAgentFx({
       }),
     );
     beam.position.y = 0.31;
-    const icon = new THREE.Sprite(
-      new THREE.SpriteMaterial({ transparent: true, opacity: 0, depthWrite: false, toneMapped: false }),
-    );
-    icon.scale.setScalar(0.17);
     const jet = new THREE.Sprite(
       new THREE.SpriteMaterial({
         map: glowTexture(),
@@ -216,9 +183,9 @@ export function SkeldAgentFx({
       sprite.visible = false;
       return { sprite, age: TRAIL_LIFE };
     });
-    return { ring, scan, beam, icon, jet, trail };
+    return { ring, scan, beam, jet, trail };
   }, [colour]);
-  const state = useRef({ fade: 0, scanFade: 0, iconFade: 0, emitIn: 0, next: 0, glyph: "" });
+  const state = useRef({ fade: 0, scanFade: 0, emitIn: 0, next: 0 });
   const tmp = useMemo(() => new THREE.Vector3(), []);
 
   useFrame(({ clock }, rawDelta) => {
@@ -231,9 +198,8 @@ export function SkeldAgentFx({
     const ease = 1 - Math.exp(-delta * 6);
     memo.fade += ((working ? 1 : 0) - memo.fade) * ease;
     memo.scanFade += ((SCANNING.has(activity) ? 1 : 0) - memo.scanFade) * ease;
-    memo.iconFade += ((working ? 1 : 0) - memo.iconFade) * ease;
 
-    const { ring, scan, beam, icon, jet, trail } = parts;
+    const { ring, scan, beam, jet, trail } = parts;
     (ring.material as THREE.MeshBasicMaterial).opacity = memo.fade * (0.75 + Math.sin(t * 3) * 0.15);
     ring.rotation.z = t * 0.9;
     ring.visible = memo.fade > 0.01;
@@ -244,20 +210,6 @@ export function SkeldAgentFx({
     scan.visible = memo.scanFade > 0.01;
     (beam.material as THREE.MeshBasicMaterial).opacity = memo.scanFade * 0.07;
     beam.visible = scan.visible;
-
-    if (working && activity) {
-      const glyphs = ICON_GLYPH[activity as keyof typeof ICON_GLYPH];
-      const glyph = glyphs[Math.floor(t / 0.7) % glyphs.length];
-      if (glyph !== memo.glyph) {
-        memo.glyph = glyph;
-        (icon.material as THREE.SpriteMaterial).map = iconTexture(glyph);
-        (icon.material as THREE.SpriteMaterial).needsUpdate = true;
-      }
-    }
-    (icon.material as THREE.SpriteMaterial).opacity = memo.iconFade;
-    icon.visible = memo.iconFade > 0.01 && memo.glyph !== "";
-    // Just above the nameplate (body 0.4 + plate at 0.53).
-    icon.position.y = 0.68 + Math.sin(t * 2.4) * 0.015;
 
     const walking = activity === "walk";
     (jet.material as THREE.SpriteMaterial).opacity = walking ? 0.55 + Math.random() * 0.3 : 0;
@@ -299,7 +251,6 @@ export function SkeldAgentFx({
         <primitive object={parts.beam} />
         <primitive object={parts.jet} />
       </group>
-      <primitive object={parts.icon} />
       {createPortal(
         <>
           {parts.trail.map((puff, index) => (

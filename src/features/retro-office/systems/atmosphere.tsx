@@ -61,6 +61,11 @@ export function ScenePostFx({
   // 2026); the rest of the stack follows the quality setting.
   const full = config.postProcessing;
 
+  // Low draws straight to the screen: no composer, no 4x MSAA buffers, no
+  // bloom. The renderer's own antialiasing and Neutral tone mapping still
+  // apply, so phones and tablets stay smooth (AO, 6 Dec 2026).
+  if (!full) return null;
+
   return (
     <>
       {showDof && full ? (

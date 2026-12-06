@@ -66,6 +66,46 @@ for s in range(W * W):
 comps.sort(key=len, reverse=True); main = set(comps[0])
 print('AREAS', [len(c) for c in comps[:6]])
 H = [h[i] if i in main else None for i in range(W * W)]; K = [3 if i in main else 0 for i in range(W * W)]
-json.dump({'cols': W, 'rows': W, 'h': H, 'k': K}, open(OUTJSON, 'w'), separators=(',', ':'))
+# Wall clearance (AO, 6 Dec 2026): a cell is walkable when its middle is
+# floor, but a wall can stand a few cm off it and the agent standing there
+# sank into it. Per cell: the point within it farthest from walls and props
+# (o: world dx, dz) and how far that is from them (c: cm, up to 30). Agents
+# walk through those points and paths keep off cells under 25 cm.
+import math
+floor_cache = {}
+def floor_at(x, z):
+    key = (round(x, 3), round(z, 3))
+    if key not in floor_cache:
+        hit, loc, nrm, _, _, _ = sc.ray_cast(dg, Vector((x, -z, 30)), Vector((0, 0, -1)))
+        floor_cache[key] = bool(hit and -0.4 <= loc.z <= 0.12 and nrm.z >= 0.9)
+    return floor_cache[key]
+DIRS = [(math.cos(i * math.pi / 8), math.sin(i * math.pi / 8)) for i in range(16)]
+def clearance(x, z):
+    if not floor_at(x, z): return 0.0
+    best = 0.0
+    for r in (0.05, 0.1, 0.15, 0.2, 0.25, 0.3):
+        if all(floor_at(x + r * cx, z + r * cz) for cx, cz in DIRS): best = r
+        else: break
+    return best
+for o in bpy.data.objects:
+    if o.name.startswith('au_set_'): o.hide_viewport = True
+bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get()
+O = [0.0] * (2 * W * W); C = [0] * (W * W)
+steps = (-0.18, -0.09, 0, 0.09, 0.18)
+for i in main:
+    wx = (i % W + 0.5) * 0.45 - 16.2; wz = (i // W + 0.5) * 0.45 - 16.2
+    base = clearance(wx, wz); best = (min(base, 0.3), 0.0, 0.0, base)
+    if base < 0.3:
+        for dx in steps:
+            for dz in steps:
+                if dx == 0 and dz == 0: continue
+                cl = clearance(wx + dx, wz + dz)
+                if min(cl, 0.3) - 0.02 * math.hypot(dx, dz) > best[0] - 0.02 * math.hypot(best[1], best[2]) + 1e-9:
+                    best = (min(cl, 0.3), dx, dz, cl)
+    O[2 * i] = round(best[1], 3); O[2 * i + 1] = round(best[2], 3); C[i] = int(round(best[3] * 100))
+for o in bpy.data.objects:
+    if o.name.startswith('au_set_'): o.hide_viewport = False
+print('CLEARANCE under 20 cm:', sum(1 for i in main if C[i] < 20), 'of', len(main))
+json.dump({'cols': W, 'rows': W, 'h': H, 'k': K, 'o': O, 'c': C}, open(OUTJSON, 'w'), separators=(',', ':'))
 bpy.ops.export_scene.gltf(filepath=OUTGLB, export_format='GLB', export_draco_mesh_compression_enable=True,
                           export_image_format='WEBP', export_apply=True, export_cameras=False, export_lights=False)
