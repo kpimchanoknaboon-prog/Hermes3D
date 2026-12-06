@@ -28,6 +28,8 @@ type World = [number, number];
 
 export const SKELD_URL = withAssetVersion("/models/skeld.glb");
 export const SKELD_GROUND_URL = withAssetVersion("/models/skeld-ground.json");
+/** Fine wall clearance (blender/skeld_clearance.py): agents walk mid-corridor. */
+export const SKELD_CLEAR_URL = withAssetVersion("/models/skeld-clear.json");
 
 /** The Cafeteria (desks) and Storage. */
 export const SKELD_WORK_CENTER: World = [0.87, -4.6];

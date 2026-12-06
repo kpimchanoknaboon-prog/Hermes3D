@@ -109,3 +109,9 @@ print('CLEARANCE under 20 cm:', sum(1 for i in main if C[i] < 20), 'of', len(mai
 json.dump({'cols': W, 'rows': W, 'h': H, 'k': K, 'o': O, 'c': C}, open(OUTJSON, 'w'), separators=(',', ':'))
 bpy.ops.export_scene.gltf(filepath=OUTGLB, export_format='GLB', export_draco_mesh_compression_enable=True,
                           export_image_format='WEBP', export_apply=True, export_cameras=False, export_lights=False)
+# The fine clearance field (agents walk mid-corridor) is rebuilt with every
+# export, next to the ground file: <out>-ground.json -> skeld-clear.json.
+import os
+_clear_out = os.path.join(os.path.dirname(os.path.abspath(OUTJSON)), 'skeld-clear.json')
+sys.argv = [sys.argv[0], '--', _clear_out]
+exec(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'skeld_clearance.py'), encoding='utf-8').read())

@@ -1,4 +1,5 @@
 import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constants";
+import { hasSkeldFineClearance, nudgeToOpenFloor } from "@/features/retro-office/core/skeldClearance";
 
 /**
  * Loft style: the agents live on the floating islands of the "cloud station"
@@ -289,6 +290,13 @@ const randomCellOf = (cells: number[]) => {
     index = cells[Math.floor(Math.random() * cells.length)];
   }
   const point = cellPoint(index);
+  if (hasSkeldFineClearance()) {
+    // The Skeld: a spot with room round it, not pressed against a wall.
+    return nudgeToOpenFloor(
+      point.x + (Math.random() - 0.5) * ISLAND_CELL * 0.6,
+      point.y + (Math.random() - 0.5) * ISLAND_CELL * 0.6,
+    );
+  }
   // A little jitter inside the cell so agents do not line up on a grid,
   // only where there is room for it.
   const room = clearances ? Math.min(1, Math.max(0, (clearances[index] - 0.2) / 0.1)) : 1;

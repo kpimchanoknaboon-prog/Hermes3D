@@ -2,6 +2,7 @@ import { CANVAS_H, CANVAS_W, SCALE } from "@/features/retro-office/core/constant
 import { snapToLoftIsland } from "@/features/retro-office/core/loftIsland";
 import type { FurnitureItem } from "@/features/retro-office/core/types";
 import * as AU from "@/features/retro-office/core/skeld";
+import { nudgeToOpenFloor } from "@/features/retro-office/core/skeldClearance";
 
 /**
  * Sky Station style (AO, 3 Dec 2026): its own scene, kept apart from Loft.
@@ -110,5 +111,7 @@ export function pickSkyLandmarkPoint(): { x: number; y: number } {
   const { at } = SKY_LANDMARKS[Math.floor(Math.random() * SKY_LANDMARKS.length)];
   const jitter = () => (Math.random() - 0.5) * 1.0;
   const spot = toCanvas(at[0] + jitter(), at[1] + jitter());
-  return snapToLoftIsland(spot.x, spot.y);
+  const snapped = snapToLoftIsland(spot.x, spot.y);
+  // The Skeld: stand where there is room, not against the prop's wall.
+  return nudgeToOpenFloor(snapped.x, snapped.y);
 }

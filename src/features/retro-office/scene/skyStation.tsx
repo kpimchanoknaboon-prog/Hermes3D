@@ -24,6 +24,8 @@ import {
   SKY_STATION_URL,
 } from "@/features/retro-office/core/skyStation";
 import { withAssetVersion } from "../core/assetVersion";
+import { SKELD_CLEAR_URL } from "@/features/retro-office/core/skeld";
+import { setSkeldFineClearance } from "@/features/retro-office/core/skeldClearance";
 
 /**
  * Sky Station style: the whole scene is one Blender model (sky-station.glb,
@@ -119,6 +121,16 @@ function SkyStationWorld() {
         });
         setLoftIslandGround(heights, Uint8Array.from(ground.k), SKY_BLOCKED_CELLS);
         if (ground.o && ground.c) setLoftIslandSafety(ground.o, ground.c);
+        // Optional: without it paths fall back to the nav cells.
+        fetch(SKELD_CLEAR_URL)
+          .then((response) => (response.ok ? response.json() : null))
+          .then((file) => {
+            if (cancelled || !file) return;
+            setSkeldFineClearance(file);
+            // Re-run the nav grid so new paths use it.
+            setLoftIslandSafety(ground.o ?? [], ground.c ?? []);
+          })
+          .catch(() => undefined);
         const mixer = new AnimationMixer(station.scene);
         for (const clip of station.animations) mixer.clipAction(clip).play();
         mixerRef.current = mixer;

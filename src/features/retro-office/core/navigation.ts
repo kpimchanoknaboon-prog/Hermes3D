@@ -28,6 +28,7 @@ export {
   resolveServerRoomRoute,
   SERVER_ROOM_TARGET,
 } from "@/features/retro-office/core/navigation/serverRoomRoute";
+import { findSkeldFinePath } from "@/features/retro-office/core/skeldClearance";
 
 export const resolvePingPongTargets = (
   item: FurnitureItem,
@@ -234,6 +235,10 @@ export function astar(
   // path to the exact target pixel so the movement layer can make the final
   // fine-grained adjustment instead of staying put.
   if (sc === ec && sr === er) return [{ x: ex, y: ey }];
+  // The Skeld: a path down the middle of the corridors on the fine
+  // clearance grid; the nav-cell search below is the fallback.
+  const finePath = findSkeldFinePath(sx, sy, ex, ey, grid, GRID_COLS);
+  if (finePath) return finePath;
 
   const nodeCount = GRID_COLS * GRID_ROWS;
   const gCost = new Float32Array(nodeCount).fill(Infinity);
