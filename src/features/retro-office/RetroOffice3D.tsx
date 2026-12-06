@@ -943,8 +943,20 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
   );
 });
 
+// The live DPR, shared with the <Canvas dpr> prop. R3F re-applies the Canvas
+// dpr prop on every parent render, so a fixed range there silently undid
+// every step down this controller made (Balanced stuck at 1.5x, ~10 fps).
+const liveDprRef = { current: 1.5 };
+
 function AdaptiveDprController({ maxDpr: maxDprCap = 1.5 }: { maxDpr?: number }) {
-  const { gl, setDpr } = useThree();
+  const { gl, setDpr: setThreeDpr } = useThree();
+  const setDpr = useCallback(
+    (value: number) => {
+      liveDprRef.current = value;
+      setThreeDpr(value);
+    },
+    [setThreeDpr],
+  );
   const currentDprRef = useRef(1.25);
   const frameCounterRef = useRef(0);
   const avgDeltaRef = useRef(1 / 60);
@@ -980,9 +992,12 @@ function AdaptiveDprController({ maxDpr: maxDprCap = 1.5 }: { maxDpr?: number })
     frameCounterRef.current = 0;
 
     const maxDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
-    const minDpr = 0.85;
+    const minDpr = 0.75;
     let nextDpr = currentDprRef.current;
-    if (avgDeltaRef.current > 1 / 42) {
+    if (avgDeltaRef.current > 1 / 25) {
+      // Very slow (under 25 fps): step down hard so it recovers in seconds.
+      nextDpr = Math.max(minDpr, currentDprRef.current - 0.25);
+    } else if (avgDeltaRef.current > 1 / 42) {
       nextDpr = Math.max(minDpr, currentDprRef.current - 0.1);
     } else if (avgDeltaRef.current < 1 / 57) {
       nextDpr = Math.min(maxDpr, currentDprRef.current + 0.05);
@@ -6150,7 +6165,7 @@ export function RetroOffice3D({
             key={canvasResetKey}
             // The floor of the range is what a 1x screen gets: up to 1.5x, so
             // edges are smooth (AO, 4 Dec 2026). Hi-DPI screens get the cap.
-            dpr={[Math.min(1.5, graphicsQualityConfig.maxDpr), graphicsQualityConfig.maxDpr]}
+            dpr={Math.min(liveDprRef.current, graphicsQualityConfig.maxDpr)}
             camera={{
               position: CAM_POS,
               fov: SCENE_CAMERA_FOV,
