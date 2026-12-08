@@ -400,7 +400,44 @@ function createHermesAgentUpstream(options) {
     }
   };
 
+  // hermes-agent ≥0.23 asks for approvals as server→client requests ("approval"), not the old
+  // `approval.request` event. Show the same office card; the answer goes back on the request id.
+  const serverApprovals = new Map(); // card id -> { srqId, runtimeId }
+  client.on("serverRequest", (frame) => {
+    const params = frame.params && typeof frame.params === "object" ? frame.params : {};
+    if (frame.method !== "approval" || (params.kind && params.kind !== "command")) {
+      client.respondError(frame.id, -32601, `Hermes3D has no handler for "${frame.method}"`);
+      return;
+    }
+    const runtimeId = asString(params.session_id) || asString(params.sid);
+    const sessionKey = sessionKeyByRuntimeId.get(runtimeId) || "";
+    const cardId = asString(params.request_id) || String(frame.id);
+    serverApprovals.set(cardId, { srqId: frame.id, runtimeId });
+    const description = asString(params.description);
+    const command = asString(params.command);
+    log(`[hermes-agent] approval card ${cardId} runtime=${runtimeId} sessionKey=${sessionKey || "(none)"}`);
+    emitEvent("exec.approval.requested", {
+      id: cardId,
+      request: {
+        command: description || command || "Approval requested",
+        cwd: "",
+        ...(sessionKey ? { sessionKey, agentId: parseSessionKey(sessionKey).agentId } : {}),
+      },
+      createdAtMs: Date.now(),
+      expiresAtMs: Date.now() + 300_000,
+    });
+  });
+
   client.on("event", (type, runtimeSessionId, payload) => {
+    if (type === "request.cancel" && payload?.method === "approval") {
+      for (const [cardId, entry] of serverApprovals) {
+        if (entry.srqId === payload.id) {
+          serverApprovals.delete(cardId);
+          emitEvent("exec.approval.resolved", { id: cardId, decision: "deny", ts: Date.now() });
+        }
+      }
+      return;
+    }
     const sessionKey = sessionKeyByRuntimeId.get(runtimeSessionId);
     if (!sessionKey) return;
     const runId = runBySessionKey.get(sessionKey);
@@ -972,6 +1009,13 @@ function createHermesAgentUpstream(options) {
       case "exec.approval.resolve": {
         const requestId = asString(p.id);
         const decision = asString(p.decision, "deny");
+        const viaRequest = requestId ? serverApprovals.get(requestId) : null;
+        if (viaRequest) {
+          serverApprovals.delete(requestId);
+          client.respond(viaRequest.srqId, { choice: decision.startsWith("allow") ? "once" : "deny" });
+          emitEvent("exec.approval.resolved", { id: requestId, decision, ts: Date.now() });
+          return resOk(id, { ok: true });
+        }
         const runtimeId = [...sessions.values()][0]?.runtimeId;
         if (requestId && runtimeId) {
           try {

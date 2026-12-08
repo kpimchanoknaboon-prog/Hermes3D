@@ -160,6 +160,11 @@ import { buildOfficeDeskMonitor, type OfficeDeskMonitor } from "@/lib/office/des
 import { deriveSkillReadinessState } from "@/lib/skills/presentation";
 import type { StandupAgentSnapshot } from "@/lib/office/standup/types";
 import type { SkillStatusEntry } from "@/lib/skills/types";
+import type { ExecApprovalDecision, PendingExecApproval } from "@/features/agents/approvals/types";
+import {
+  parseExecApprovalRequested,
+  parseExecApprovalResolved,
+} from "@/features/agents/approvals/execApprovalEvents";
 
 const stringToColor = (str: string) => {
   let hash = 0;
@@ -903,6 +908,8 @@ export function OfficeScreen({
   const { state, dispatch, hydrateAgents, setError, setLoading } =
     useAgentStore();
   const [agentsLoaded, setAgentsLoaded] = useState(false);
+  // Approval cards (Claude asking permission, dangerous commands) shown in the office chat.
+  const [officeApprovals, setOfficeApprovals] = useState<PendingExecApproval[]>([]);
   const [didAttemptGatewayConnect, setDidAttemptGatewayConnect] = useState(false);
   const [showDelayedGatewayLoadingOverlay, setShowDelayedGatewayLoadingOverlay] =
     useState(false);
@@ -2588,6 +2595,35 @@ export function OfficeScreen({
     );
     const unsubscribeEvent = client.onEvent((event) => {
       lastGatewayActivityAtRef.current = Date.now();
+      const approvalRequested = parseExecApprovalRequested(event);
+      if (approvalRequested) {
+        const card: PendingExecApproval = {
+          id: approvalRequested.id,
+          agentId: approvalRequested.request.agentId,
+          sessionKey: approvalRequested.request.sessionKey,
+          command: approvalRequested.request.command,
+          cwd: approvalRequested.request.cwd,
+          host: approvalRequested.request.host,
+          security: approvalRequested.request.security,
+          ask: approvalRequested.request.ask,
+          resolvedPath: approvalRequested.request.resolvedPath,
+          createdAtMs: approvalRequested.createdAtMs,
+          expiresAtMs: approvalRequested.expiresAtMs,
+          resolving: false,
+          error: null,
+        };
+        setOfficeApprovals((previous) => [
+          ...previous.filter((entry) => entry.id !== card.id),
+          card,
+        ]);
+      } else {
+        const approvalResolved = parseExecApprovalResolved(event);
+        if (approvalResolved) {
+          setOfficeApprovals((previous) =>
+            previous.filter((entry) => entry.id !== approvalResolved.id),
+          );
+        }
+      }
       handleOfficeSignal(event);
       setHermesLogEntries((previous) => {
         const next = [...previous, formatHermesEventLogEntry(event)];
@@ -5219,6 +5255,37 @@ export function OfficeScreen({
                 <AgentChatPanel
                   agent={focusedChatAgent}
                   isSelected={false}
+                  pendingExecApprovals={officeApprovals.filter(
+                    (entry) =>
+                      !entry.agentId || entry.agentId === focusedChatAgent.agentId,
+                  )}
+                  onResolveExecApproval={(approvalId: string, decision: ExecApprovalDecision) => {
+                    setOfficeApprovals((previous) =>
+                      previous.map((entry) =>
+                        entry.id === approvalId ? { ...entry, resolving: true, error: null } : entry,
+                      ),
+                    );
+                    void client
+                      .call("exec.approval.resolve", { id: approvalId, decision })
+                      .then(() =>
+                        setOfficeApprovals((previous) =>
+                          previous.filter((entry) => entry.id !== approvalId),
+                        ),
+                      )
+                      .catch((err: unknown) =>
+                        setOfficeApprovals((previous) =>
+                          previous.map((entry) =>
+                            entry.id === approvalId
+                              ? {
+                                  ...entry,
+                                  resolving: false,
+                                  error: err instanceof Error ? err.message : "กดอนุมัติไม่สำเร็จ",
+                                }
+                              : entry,
+                          ),
+                        ),
+                      );
+                  }}
                   canSend={status === "connected"}
                   models={gatewayModels}
                   stopBusy={

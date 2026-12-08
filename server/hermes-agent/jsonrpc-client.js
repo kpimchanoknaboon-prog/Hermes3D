@@ -230,6 +230,13 @@ class HermesAgentJsonRpcClient extends EventEmitter {
     }
     if (!frame || typeof frame !== "object") return;
 
+    // Server→client request (hermes-agent ≥0.23: approval, clarify, …): it carries both a method
+    // and an id, and waits for a response frame with the same id.
+    if (typeof frame.method === "string" && frame.id !== undefined && frame.id !== null) {
+      this.emit("serverRequest", frame);
+      return;
+    }
+
     if (frame.id !== undefined && frame.id !== null) {
       const entry = this.pending.get(frame.id);
       if (!entry) return;
@@ -250,6 +257,11 @@ class HermesAgentJsonRpcClient extends EventEmitter {
       const { type, session_id: sessionId, payload } = frame.params;
       if (type === "gateway.ready") {
         this.ready = true;
+        // Tell the backend we answer server→client requests; without this it auto-denies
+        // approvals ("the attached client predates server→client requests").
+        this.request("client.capabilities", { server_requests: true }).catch((err) =>
+          this.log(`[hermes-agent] client.capabilities failed: ${err?.message || err}`),
+        );
         this.emit("ready", payload ?? {});
         return;
       }
@@ -270,6 +282,20 @@ class HermesAgentJsonRpcClient extends EventEmitter {
       this.pending.set(id, { resolve, reject, timer });
       this.ws.send(JSON.stringify({ jsonrpc: "2.0", id, method, params }));
     });
+  }
+
+  /** Answer a server→client request. */
+  respond(id, result) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ jsonrpc: "2.0", id, result }));
+    return true;
+  }
+
+  /** Refuse a server→client request this client has no handler for (the backend stops waiting). */
+  respondError(id, code, message) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return false;
+    this.ws.send(JSON.stringify({ jsonrpc: "2.0", id, error: { code, message } }));
+    return true;
   }
 
   _failAllPending(err) {
