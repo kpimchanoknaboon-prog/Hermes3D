@@ -1455,4 +1455,6 @@ textarea:focus::-webkit-scrollbar {
 .ship-chat .ui-chat-scroll,
 .ship-chat .ui-chat-scroll-borderless {
   background: transparent !important;
+  /* .ui-chat-scroll sets --foreground: #fff; the bubbles here are white. */
+  --foreground: #15181d;
 }
