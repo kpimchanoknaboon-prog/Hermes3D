@@ -13,7 +13,7 @@ import {
 import type { AgentState as AgentRecord } from "@/features/agents/state/store";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { Check, ChevronRight, Clock, Mic, Paperclip, Pencil, Square, Trash2, X } from "lucide-react";
+import { Check, ChevronRight, Clock, Mic, Paperclip, Pencil, Plus, SendHorizontal, Square, Trash2, X } from "lucide-react";
 import type { GatewayModelChoice } from "@/lib/gateway/models";
 import type { AgentAvatarProfile } from "@/lib/avatars/profile";
 import { rewriteMediaLinesToMarkdown } from "@/lib/text/media-markdown";
@@ -54,10 +54,6 @@ const ASSISTANT_GUTTER_CLASS = "pl-[44px]";
 const ASSISTANT_MAX_WIDTH_DEFAULT_CLASS = "max-w-[68ch]";
 const ASSISTANT_MAX_WIDTH_EXPANDED_CLASS = "max-w-[1120px]";
 const CHAT_TOP_THRESHOLD_PX = 8;
-const CHAT_SELECT_STYLE = {
-  backgroundColor: "#17120a",
-  color: "#ffffff",
-} as const;
 const EMPTY_CHAT_INTRO_MESSAGES = [
   "How can I help you today?",
   "What should we accomplish today?",
@@ -1005,93 +1001,9 @@ const AgentChatComposer = memo(function AgentChatComposer({
   }, [thinkingValue]);
   const thinkingSelectWidthCh = Math.max(9, Math.min(22, thinkingSelectedLabel.length + 6));
   return (
-    <>
-      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
-        <div className="flex min-w-0 items-center gap-2">
-          <InlineHoverTooltip text="Choose model">
-            <select
-              className="ui-input ui-control-important h-6 min-w-0 rounded-md border-white/10 px-1.5 text-[10px] font-semibold text-white"
-              aria-label="Model"
-              value={modelValue}
-              style={{ ...CHAT_SELECT_STYLE, width: `${modelSelectWidthCh}ch` }}
-              onChange={(event) => {
-                const nextValue = event.target.value.trim();
-                onModelChange(nextValue ? nextValue : null);
-                event.currentTarget.blur();
-              }}
-            >
-              {modelOptions.length === 0 ? (
-                <option value="">No models found</option>
-              ) : null}
-              {modelOptions.map((option) => (
-                <option key={option.value} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </InlineHoverTooltip>
-          {allowThinking ? (
-            <InlineHoverTooltip text="Select reasoning effort">
-              <select
-                className="ui-input ui-control-important h-6 rounded-md border-white/10 px-1.5 text-[10px] font-semibold text-white"
-                aria-label="Thinking"
-                value={thinkingValue}
-                style={{ ...CHAT_SELECT_STYLE, width: `${thinkingSelectWidthCh}ch` }}
-                onChange={(event) => {
-                  const nextValue = event.target.value.trim();
-                  onThinkingChange(nextValue ? nextValue : null);
-                }}
-              >
-                <option value="">Default</option>
-                <option value="off">Off</option>
-                <option value="minimal">Minimal</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-                <option value="xhigh">XHigh</option>
-              </select>
-            </InlineHoverTooltip>
-          ) : null}
-        </div>
-        <div className="hidden">
-          <span className="font-mono tracking-[0.02em]">Show</span>
-          <button
-            type="button"
-            role="switch"
-            aria-label="Show tool calls"
-            aria-checked={toolCallingEnabled}
-            className={`inline-flex h-5 items-center rounded-sm border px-1.5 font-mono text-[10px] tracking-[0.01em] transition ${
-              toolCallingEnabled
-                ? "border-primary/45 bg-primary/14 text-foreground"
-                : "border-border/70 bg-surface-2/40 text-muted-foreground hover:text-foreground"
-            }`}
-            onClick={() => onToolCallingToggle(!toolCallingEnabled)}
-          >
-            Tools
-          </button>
-          <button
-            type="button"
-            role="switch"
-            aria-label="Show thinking"
-            aria-checked={showThinkingTraces}
-            className={`inline-flex h-5 items-center rounded-sm border px-1.5 font-mono text-[10px] tracking-[0.01em] transition ${
-              showThinkingTraces
-                ? "border-primary/45 bg-primary/14 text-white"
-                : "border-border/70 bg-surface-2/40 text-muted-foreground hover:text-white"
-            }`}
-            onClick={() => onThinkingTracesToggle(!showThinkingTraces)}
-          >
-            Thinking
-          </button>
-        </div>
-      </div>
-      <div className="rounded-2xl border border-border/65 bg-surface-2/45 px-3 py-2">
+    <div className="chat-composer">
         {queuedMessages.length > 0 ? (
-          <div
-            className={`mb-2 grid items-start gap-2 ${
-              running ? "grid-cols-[minmax(0,1fr)_auto_auto]" : "grid-cols-[minmax(0,1fr)_auto]"
-            }`}
-          >
+          <div>
             <div
               className="min-w-0 max-w-full space-y-1 overflow-hidden"
               data-testid="queued-messages-bar"
@@ -1123,30 +1035,10 @@ const AgentChatComposer = memo(function AgentChatComposer({
                 </div>
               ))}
             </div>
-            {running ? (
-              <button
-                type="button"
-                aria-hidden="true"
-                tabIndex={-1}
-                disabled
-                className="invisible rounded-md border border-border/70 bg-surface-3 px-3 py-2 font-mono text-[12px] font-medium tracking-[0.02em] text-foreground"
-              >
-                {stopBusy ? "กำลังหยุด" : "หยุด"}
-              </button>
-            ) : null}
-            <button
-              type="button"
-              aria-hidden="true"
-              tabIndex={-1}
-              disabled
-              className="ui-btn-primary ui-btn-send invisible px-3 py-2 font-mono text-[12px] font-medium tracking-[0.02em]"
-            >
-              Send
-            </button>
           </div>
         ) : null}
         {attachments.length > 0 ? (
-          <div className="mb-2 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
             {attachments.map((attachment) => {
               const isImage = attachment.contentType.startsWith("image/");
               return (
@@ -1183,7 +1075,7 @@ const AgentChatComposer = memo(function AgentChatComposer({
         ) : null}
         {voiceStatusText || voiceError || attachmentStatus ? (
           <div
-            className={`mb-2 rounded-md border px-2.5 py-1.5 font-mono text-[10px] tracking-[0.02em] ${
+            className={`rounded-md border px-2.5 py-1.5 font-mono text-[10px] tracking-[0.02em] ${
               voiceError
                 ? "ui-badge-status-error"
                 : "ui-badge-status-approval"
@@ -1193,7 +1085,16 @@ const AgentChatComposer = memo(function AgentChatComposer({
             {voiceError ?? voiceStatusText ?? attachmentStatus}
           </div>
         ) : null}
-        <div className="flex items-end gap-2">
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={value}
+          className="chat-composer-input"
+          onChange={onChange}
+          onKeyDown={onKeyDown}
+          placeholder="พิมพ์ข้อความ…"
+        />
+        <div className="chat-composer-bar">
           <input
             ref={attachmentInputRef}
             type="file"
@@ -1202,72 +1103,136 @@ const AgentChatComposer = memo(function AgentChatComposer({
             accept=".txt,.md,.markdown,.json,.js,.jsx,.ts,.tsx,.py,.rb,.go,.rs,.java,.kt,.sql,.html,.css,.xml,.yaml,.yml,.csv,.log,.png,.jpg,.jpeg,.gif,.webp,.pdf,text/*,application/json,application/xml,image/*,application/pdf"
             onChange={onAttachmentFiles}
           />
-          <textarea
-            ref={inputRef}
-            rows={1}
-            value={value}
-            className="chat-composer-input min-h-[64px] flex-1 resize-none border-0 bg-transparent px-0 py-1 text-[15px] leading-6 text-foreground outline-none shadow-none transition placeholder:text-muted-foreground/65 focus:outline-none focus-visible:outline-none focus-visible:ring-0"
-            onChange={onChange}
-            onKeyDown={onKeyDown}
-            placeholder="พิมพ์ข้อความ…"
-          />
-          <button
-            className="rounded-md border border-border/70 bg-surface-3 px-2.5 py-2 font-mono text-[11px] font-medium tracking-[0.02em] text-white transition hover:bg-surface-2 hover:text-white disabled:cursor-not-allowed disabled:border-border/30 disabled:bg-muted/20 disabled:text-muted-foreground"
-            type="button"
-            onClick={() => attachmentInputRef.current?.click()}
-            disabled={!canSend}
-            aria-label="Attach files"
-            title="แนบไฟล์"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <Paperclip className="h-3.5 w-3.5" />
-              <span>แนบไฟล์</span>
-            </span>
-          </button>
-          {voiceEnabled ? (
+          <div className="chat-composer-tools">
             <button
-              className={`rounded-md border px-2.5 py-2 font-mono text-[11px] font-medium tracking-[0.02em] transition ${
-                voiceRecording
-                  ? "ui-btn-danger"
-                  : "border-border/70 bg-surface-3 text-white hover:bg-surface-2 hover:text-white"
-              } disabled:cursor-not-allowed disabled:border-border/30 disabled:bg-muted/20 disabled:text-muted-foreground`}
+              className="chat-composer-tool"
               type="button"
-              onClick={onVoiceToggle}
-              disabled={voiceDisabled}
-              data-testid="agent-voice-toggle"
-              aria-label={voiceRecording ? "Stop voice recording" : "Start voice recording"}
-              title={voiceRecording ? "Stop voice recording" : "Start voice recording"}
+              onClick={() => attachmentInputRef.current?.click()}
+              disabled={!canSend}
+              aria-label="Attach files"
+              title="แนบไฟล์"
             >
-              <span className="inline-flex items-center gap-1.5">
-                {voiceRecording ? <Square className="h-3.5 w-3.5" /> : <Mic className="h-3.5 w-3.5" />}
-                <span>{voiceLabel}</span>
-              </span>
+              <Paperclip className="h-4 w-4" />
             </button>
-          ) : null}
-          {running ? (
-            <span className="inline-flex" title={stopReason || undefined}>
+            {voiceEnabled ? (
               <button
-                className="rounded-md border border-border/70 bg-surface-3 px-3 py-2 font-mono text-[12px] font-medium tracking-[0.02em] text-foreground transition hover:bg-surface-2 disabled:cursor-not-allowed disabled:bg-muted disabled:text-muted-foreground"
+                className={`chat-composer-tool${voiceRecording ? " chat-composer-tool-recording" : ""}`}
                 type="button"
-                onClick={onStop}
-                disabled={stopDisabled}
-                aria-label={stopAriaLabel}
+                onClick={onVoiceToggle}
+                disabled={voiceDisabled}
+                data-testid="agent-voice-toggle"
+                aria-label={voiceRecording ? "Stop voice recording" : "Start voice recording"}
+                title={voiceRecording ? "หยุดอัด แล้วส่ง" : "พูด"}
               >
-                {stopBusy ? "Stopping" : "Stop"}
+                {voiceRecording ? <Square className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                {voiceBusy || voiceRecording ? <span className="chat-composer-tool-label">{voiceLabel}</span> : null}
               </button>
-            </span>
-          ) : null}
+            ) : null}
+          </div>
+          <div className="chat-composer-settings">
+              <InlineHoverTooltip text="Choose model">
+                <select
+                  className="chat-composer-select"
+                  aria-label="Model"
+                  value={modelValue}
+                  style={{ maxWidth: `${modelSelectWidthCh}ch` }}
+                  onChange={(event) => {
+                    const nextValue = event.target.value.trim();
+                    onModelChange(nextValue ? nextValue : null);
+                    event.currentTarget.blur();
+                  }}
+                >
+                  {modelOptions.length === 0 ? (
+                    <option value="">No models found</option>
+                  ) : null}
+                  {modelOptions.map((option) => (
+                    <option key={option.value} value={option.value}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+              </InlineHoverTooltip>
+              {allowThinking ? (
+                <InlineHoverTooltip text="Select reasoning effort">
+                  <select
+                    className="chat-composer-select"
+                    aria-label="Thinking"
+                    value={thinkingValue}
+                    style={{ maxWidth: `${thinkingSelectWidthCh}ch` }}
+                    onChange={(event) => {
+                      const nextValue = event.target.value.trim();
+                      onThinkingChange(nextValue ? nextValue : null);
+                    }}
+                  >
+                    <option value="">Default</option>
+                    <option value="off">Off</option>
+                    <option value="minimal">Minimal</option>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                    <option value="xhigh">XHigh</option>
+                  </select>
+                </InlineHoverTooltip>
+              ) : null}
+          </div>
+          <div className="chat-composer-actions">
+            {running ? (
+              <span className="inline-flex" title={stopReason || undefined}>
+                <button
+                  className="chat-composer-stop"
+                  type="button"
+                  onClick={onStop}
+                  disabled={stopDisabled}
+                  aria-label={stopAriaLabel}
+                >
+                  <Square className="h-3.5 w-3.5" />
+                  <span>{stopBusy ? "กำลังหยุด" : "หยุด"}</span>
+                </button>
+              </span>
+            ) : null}
+            <button
+              className="chat-composer-send"
+              type="button"
+              onClick={onSend}
+              disabled={sendDisabled}
+            >
+              <SendHorizontal className="h-4 w-4" />
+              <span>ส่ง</span>
+            </button>
+          </div>
+        </div>
+        <div className="hidden">
+          <span className="font-mono tracking-[0.02em]">Show</span>
           <button
-            className="rounded border border-[color:var(--status-approval-border)] bg-[#0e0a04]/90 px-3 py-2 font-mono text-[12px] font-medium tracking-wider text-[color:var(--status-approval-fg)] shadow-lg backdrop-blur transition-colors hover:border-[color:var(--status-approval-border)] hover:text-[color:var(--status-approval-fg)] disabled:cursor-not-allowed disabled:border-border/30 disabled:bg-muted/20 disabled:text-muted-foreground"
             type="button"
-            onClick={onSend}
-            disabled={sendDisabled}
+            role="switch"
+            aria-label="Show tool calls"
+            aria-checked={toolCallingEnabled}
+            className={`inline-flex h-5 items-center rounded-sm border px-1.5 font-mono text-[10px] tracking-[0.01em] transition ${
+              toolCallingEnabled
+                ? "border-primary/45 bg-primary/14 text-foreground"
+                : "border-border/70 bg-surface-2/40 text-muted-foreground hover:text-foreground"
+            }`}
+            onClick={() => onToolCallingToggle(!toolCallingEnabled)}
           >
-            ส่ง
+            Tools
+          </button>
+          <button
+            type="button"
+            role="switch"
+            aria-label="Show thinking"
+            aria-checked={showThinkingTraces}
+            className={`inline-flex h-5 items-center rounded-sm border px-1.5 font-mono text-[10px] tracking-[0.01em] transition ${
+              showThinkingTraces
+                ? "border-primary/45 bg-primary/14 text-white"
+                : "border-border/70 bg-surface-2/40 text-muted-foreground hover:text-white"
+            }`}
+            onClick={() => onThinkingTracesToggle(!showThinkingTraces)}
+          >
+            Thinking
           </button>
         </div>
-      </div>
-    </>
+    </div>
   );
 });
 
@@ -1639,16 +1604,16 @@ export const AgentChatPanel = ({
 
   return (
     <div data-agent-panel className="group fade-up relative flex h-full w-full flex-col">
-      <div className="px-3 pt-2 sm:px-4 sm:pt-3">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex min-w-0 items-start gap-3">
+      <div className="chat-header px-3 pt-2 sm:px-4 sm:pt-3">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
             <div className="group/avatar relative">
               <AgentAvatar
                 seed={avatarSeed}
                 name={agent.name}
                 avatarProfile={avatarProfile}
                 avatarUrl={agent.avatarUrl ?? null}
-                size={52}
+                size={44}
                 isSelected={isSelected}
               />
               <button
@@ -1734,21 +1699,21 @@ export const AgentChatPanel = ({
             </div>
           </div>
 
-          <div className="mt-0.5 flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {onOpenSettings ? (
               <button
-                className="nodrag ui-btn-icon ui-btn-icon-sm shrink-0"
+                className="nodrag chat-header-btn chat-header-btn-icon"
                 type="button"
                 data-testid="agent-settings-toggle"
                 aria-label="Open behavior"
                 title="Open behavior"
                 onClick={onOpenSettings}
               >
-                <ChevronRight className="h-3.5 w-3.5" />
+                <ChevronRight className="h-4 w-4" />
               </button>
             ) : null}
             <button
-              className="nodrag inline-flex items-center whitespace-nowrap rounded border border-[color:var(--status-approval-border)] bg-[color:var(--status-approval-bg)] px-2 py-0.5 font-mono text-[9px] font-medium tracking-[0.02em] text-white transition hover:bg-[color:var(--status-approval-bg)] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+              className="nodrag chat-header-btn"
               type="button"
               data-testid="agent-new-session-toggle"
               aria-label="Start new session"
@@ -1758,7 +1723,8 @@ export const AgentChatPanel = ({
               }}
               disabled={newSessionDisabled}
             >
-              {newSessionBusy ? "กำลังเริ่ม…" : "เริ่มแชทใหม่"}
+              <Plus className="h-3.5 w-3.5" />
+              <span>{newSessionBusy ? "กำลังเริ่ม…" : "แชทใหม่"}</span>
             </button>
           </div>
         </div>

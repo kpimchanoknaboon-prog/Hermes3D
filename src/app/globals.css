@@ -1458,3 +1458,240 @@ textarea:focus::-webkit-scrollbar {
   /* .ui-chat-scroll sets --foreground: #fff; the bubbles here are white. */
   --foreground: #15181d;
 }
+
+/* ── Chat composer: one field, text on top, one tool bar below ──────────
+   Left: attach + voice (square icon buttons). Middle: model + reasoning.
+   Right: stop (while running) + send. Every control is 34px tall so the
+   bar reads as one row; the text grows up to ~6 lines, then scrolls. */
+.chat-composer {
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  border: 1px solid color-mix(in oklch, var(--border) 65%, transparent);
+  border-radius: 1rem;
+  background: color-mix(in oklch, var(--surface-2) 45%, transparent);
+  padding: 0.6rem 0.6rem 0.55rem 0.85rem;
+}
+.chat-composer .chat-composer-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem;
+  max-height: 9.5rem;
+  resize: none;
+  border: 0;
+  background: transparent;
+  padding: 0.2rem 0.25rem 0 0;
+  font-size: 15px;
+  line-height: 1.5rem;
+  outline: none;
+  box-shadow: none;
+}
+.chat-composer .chat-composer-input::placeholder {
+  color: color-mix(in oklch, var(--muted-foreground) 70%, transparent);
+}
+.chat-composer-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+.chat-composer-tools,
+.chat-composer-settings,
+.chat-composer-actions {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.4rem;
+}
+.chat-composer-settings {
+  flex: 1 1 auto;
+}
+.chat-composer-settings > * {
+  min-width: 0;
+}
+.chat-composer-actions {
+  margin-left: auto;
+}
+/* Narrow (phone): attach/voice and send share the first row, the model
+   pickers get their own row underneath instead of a third. */
+@container (max-width: 380px) {
+  .chat-composer-settings {
+    order: 3;
+    flex-basis: 100%;
+  }
+}
+.chat-composer-tool,
+.chat-composer-stop,
+.chat-composer-send,
+.chat-composer-select,
+.chat-header-btn {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color 140ms ease, filter 140ms ease, transform 100ms ease;
+}
+.chat-composer-tool {
+  min-width: 34px;
+  padding: 0 0.5rem;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  background: var(--surface-3);
+  color: var(--foreground);
+}
+.chat-composer-tool:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.chat-composer-tool-recording {
+  border-color: var(--danger-soft-border);
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+}
+.chat-composer-tool-label {
+  font-size: 12px;
+}
+.chat-composer-select {
+  max-width: 100%;
+  padding: 0 1.6rem 0 0.65rem;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  background-color: var(--surface-3);
+  color: var(--foreground);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  cursor: pointer;
+}
+.chat-composer-stop {
+  padding: 0 0.8rem;
+  border: 1px solid var(--danger-soft-border);
+  background: var(--danger-soft-bg);
+  color: var(--danger-soft-fg);
+}
+.chat-composer-send {
+  min-width: 4.5rem;
+  padding: 0 1rem;
+  border: 1px solid transparent;
+  background: var(--action-bg);
+  color: var(--action-fg);
+}
+.chat-composer-send:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+.chat-composer-tool:disabled,
+.chat-composer-stop:disabled,
+.chat-composer-send:disabled,
+.chat-header-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+.chat-composer-tool:active:not(:disabled),
+.chat-composer-send:active:not(:disabled),
+.chat-header-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+.chat-header-btn {
+  height: 32px;
+  padding: 0 0.7rem;
+  border: 1px solid color-mix(in oklch, var(--border) 70%, transparent);
+  background: var(--surface-3);
+  color: var(--foreground);
+  font-size: 12px;
+}
+.chat-header-btn-icon {
+  width: 32px;
+  padding: 0;
+}
+.chat-header-btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+/* Ship skin (Skeld chat): white field with the black comic outline, white
+   raised buttons, black send button. */
+.ship-chat .type-agent-name {
+  color: #15181d;
+  font-size: 18px;
+  font-weight: 700;
+}
+.ship-chat .chat-composer {
+  border: 3px solid #101216;
+  border-radius: 14px;
+  background: #ffffff;
+  box-shadow: 0 3px 0 #101216;
+}
+.ship-chat .chat-composer .chat-composer-input {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  color: #15181d !important;
+}
+.ship-chat .chat-composer .chat-composer-input::placeholder {
+  color: #7d8794;
+}
+.ship-chat .chat-composer-bar {
+  border-top: 2px solid #e2e8ee;
+  padding-top: 0.5rem;
+}
+.ship-chat .chat-composer-tool,
+.ship-chat .chat-composer-select,
+.ship-chat .chat-header-btn {
+  border: 2px solid #101216;
+  background-color: #ffffff;
+  color: #15181d;
+  box-shadow: 0 2px 0 #101216;
+}
+.ship-chat .chat-composer-select {
+  background-color: #eef2f5;
+}
+.ship-chat .chat-composer-tool:hover:not(:disabled),
+.ship-chat .chat-header-btn:hover:not(:disabled) {
+  background-color: #eef2f5;
+}
+.ship-chat .chat-composer-tool-recording {
+  background-color: #ffe1e1;
+  color: #b3141b;
+}
+.ship-chat .chat-composer-stop {
+  border: 2px solid #101216;
+  background: #ffe1e1;
+  color: #b3141b;
+  box-shadow: 0 2px 0 #101216;
+}
+.ship-chat .chat-composer-send {
+  border: 2px solid #101216;
+  background: #15181d;
+  color: #ffffff;
+  box-shadow: 0 2px 0 #000000;
+}
+.ship-chat .chat-composer-send:hover:not(:disabled) {
+  background: #2a2f38;
+  filter: none;
+}
+.ship-chat .chat-composer-send:disabled {
+  background: #c4ccd4;
+  color: #ffffff;
+  border-color: #8b96a2;
+  box-shadow: none;
+  opacity: 1;
+}
+.ship-chat .ui-chat-user-card {
+  width: fit-content;
+  min-width: 9rem;
+  max-width: 85%;
+  margin-left: auto;
+}
+.ship-chat .ui-chat-user-card > div:first-child {
+  padding: 0.4rem 0.85rem 0;
+  font-size: 12px;
+  color: #4a5260;
+}
+.ship-chat .ui-chat-user-card > div:last-child {
+  padding: 0.15rem 0.85rem 0.6rem;
+}

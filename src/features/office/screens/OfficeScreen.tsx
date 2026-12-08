@@ -975,7 +975,10 @@ export function OfficeScreen({
   const lastTransportHistoryRefreshKeyRef = useRef<Record<string, string>>({});
   const [chatOpen, setChatOpen] = useState(false);
   const eventConsoleShown = useEventConsoleShown();
-  const [chatRosterCollapsed, setChatRosterCollapsed] = useState(false);
+  // Phones start with the team list folded so the chat keeps its width.
+  const [chatRosterCollapsed, setChatRosterCollapsed] = useState(
+    () => typeof window !== "undefined" && window.innerWidth < 640,
+  );
   const [selectedChatAgentId, setSelectedChatAgentId] = useState<string | null>(
     null,
   );
