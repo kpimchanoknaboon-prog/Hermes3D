@@ -153,6 +153,7 @@ import {
   SKY_JANITOR_GATE,
   SKY_JANITOR_STOPS,
   SKY_MEETING_SEATS,
+  skyBriefingSpot,
   SKY_QA_STATIONS,
   skyGymRoute,
   skyPhoneBoothRoute,
@@ -1185,7 +1186,11 @@ function useAgentTick(
   const placedConversationGroupIdsRef = useRef<Set<string>>(new Set());
   const resolveMeetingTarget = useCallback(
     (agentId: string) => {
-      const participantOrder = standupActive ? (standupMeeting?.participantOrder ?? []) : briefingIds;
+      if (!standupActive) {
+        const index = briefingIds.indexOf(agentId);
+        if (index >= 0) return skyBriefingSpot(index, briefingIds.length);
+      }
+      const participantOrder = standupMeeting?.participantOrder ?? [];
       const targetIndex = participantOrder.indexOf(agentId);
       const seats = meetingSeatLocations;
       const fallbackSeat = seats[0] ?? { x: 145, y: 118, facing: Math.PI };
@@ -2618,7 +2623,8 @@ function useAgentTick(
                     ? "standing"
                     : agent.interactionTarget === "gym"
                       ? gymPoseAt(agent.targetX, agent.targetY)
-                      : agent.interactionTarget === "qa_lab"
+                      : agent.interactionTarget === "qa_lab" ||
+                          agent.interactionTarget === "meeting_room"
                         ? "standing"
                         : "sitting";
             if (agent.interactionTarget === "sms_booth") {

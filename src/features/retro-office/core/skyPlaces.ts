@@ -207,6 +207,22 @@ export const SKY_MEETING_SEATS: FacingPoint[] = [0, 1, 2, 3, 4, 5].map((index) =
   return stand(at, STANDUP_CENTRE);
 });
 
+/** Outside the benches round the blue table: everyone stands, not sits. */
+const BRIEFING_RADIUS = 1.15;
+/**
+ * A briefing (AO, 9 Dec 2026): those present stand evenly round the blue
+ * round table, facing its middle. The first (Claude, giving the job) stands
+ * on the far side, facing the camera; the others spread round from there.
+ */
+export const skyBriefingSpot = (index: number, count: number): FacingPoint => {
+  const angle = Math.PI + (index / Math.max(count, 1)) * Math.PI * 2;
+  const at: World = [
+    STANDUP_CENTRE[0] + Math.sin(angle) * BRIEFING_RADIUS,
+    STANDUP_CENTRE[1] + Math.cos(angle) * BRIEFING_RADIUS,
+  ];
+  return stand(at, STANDUP_CENTRE);
+};
+
 // Routes: one stage, straight to the stand point (no doors on the islands).
 export const skyServerRoute = (): ServerRoomRoute => ({
   stage: "terminal",
