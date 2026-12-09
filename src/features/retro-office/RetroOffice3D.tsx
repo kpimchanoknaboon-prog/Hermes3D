@@ -945,6 +945,29 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
   );
 });
 
+// Caps rendering at 60 fps. With frameloop="always" R3F draws once per
+// display refresh, so a 240 Hz monitor drew the office 240 times a second
+// and kept the GPU busy for nothing (AO, 9 Dec 2026). The Canvas runs with
+// frameloop="never" and this loop advances it on a 60 fps schedule.
+function FrameRateCap({ fps = 60 }: { fps?: number }) {
+  const advance = useThree((state) => state.advance);
+  useEffect(() => {
+    const step = 1000 / fps;
+    let last = -Infinity;
+    let id = 0;
+    const loop = (now: number) => {
+      id = requestAnimationFrame(loop);
+      if (now - last < step - 1) return;
+      // Stay on the 60 fps grid, but never fall more than one step behind.
+      last = Math.max(last + step, now - step);
+      advance(now);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [advance, fps]);
+  return null;
+}
+
 // The live DPR, shared with the <Canvas dpr> prop. R3F re-applies the Canvas
 // dpr prop on every parent render, so a fixed range there silently undid
 // every step down this controller made (Balanced stuck at 1.5x, ~10 fps).
@@ -6170,6 +6193,7 @@ export function RetroOffice3D({
             // The floor of the range is what a 1x screen gets: up to 1.5x, so
             // edges are smooth (AO, 4 Dec 2026). Hi-DPI screens get the cap.
             dpr={Math.min(liveDprRef.current, graphicsQualityConfig.maxDpr)}
+            frameloop="never"
             camera={{
               position: CAM_POS,
               fov: SCENE_CAMERA_FOV,
@@ -6192,6 +6216,7 @@ export function RetroOffice3D({
           >
             {/* Ensure camera looks at the active office target after mount. */}
             <CameraRig target={cameraTarget} />
+            <FrameRateCap fps={60} />
             <AdaptiveDprController maxDpr={graphicsQualityConfig.maxDpr} />
 
             {/* Orbit / pan / zoom controls — disabled while follow cam is active or while editing furniture. */}
