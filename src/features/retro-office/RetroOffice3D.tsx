@@ -954,13 +954,19 @@ function FrameRateCap({ fps = 60 }: { fps?: number }) {
   useEffect(() => {
     const step = 1000 / fps;
     let last = -Infinity;
+    let start = -1;
     let id = 0;
     const loop = (now: number) => {
       id = requestAnimationFrame(loop);
       if (now - last < step - 1) return;
       // Stay on the 60 fps grid, but never fall more than one step behind.
       last = Math.max(last + step, now - step);
-      advance(now);
+      // advance() takes the clock's elapsed time in SECONDS, counted from
+      // this canvas's start (R3F: delta = timestamp - clock.elapsedTime).
+      // Passing rAF milliseconds made every delta 1000x too big and the
+      // agents shook and flickered (9 Dec 2026).
+      if (start < 0) start = now - step;
+      advance((now - start) / 1000);
     };
     id = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(id);

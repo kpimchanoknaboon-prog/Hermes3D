@@ -277,7 +277,9 @@ export function SkeldHelpers({ agentId, colour }: { agentId: string; colour: str
   useFrame(({ clock }) => {
     const root = group.current;
     if (!root) return;
-    const time = clock.getElapsedTime();
+    // Read, don't call getElapsedTime(): the canvas runs frameloop="never"
+    // (FrameRateCap) and getElapsedTime() would restart the clock off-grid.
+    const time = clock.elapsedTime;
     root.children.forEach((child, index) => {
       const angle = time * 0.9 + (index / Math.max(count, 1)) * Math.PI * 2;
       const hop = Math.abs(Math.sin(time * 7 + index * 1.3)) * 0.05;
