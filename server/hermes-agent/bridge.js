@@ -479,8 +479,40 @@ function createHermesAgentUpstream(options) {
   // hermes-agent ≥0.23 asks for approvals as server→client requests ("approval"), not the old
   // `approval.request` event. Show the same office card; the answer goes back on the request id.
   const serverApprovals = new Map(); // card id -> { srqId, runtimeId }
+  // A bot asking AO to pick (the clarify tool, AO 10 Dec 2026): shown in the chat as answer
+  // buttons; the click goes back on the request id as {answers: {qid: text}}.
+  const openClarifies = new Map(); // srq id -> office.clarify payload
+  const clarifyPayload = (frame, params) => {
+    const runtimeId = asString(params.session_id) || asString(params.sid);
+    const sessionKey = sessionKeyByRuntimeId.get(runtimeId) || "";
+    const questions = (Array.isArray(params.questions) ? params.questions : [])
+      .map((q) => ({
+        qid: asString(q?.qid),
+        question: asString(q?.question),
+        choices: (Array.isArray(q?.choices) ? q.choices : []).map((c) => asString(c)).filter(Boolean),
+        multiSelect: Boolean(q?.multi_select),
+      }))
+      .filter((q) => q.qid);
+    return {
+      id: String(frame.id),
+      ...(sessionKey ? { sessionKey, agentId: parseSessionKey(sessionKey).agentId } : {}),
+      questions,
+      createdAtMs: Date.now(),
+    };
+  };
   client.on("serverRequest", (frame) => {
     const params = frame.params && typeof frame.params === "object" ? frame.params : {};
+    if (frame.method === "clarify") {
+      const payload = clarifyPayload(frame, params);
+      if (!payload.questions.length) {
+        client.respond(frame.id, {});
+        return;
+      }
+      openClarifies.set(payload.id, payload);
+      log(`[hermes-agent] clarify ${payload.id} agent=${payload.agentId || "(none)"} questions=${payload.questions.length}`);
+      emitEvent("office.clarify.requested", payload);
+      return;
+    }
     if (frame.method !== "approval" || (params.kind && params.kind !== "command")) {
       client.respondError(frame.id, -32601, `Hermes3D has no handler for "${frame.method}"`);
       return;
@@ -505,6 +537,11 @@ function createHermesAgentUpstream(options) {
   });
 
   client.on("event", (type, runtimeSessionId, payload) => {
+    if (type === "request.cancel" && payload?.method === "clarify") {
+      const id = String(payload.id);
+      if (openClarifies.delete(id)) emitEvent("office.clarify.resolved", { id, reason: asString(payload.reason) });
+      return;
+    }
     if (type === "request.cancel" && payload?.method === "approval") {
       for (const [cardId, entry] of serverApprovals) {
         if (entry.srqId === payload.id) {
@@ -780,6 +817,8 @@ function createHermesAgentUpstream(options) {
           "exec.approvals.get",
           "exec.approvals.set",
           "exec.approval.resolve",
+          "office.clarify.list",
+          "office.clarify.answer",
           "wake",
           "skills.status",
           "models.list",
@@ -1084,6 +1123,28 @@ function createHermesAgentUpstream(options) {
 
       case "exec.approvals.set":
         return resOk(id, { hash: "hermes-agent" });
+
+      // Questions a bot is waiting on (a window opened after the ask still shows them).
+      case "office.clarify.list":
+        return resOk(id, { requests: [...openClarifies.values()] });
+
+      // AO clicked an answer: {id, answers: {qid: text}}; an empty answers object = skip.
+      case "office.clarify.answer": {
+        const requestId = asString(p.id);
+        const open = openClarifies.get(requestId);
+        if (!open) return resOk(id, { status: "expired" });
+        const answers = {};
+        for (const q of open.questions) {
+          const value = p.answers && typeof p.answers === "object" ? p.answers[q.qid] : undefined;
+          if (typeof value === "string" && value.trim()) answers[q.qid] = value.trim().slice(0, 2000);
+        }
+        openClarifies.delete(requestId);
+        const sent = Object.keys(answers).length
+          ? client.respond(open.id, { answers, outcome: "submitted" })
+          : client.respond(open.id, {});
+        emitEvent("office.clarify.resolved", { id: requestId, reason: "answered" });
+        return resOk(id, { status: sent ? "ok" : "offline" });
+      }
 
       case "exec.approval.resolve": {
         const requestId = asString(p.id);

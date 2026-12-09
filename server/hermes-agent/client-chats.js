@@ -14,6 +14,9 @@ const { execFile } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 
 const POLL_MS = 30_000;
+// A chat left unanswered this long is not "a customer waiting now" (AO 10 Dec 2026: admin sat at
+// the radio for a "hi" from 55 h ago). It stays in Q_AObot's own list; the office lets it go.
+const STALE_SECS = 24 * 3600;
 const ADMIN_USER_ID = "8176623971";
 const HERMES_BOT_ID = "8654994712";
 const TEST_IDS = new Set(["5555555", "7777777", "12345", "67890", "555111222"]);
@@ -49,6 +52,7 @@ function waitingChats(state, nowSecs) {
     if (!tIn) continue;
     if ((info.last_out_ts || 0) >= tIn) continue;
     if ((info.dismissed_ts || 0) >= tIn) continue;
+    if (nowSecs - tIn > STALE_SECS) continue;
     if (isClosingMessage(info.last_in_text)) continue;
     const check = info.reply_check || {};
     if (check.ts === tIn && check.needs === false) continue;

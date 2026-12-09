@@ -21,6 +21,7 @@ import { normalizeAssistantDisplayText } from "@/lib/text/assistantText";
 import { isNearBottom } from "@/lib/dom";
 import { useVoiceRecorder, type VoiceRecorderState, type VoiceSendPayload } from "@/hooks/useVoiceRecorder";
 import { AgentAvatar } from "./AgentAvatar";
+import { ClarifyCard, QuickReplies, parseNumberedChoices, type PendingClarify } from "./ChatChoices";
 import type {
   ExecApprovalDecision,
   PendingExecApproval,
@@ -145,6 +146,8 @@ type AgentChatPanelProps = {
   onAvatarShuffle: () => void;
   pendingExecApprovals?: PendingExecApproval[];
   onResolveExecApproval?: (id: string, decision: ExecApprovalDecision) => void;
+  pendingClarifies?: PendingClarify[];
+  onAnswerClarify?: (id: string, answers: Record<string, string>) => void;
   onVoiceSend?: (payload: VoiceSendPayload) => Promise<void>;
 };
 
@@ -633,6 +636,9 @@ const AgentChatTranscript = memo(function AgentChatTranscript({
   scrollToBottomNextOutputRef,
   pendingExecApprovals,
   onResolveExecApproval,
+  pendingClarifies,
+  onAnswerClarify,
+  onQuickReply,
   emptyStateTitle,
 }: {
   agentId: string;
@@ -656,6 +662,9 @@ const AgentChatTranscript = memo(function AgentChatTranscript({
   scrollToBottomNextOutputRef: MutableRefObject<boolean>;
   pendingExecApprovals: PendingExecApproval[];
   onResolveExecApproval?: (id: string, decision: ExecApprovalDecision) => void;
+  pendingClarifies: PendingClarify[];
+  onAnswerClarify?: (id: string, answers: Record<string, string>) => void;
+  onQuickReply?: (message: string) => void;
   emptyStateTitle: string;
 }) {
   const chatRef = useRef<HTMLDivElement | null>(null);
@@ -745,8 +754,18 @@ const AgentChatTranscript = memo(function AgentChatTranscript({
 
   const showLiveAssistantCard =
     status === "running" && Boolean(liveThinkingText || liveAssistantText || showTypingIndicator);
-  const hasApprovals = pendingExecApprovals.length > 0;
+  const hasApprovals = pendingExecApprovals.length > 0 || pendingClarifies.length > 0;
   const hasTranscriptContent = chatItems.length > 0 || hasApprovals;
+  // Options in the bot's last reply become buttons, once the bot has stopped and AO hasn't answered.
+  const quickReplies = useMemo(() => {
+    if (status === "running" || pendingClarifies.length || !onQuickReply) return [];
+    for (let i = chatItems.length - 1; i >= 0; i -= 1) {
+      const item = chatItems[i];
+      if (item.kind === "user") return [];
+      if (item.kind === "assistant") return item.live ? [] : parseNumberedChoices(item.text);
+    }
+    return [];
+  }, [chatItems, onQuickReply, pendingClarifies.length, status]);
 
   useEffect(() => {
     if (status !== "running" || typeof runStartedAt !== "number" || !showLiveAssistantCard) {
@@ -839,6 +858,12 @@ const AgentChatTranscript = memo(function AgentChatTranscript({
                   onResolve={onResolveExecApproval}
                 />
               ))}
+              {pendingClarifies.map((request) => (
+                <ClarifyCard key={request.id} request={request} onAnswer={onAnswerClarify} />
+              ))}
+              {quickReplies.length && onQuickReply ? (
+                <QuickReplies choices={quickReplies} onPick={onQuickReply} />
+              ) : null}
               <div ref={chatBottomRef} />
             </>
           )}
@@ -1258,6 +1283,8 @@ export const AgentChatPanel = ({
   onAvatarShuffle,
   pendingExecApprovals = [],
   onResolveExecApproval,
+  pendingClarifies = [],
+  onAnswerClarify,
   onVoiceSend,
 }: AgentChatPanelProps) => {
   const [draftValue, setDraftValue] = useState(agent.draft);
@@ -1753,6 +1780,9 @@ export const AgentChatPanel = ({
           scrollToBottomNextOutputRef={scrollToBottomNextOutputRef}
           pendingExecApprovals={pendingExecApprovals}
           onResolveExecApproval={onResolveExecApproval}
+          pendingClarifies={pendingClarifies}
+          onAnswerClarify={onAnswerClarify}
+          onQuickReply={canSend ? (message: string) => onSend(message, []) : undefined}
           emptyStateTitle={emptyStateTitle}
         />
 

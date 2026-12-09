@@ -161,6 +161,7 @@ import { deriveSkillReadinessState } from "@/lib/skills/presentation";
 import type { StandupAgentSnapshot } from "@/lib/office/standup/types";
 import type { SkillStatusEntry } from "@/lib/skills/types";
 import type { ExecApprovalDecision, PendingExecApproval } from "@/features/agents/approvals/types";
+import type { PendingClarify } from "@/features/agents/components/ChatChoices";
 import {
   parseExecApprovalRequested,
   parseExecApprovalResolved,
@@ -910,6 +911,8 @@ export function OfficeScreen({
   const [agentsLoaded, setAgentsLoaded] = useState(false);
   // Approval cards (Claude asking permission, dangerous commands) shown in the office chat.
   const [officeApprovals, setOfficeApprovals] = useState<PendingExecApproval[]>([]);
+  // Bots waiting on AO's pick (clarify tool), shown as answer buttons in that bot's chat.
+  const [officeClarifies, setOfficeClarifies] = useState<PendingClarify[]>([]);
   const [didAttemptGatewayConnect, setDidAttemptGatewayConnect] = useState(false);
   const [showDelayedGatewayLoadingOverlay, setShowDelayedGatewayLoadingOverlay] =
     useState(false);
@@ -2689,6 +2692,42 @@ export function OfficeScreen({
     requestAgentHistoryRefresh,
     status,
   ]);
+
+  useEffect(() => {
+    if (status !== "connected") return;
+    const toCard = (raw: unknown): PendingClarify | null => {
+      const p = (raw ?? {}) as Partial<PendingClarify>;
+      if (typeof p.id !== "string" || !Array.isArray(p.questions) || !p.questions.length) return null;
+      return {
+        id: p.id,
+        agentId: typeof p.agentId === "string" ? p.agentId : undefined,
+        sessionKey: typeof p.sessionKey === "string" ? p.sessionKey : undefined,
+        questions: p.questions,
+        createdAtMs: typeof p.createdAtMs === "number" ? p.createdAtMs : Date.now(),
+        sending: false,
+        error: null,
+      };
+    };
+    const unsubscribe = client.onEvent((event) => {
+      if (event.type !== "event") return;
+      if (event.event === "office.clarify.requested") {
+        const card = toCard(event.payload);
+        if (card) setOfficeClarifies((prev) => [...prev.filter((c) => c.id !== card.id), card]);
+      } else if (event.event === "office.clarify.resolved") {
+        const id = (event.payload as { id?: unknown } | undefined)?.id;
+        setOfficeClarifies((prev) => prev.filter((c) => c.id !== id));
+      }
+    });
+    // Questions asked before this window connected.
+    void client
+      .call<{ requests?: unknown[] }>("office.clarify.list", {})
+      .then((res) => {
+        const cards = (res?.requests ?? []).map(toCard).filter((c): c is PendingClarify => Boolean(c));
+        setOfficeClarifies(cards);
+      })
+      .catch(() => {});
+    return unsubscribe;
+  }, [client, status]);
 
   useEffect(() => {
     if (status !== "connected" || !agentsLoaded) return;
@@ -5304,6 +5343,30 @@ export function OfficeScreen({
                     (entry) =>
                       !entry.agentId || entry.agentId === focusedChatAgent.agentId,
                   )}
+                  pendingClarifies={officeClarifies.filter(
+                    (entry) => !entry.agentId || entry.agentId === focusedChatAgent.agentId,
+                  )}
+                  onAnswerClarify={(requestId: string, answers: Record<string, string>) => {
+                    setOfficeClarifies((previous) =>
+                      previous.map((entry) =>
+                        entry.id === requestId ? { ...entry, sending: true, error: null } : entry,
+                      ),
+                    );
+                    void client
+                      .call("office.clarify.answer", { id: requestId, answers })
+                      .then(() =>
+                        setOfficeClarifies((previous) => previous.filter((entry) => entry.id !== requestId)),
+                      )
+                      .catch((err: unknown) =>
+                        setOfficeClarifies((previous) =>
+                          previous.map((entry) =>
+                            entry.id === requestId
+                              ? { ...entry, sending: false, error: err instanceof Error ? err.message : "ส่งคำตอบไม่สำเร็จ" }
+                              : entry,
+                          ),
+                        ),
+                      );
+                  }}
                   onResolveExecApproval={(approvalId: string, decision: ExecApprovalDecision) => {
                     setOfficeApprovals((previous) =>
                       previous.map((entry) =>
