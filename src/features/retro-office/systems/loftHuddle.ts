@@ -6,6 +6,7 @@ import {
   pickLoftHillPoint,
 } from "@/features/retro-office/core/loftIsland";
 import type { RenderAgent } from "@/features/retro-office/core/types";
+import { hasFreshPair, noteTalked } from "@/features/retro-office/core/socialMemory";
 
 /**
  * Loft chat huddles (AO, 3 Dec 2026): free agents on the hill tops gather in
@@ -33,8 +34,12 @@ const TALK_EXTRA_MS = 8_000;
 const TURN_MS = 2_400;
 const COOLDOWN_MIN_MS = 15_000;
 const COOLDOWN_EXTRA_MS = 20_000;
-/** Chance per tick (~60/s) of calling the free agents together: ~every 50 s. */
-const CALL_CHANCE_PER_TICK = 1 / 3000;
+/**
+ * Average wait between calls to gather the free agents (time based: a chance
+ * per tick ran 4x as often on a 240 Hz screen).
+ */
+const CALL_EVERY_MS = 60_000;
+let lastCallCheckAt = 0;
 const MAX_MEMBERS = 5;
 
 type Spot = { x: number; y: number };
@@ -127,12 +132,51 @@ const cooldown = (now: number): LoftHuddleState => ({
   cooldownUntil: now + COOLDOWN_MIN_MS + Math.random() * COOLDOWN_EXTRA_MS,
 });
 
-const release = (agents: RenderAgent[], ids: string[]) =>
-  agents.map((agent) =>
-    ids.includes(agent.id) && agent.loftHuddleId !== undefined
-      ? { ...agent, loftHuddleId: undefined }
-      : agent,
-  );
+/** A hill-top spot well away from the old circle, reachable from `from`. */
+const pickDispersePoint = (from: Spot, center: Spot, grid: NavGrid) => {
+  let best: { spot: Spot; path: ReturnType<typeof astar> } | null = null;
+  let bestScore = -Infinity;
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const point = pickLoftHillPoint();
+    if (!point) continue;
+    const away = Math.hypot(point.x - center.x, point.y - center.y);
+    if (away < 120) continue;
+    const path = astar(from.x, from.y, point.x, point.y, grid);
+    if (path.length === 0) continue;
+    // Prefer far from the circle, with a little randomness.
+    const score = Math.min(away, 600) + Math.random() * 150;
+    if (score > bestScore) {
+      bestScore = score;
+      best = { spot: point, path };
+    }
+  }
+  return best;
+};
+
+/**
+ * Free the members. With `disperse`, members still standing idle walk off
+ * to different hill tops, so the same group does not stand around and
+ * huddle again the moment the cooldown ends.
+ */
+const release = (
+  agents: RenderAgent[],
+  ids: string[],
+  disperse?: { center: Spot; grid: NavGrid },
+) =>
+  agents.map((agent) => {
+    if (!ids.includes(agent.id) || agent.loftHuddleId === undefined) return agent;
+    const freed = { ...agent, loftHuddleId: undefined };
+    if (!disperse || agent.state !== "standing" || agent.status === "working") return freed;
+    const next = pickDispersePoint(agent, disperse.center, disperse.grid);
+    if (!next) return freed;
+    return {
+      ...freed,
+      targetX: next.spot.x,
+      targetY: next.spot.y,
+      path: next.path,
+      state: "walking" as const,
+    };
+  });
 
 /** Face from a to b, in the agents' facing convention. */
 const faceToward = (from: Spot, to: Spot) => Math.atan2(to.x - from.x, to.y - from.y);
@@ -215,6 +259,11 @@ function applyInner({
       spots = Object.fromEntries(reach.map((a) => [a.id, trial[a.id]]));
       return true;
     };
+    // Met by chance, but only if someone in the bunch has news for someone:
+    // a group that just talked walks on.
+    if (cluster.length >= 2 && !hasFreshPair(cluster.slice(0, MAX_MEMBERS).map((a) => a.id), now)) {
+      cluster = [];
+    }
     if (cluster.length >= 2) {
       // Met by chance: talk right about here.
       const middle = centroid(cluster);
@@ -222,7 +271,13 @@ function applyInner({
         for (const a of cluster) if (tryCenter({ x: a.x, y: a.y }, cluster)) break;
       }
     }
-    if (!center && (forced || Math.random() < CALL_CHANCE_PER_TICK)) {
+    const sinceCheck = lastCallCheckAt > 0 ? Math.min(now - lastCallCheckAt, 1000) : 0;
+    lastCallCheckAt = now;
+    const callNow =
+      forced ||
+      (Math.random() < sinceCheck / CALL_EVERY_MS &&
+        hasFreshPair(free.slice(0, MAX_MEMBERS).map((a) => a.id), now));
+    if (!center && callNow) {
       // Call the free agents together on a hill top.
       for (let attempt = 0; attempt < 12 && !center; attempt += 1) {
         const point = pickLoftHillPoint();
@@ -268,6 +323,10 @@ function applyInner({
   if (stillFree.length < 2 || (current.phase === "gather" && now > current.deadline)) {
     note(`end (${stillFree.length < 2 ? "members left" : "gather timed out"})`);
     huddleRef.current = cooldown(now);
+    if (current.phase === "talk") {
+      noteTalked(current.members, now);
+      return release(agents, current.members, { center: current.center, grid });
+    }
     return release(agents, current.members);
   }
   const stillIds = new Set(stillFree.map((a) => a.id));
@@ -279,6 +338,7 @@ function applyInner({
     });
     if (arrived) {
       note("talk");
+      noteTalked(stillFree.map((a) => a.id), now);
       huddleRef.current = {
         ...current,
         phase: "talk",
@@ -325,8 +385,9 @@ function applyInner({
   if (talk.phase !== "talk") return agents;
   if (now > talk.until) {
     note("end (time up)");
+    noteTalked(talk.members, now);
     huddleRef.current = cooldown(now);
-    return release(agents, talk.members);
+    return release(agents, talk.members, { center: talk.center, grid });
   }
   let speakerIndex = talk.speakerIndex;
   if (now >= talk.nextTurnAt) {

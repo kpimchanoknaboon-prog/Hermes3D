@@ -1,6 +1,7 @@
 import {
   AGENT_RADIUS,
   BUMP_FREEZE_MS,
+  BUMP_RECOVERY_MS,
   SEPARATION_STRENGTH,
 } from "@/features/retro-office/core/constants";
 import { isRemoteOfficeAgentId, REMOTE_ROAM_POINTS } from "@/features/retro-office/core/district";
@@ -8,6 +9,7 @@ import { ROAM_POINTS } from "@/features/retro-office/core/navigation";
 import { isLoftPointWalkable, pickLoftRoamPoint } from "@/features/retro-office/core/loftIsland";
 import { getSkeldClearanceAt } from "@/features/retro-office/core/skeldClearance";
 import type { RenderAgent } from "@/features/retro-office/core/types";
+import { noteTalked, talkedRecently } from "@/features/retro-office/core/socialMemory";
 
 type ApplyAgentCollisionBumpsArgs = {
   agents: RenderAgent[];
@@ -32,6 +34,7 @@ export function applyAgentCollisionBumps({
     else collisionBuckets.set(bucketKey, [index]);
   }
 
+  const pendingTalks: string[][] = [];
   for (let i = 0; i < moved.length; i += 1) {
     const mi = moved[i];
     if ("role" in mi && mi.role === "janitor") continue;
@@ -56,6 +59,7 @@ export function applyAgentCollisionBumps({
       sy = 0,
       fx = 0,
       fy = 0;
+    const partners: string[] = [];
     const bucketX = Math.floor(mi.x / collisionCellSize);
     const bucketY = Math.floor(mi.y / collisionCellSize);
     for (let offsetY = -1; offsetY <= 1; offsetY += 1) {
@@ -79,6 +83,7 @@ export function applyAgentCollisionBumps({
             }
             const effD = Math.max(d, 0.01);
             const effNorm = Math.hypot(ddx, ddy) || 1;
+            partners.push(moved[j].id);
             const push = (1 - effD / minDist) * SEPARATION_STRENGTH;
             sx += (ddx / effNorm) * push;
             sy += (ddy / effNorm) * push;
@@ -89,6 +94,14 @@ export function applyAgentCollisionBumps({
       }
     }
     if (sx === 0 && sy === 0) continue;
+    // Everyone here talked with this agent lately: no second stop-and-chat,
+    // just brush past and keep walking (AO, 9 Dec 2026).
+    if (partners.every((id) => talkedRecently(moved[i].id, id, now))) {
+      moved[i] = { ...moved[i], collisionCooldownUntil: now + BUMP_RECOVERY_MS };
+      continue;
+    }
+    // Recorded after the loop, so both agents of a pair stop together.
+    pendingTalks.push([moved[i].id, ...partners]);
     const pushMag = Math.hypot(sx, sy);
     const norm = pushMag || 1;
     let bestDot = -Infinity;
@@ -112,6 +125,9 @@ export function applyAgentCollisionBumps({
       const loftEscape = pickLoftRoamPoint(moved[i].x, moved[i].y);
       if (loftEscape) escapeTarget = loftEscape;
     }
+    // Debug aid: set window.__bumpLog = [] in the console to record bumps.
+    const bumpLog = (globalThis as { __bumpLog?: Array<[string, number]> }).__bumpLog;
+    if (bumpLog) bumpLog.push([moved[i].id, now]);
     moved[i] = {
       ...moved[i],
       facing: Math.atan2(fx || sx, fy || sy),
@@ -123,6 +139,7 @@ export function applyAgentCollisionBumps({
       bumpTalkUntil: now + BUMP_FREEZE_MS,
     };
   }
+  for (const ids of pendingTalks) noteTalked(ids, now);
 
   return moved;
 }

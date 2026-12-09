@@ -301,7 +301,6 @@ import { crewPortraitDataUrl } from "@/lib/avatars/crewPortrait";
 import { SceneErrorBoundary } from "@/features/retro-office/systems/SceneErrorBoundary";
 import {
   FloorRaycaster as SceneFloorRaycaster,
-  GameLoop as SceneGameLoop,
   PingPongBall as ScenePingPongBall,
   SpotlightEffect as SceneSpotlightEffect,
 } from "@/features/retro-office/systems/sceneRuntime";
@@ -949,15 +948,37 @@ const ReadOnlyFurnitureClone = memo(function ReadOnlyFurnitureClone({
 // display refresh, so a 240 Hz monitor drew the office 240 times a second
 // and kept the GPU busy for nothing (AO, 9 Dec 2026). The Canvas runs with
 // frameloop="never" and this loop advances it on a 60 fps schedule.
-function FrameRateCap({ fps = 60 }: { fps?: number }) {
+//
+// The agent sim (tick) is counted in frames, not time: walking, spreading
+// apart and animations all advance per tick, while bump freezes use the
+// clock. So tick keeps running on EVERY display refresh, as before the cap;
+// only drawing is limited. Ticking at 60 made agents slow and re-bump in a
+// loop, shaking when they met (AO, 9 Dec 2026). The tick rate is pinned to
+// 240/s so 60 Hz screens and phones behave the same as AO's PC.
+function FrameRateCap({ fps = 60, tick }: { fps?: number; tick: () => void }) {
   const advance = useThree((state) => state.advance);
+  const tickRef = useRef(tick);
+  tickRef.current = tick;
   useEffect(() => {
     const step = 1000 / fps;
     let last = -Infinity;
     let start = -1;
+    let lastTick = -1;
+    const TICK_MS = 1000 / 240;
     let id = 0;
     const loop = (now: number) => {
       id = requestAnimationFrame(loop);
+      // Fixed 240 ticks per second whatever the screen's refresh rate (the
+      // speeds were tuned on AO's 240 Hz screen). Catch-up is capped so a
+      // tab returning from the background does not fast-forward.
+      if (lastTick < 0 || now - lastTick > 250) lastTick = now - TICK_MS;
+      let ticks = 0;
+      while (now - lastTick >= TICK_MS && ticks < 12) {
+        tickRef.current();
+        lastTick += TICK_MS;
+        ticks += 1;
+      }
+      if (ticks === 12) lastTick = now;
       if (now - last < step - 1) return;
       // Stay on the 60 fps grid, but never fall more than one step behind.
       last = Math.max(last + step, now - step);
@@ -6222,7 +6243,7 @@ export function RetroOffice3D({
           >
             {/* Ensure camera looks at the active office target after mount. */}
             <CameraRig target={cameraTarget} />
-            <FrameRateCap fps={60} />
+            <FrameRateCap fps={60} tick={tick} />
             <AdaptiveDprController maxDpr={graphicsQualityConfig.maxDpr} />
 
             {/* Orbit / pan / zoom controls — disabled while follow cam is active or while editing furniture. */}
@@ -6247,7 +6268,7 @@ export function RetroOffice3D({
             />
 
             {/* Game loop — no React state, pure ref mutations. */}
-            <SceneGameLoop tick={tick} />
+            {/* tick runs inside FrameRateCap (every display refresh). */}
 
             {/* New Idea 2: Camera preset animator. */}
             <CameraPresetAnimator

@@ -260,7 +260,7 @@ export const AgentModel = memo(function AgentModel({
     [agentId, appearance],
   );
 
-  useFrame(({ camera, gl }) => {
+  useFrame(({ camera, gl }, delta) => {
     if (agentMenuAnchor.id === agentId && groupRef.current) {
       // The action menu follows this agent: its head on screen.
       menuPoint.setFromMatrixPosition(groupRef.current.matrixWorld);
@@ -278,7 +278,9 @@ export const AgentModel = memo(function AgentModel({
 
     const [wx, , wz] = toWorld(agent.x, agent.y);
     pos.current.set(wx, 0, wz);
-    groupRef.current.position.lerp(pos.current, 0.15);
+    // 0.15 per frame was tuned on a 240 Hz screen; scale by real time so the
+    // body trails its sim position the same way at the 60 fps render cap.
+    groupRef.current.position.lerp(pos.current, 1 - Math.pow(0.85, Math.min(delta, 0.1) * 240));
     // Loft: stand on the floating island's hill top under the agent, eased
     // so steps up and down the hill look smooth.
     groundYRef.current +=
