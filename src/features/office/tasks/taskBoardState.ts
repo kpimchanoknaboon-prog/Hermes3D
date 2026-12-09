@@ -27,6 +27,33 @@ const compareCards = (left: TaskBoardCard, right: TaskBoardCard) => {
 export const sortTaskBoardCards = (cards: TaskBoardCard[]): TaskBoardCard[] =>
   [...cards].sort(compareCards);
 
+// Two cards with the same values field by field (arrays compared item by
+// item). The board's effects rebuild cards on every agent update; without
+// this check each rebuild was a "change", so the board re-serialised all
+// cards and re-rendered the whole office in a loop, ~260 times a second
+// (9 Dec 2026).
+const sameValue = (left: unknown, right: unknown): boolean => {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => sameValue(item, right[index]));
+  }
+  if (left && right && typeof left === "object" && typeof right === "object") {
+    const leftKeys = Object.keys(left);
+    const rightKeys = Object.keys(right);
+    if (leftKeys.length !== rightKeys.length) return false;
+    return leftKeys.every((key) =>
+      sameValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]),
+    );
+  }
+  return false;
+};
+
+export const sameTaskBoardCard = (left: TaskBoardCard, right: TaskBoardCard): boolean =>
+  sameValue(left, right);
+
+const sameCardList = (left: TaskBoardCard[], right: TaskBoardCard[]): boolean =>
+  left.length === right.length && left.every((card, index) => sameTaskBoardCard(card, right[index]));
+
 export const upsertTaskBoardCard = (
   cards: TaskBoardCard[],
   nextCard: TaskBoardCard,
@@ -35,6 +62,7 @@ export const upsertTaskBoardCard = (
   if (!cardId) return cards;
   const existingIndex = cards.findIndex((card) => card.id === cardId);
   if (existingIndex < 0) return sortTaskBoardCards([...cards, nextCard]);
+  if (sameTaskBoardCard(cards[existingIndex], nextCard)) return cards;
   const next = [...cards];
   next[existingIndex] = nextCard;
   return sortTaskBoardCards(next);
@@ -45,22 +73,29 @@ export const taskBoardReducer = (
   action: TaskBoardAction,
 ): TaskBoardPreference => {
   switch (action.type) {
-    case "hydrate":
+    case "hydrate": {
+      const cards = sortTaskBoardCards(action.preference.cards);
+      if (
+        state.selectedCardId === action.preference.selectedCardId &&
+        sameCardList(state.cards, cards)
+      ) {
+        return state;
+      }
       return {
-        cards: sortTaskBoardCards(action.preference.cards),
+        cards,
         selectedCardId: action.preference.selectedCardId,
       };
-    case "upsert":
-      return {
-        ...state,
-        cards: upsertTaskBoardCard(state.cards, action.card),
-      };
+    }
+    case "upsert": {
+      const cards = upsertTaskBoardCard(state.cards, action.card);
+      return cards === state.cards ? state : { ...state, cards };
+    }
     case "upsertMany": {
       let cards = state.cards;
       for (const card of action.cards) {
         cards = upsertTaskBoardCard(cards, card);
       }
-      return { ...state, cards };
+      return cards === state.cards ? state : { ...state, cards };
     }
     case "update": {
       const existing = state.cards.find((card) => card.id === action.cardId);

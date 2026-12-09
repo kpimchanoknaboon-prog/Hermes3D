@@ -918,6 +918,7 @@ export function OfficeScreen({
   const [clockTick, setClockTick] = useState(0);
   const [debugRows, setDebugRows] = useState<OfficeDebugRow[]>([]);
   const [feedEvents, setFeedEvents] = useState<OfficeFeedEvent[]>([]);
+  const officeAgentsRef = useRef<OfficeAgent[] | null>(null);
   const officeAgentCacheRef = useRef<
     Map<
       string,
@@ -1338,14 +1339,6 @@ export function OfficeScreen({
     officeTriggerStateRef.current = officeTriggerState;
   }, [officeTriggerState]);
 
-  useEffect(() => {
-    const timerId = window.setInterval(() => {
-      setClockTick((value) => value + 1);
-    }, 2000);
-    return () => {
-      window.clearInterval(timerId);
-    };
-  }, []);
 
   useEffect(() => {
     if (status === "connecting") {
@@ -3957,6 +3950,24 @@ export function OfficeScreen({
     };
   }, [clearMainVoiceError, mainVoiceError]);
 
+  // Wake once, when the next "working" latch runs out, instead of every 2 s:
+  // the 2 s clock re-rendered this whole screen and the 3D office for
+  // nothing (9 Dec 2026).
+  useEffect(() => {
+    const now = Date.now();
+    let next = Infinity;
+    for (const until of Object.values(workingUntilByAgentId)) {
+      if (typeof until === "number" && until > now && until < next) next = until;
+    }
+    if (!Number.isFinite(next)) return;
+    const timerId = window.setTimeout(() => {
+      setClockTick((value) => value + 1);
+    }, next - now + 50);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [workingUntilByAgentId, clockTick]);
+
   const officeAgents = useMemo(() => {
     void clockTick;
     const now = Date.now();
@@ -4033,6 +4044,17 @@ export function OfficeScreen({
       return officeAgent;
     });
     officeAgentCacheRef.current = nextCache;
+    // Same agents as last time: hand back the same array so nothing below
+    // re-renders.
+    const previous = officeAgentsRef.current;
+    if (
+      previous &&
+      previous.length === nextOfficeAgents.length &&
+      previous.every((agent, index) => agent === nextOfficeAgents[index])
+    ) {
+      return previous;
+    }
+    officeAgentsRef.current = nextOfficeAgents;
     return nextOfficeAgents;
   }, [
     clockTick,

@@ -49,8 +49,10 @@ function prepareStation(scene: THREE.Object3D) {
   scene.traverse((child) => {
     const mesh = child as THREE.Mesh;
     if (!mesh.isMesh) return;
-    // Skinned fish swim out of their rest bounds.
-    mesh.frustumCulled = false;
+    // Draw only what the camera sees. Skinned meshes move out of their rest
+    // bounds, so only they skip the check (the whole map used to skip it and
+    // all 121 parts were drawn every frame, 9 Dec 2026).
+    mesh.frustumCulled = !(mesh as THREE.SkinnedMesh).isSkinnedMesh;
     // Only the desks catch the light; everything else is painted (unlit).
     mesh.castShadow = false;
     mesh.receiveShadow = false;
@@ -73,6 +75,23 @@ function prepareStation(scene: THREE.Object3D) {
       // Storage's floor is metal; with no Sketchfab reflections it came out
       // dark (50,62,67 vs 71,84,86 measured), so it takes more of the top light.
       if (material?.name === "piso_alm") material.metalness = 0.35;
+    }
+  });
+}
+
+/** Frees the GPU copies of a loaded model: geometry, materials and textures. */
+function disposeObject(root: THREE.Object3D) {
+  root.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    mesh.geometry?.dispose();
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of materials) {
+      if (!material) continue;
+      for (const value of Object.values(material)) {
+        if (value && (value as THREE.Texture).isTexture) (value as THREE.Texture).dispose();
+      }
+      material.dispose();
     }
   });
 }
@@ -142,7 +161,10 @@ function SkyStationWorld() {
       });
     return () => {
       cancelled = true;
-      for (const object of added) holder?.remove(object);
+      for (const object of added) {
+        holder?.remove(object);
+        disposeObject(object);
+      }
       mixerRef.current?.stopAllAction();
       mixerRef.current = null;
     };
@@ -222,15 +244,21 @@ function SkeldSiren() {
  * Colours are the model's own; tone mapping is Neutral (RetroOffice3D) so
  * they come out as in the reference.
  */
-function SkeldLights() {
+function SkeldLights({ lite }: { lite: boolean }) {
   const { scene, gl, camera } = useThree();
   // The hull (0080_Dar) takes no image light, so its sides stay dark like the
   // reference; a material with its own envMap uses its own intensity.
   const hullDone = useRef<unknown>(null);
+  const hullTriedAt = useRef(-Infinity);
   useFrame(() => {
     // The map and the image light load separately: retry until both are in.
     const environment = scene.environment;
     if (!environment || hullDone.current === environment) return;
+    // At most one pass a second until the hull turns up: this used to walk
+    // the whole scene every frame (9 Dec 2026).
+    const now = performance.now();
+    if (now - hullTriedAt.current < 1000) return;
+    hullTriedAt.current = now;
     scene.traverse((child) => {
       const mesh = child as THREE.Mesh;
       const material = mesh.isMesh ? (mesh.material as THREE.MeshStandardMaterial) : null;
@@ -261,7 +289,9 @@ function SkeldLights() {
       <Suspense fallback={null}>
         <Environment files={OFFICE_ENVIRONMENT_HDR} environmentIntensity={0.12} />
       </Suspense>
-      {SKELD_ROOM_LIGHTS.map((room, index) => (
+      {/* Low: no room lights. Every point light costs every pixel of every
+          lit material; the lamps' own glow still shows (9 Dec 2026). */}
+      {lite ? null : SKELD_ROOM_LIGHTS.map((room, index) => (
         <pointLight key={index} position={room.at} color={room.color} intensity={room.intensity * 0.25} distance={room.distance} decay={1.5} />
       ))}
       <SkeldSiren />
@@ -270,11 +300,11 @@ function SkeldLights() {
 }
 
 /** Everything the Sky Station style draws in place of the office. */
-export function SkyStationBackdrop() {
+export function SkyStationBackdrop({ lite = false }: { lite?: boolean }) {
   return (
     <group>
       <SkyStationWorld />
-      <SkeldLights />
+      <SkeldLights lite={lite} />
     </group>
   );
 }

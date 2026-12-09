@@ -49,7 +49,9 @@ export type GraphicsQualityConfig = {
 const QUALITY_CONFIGS: Record<GraphicsQuality, GraphicsQualityConfig> = {
   low: {
     shadowMapSize: 1024,
-    maxDpr: 1.25,
+    // The screen's own resolution: 1.25x on a 1080p screen drew 56% more
+    // pixels for edges the canvas antialiasing already smooths (9 Dec 2026).
+    maxDpr: 1,
     postProcessing: false,
     ambientOcclusion: false,
     aoQuality: "performance",
@@ -59,7 +61,7 @@ const QUALITY_CONFIGS: Record<GraphicsQuality, GraphicsQualityConfig> = {
   },
   balanced: {
     shadowMapSize: 2048,
-    maxDpr: 1.5,
+    maxDpr: 1.25,
     postProcessing: true,
     ambientOcclusion: true,
     aoQuality: "low",
@@ -99,7 +101,7 @@ export const loadStoredGraphicsQuality = (): GraphicsQuality | null => {
 };
 
 export const loadGraphicsQuality = (): GraphicsQuality =>
-  loadStoredGraphicsQuality() ?? "balanced";
+  loadStoredGraphicsQuality() ?? "low";
 
 /**
  * True when WebGL runs on a CPU rasterizer (SwiftShader, llvmpipe, …).
@@ -172,9 +174,10 @@ export const isTouchPrimaryDevice = (): boolean => {
  * The quality the office should boot with: the user's stored choice, or a
  * hardware-appropriate default.
  */
+// Low is the default everywhere: Balanced froze AO's PC together with other
+// load (9 Dec 2026). Balanced/Ultra stay in Settings for a nicer look.
 export const resolveInitialGraphicsQuality = (): GraphicsQuality =>
-  loadStoredGraphicsQuality() ??
-  (detectSoftwareWebGL() || isTouchPrimaryDevice() ? "low" : "balanced");
+  loadStoredGraphicsQuality() ?? "low";
 
 export const saveGraphicsQuality = (quality: GraphicsQuality) => {
   if (typeof window === "undefined") return;

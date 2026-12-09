@@ -217,6 +217,11 @@ const resolveDefaultAgentId = (agents) => {
   return explicit?.id ?? agents[0]?.id ?? AGENT_ID;
 };
 
+
+// Kanban back-off: after a failed board request, skip the board for a while.
+const KANBAN_RETRY_MS = 5 * 60 * 1000;
+let kanbanRetryAt = 0;
+
 function createHermesAgentUpstream(options) {
   const {
     url,
@@ -1035,6 +1040,10 @@ function createHermesAgentUpstream(options) {
       // and session token as the JSON-RPC gateway, so the office task board
       // reflects the real `hermes kanban` board with nothing to install.
       case "tasks.list": {
+        // The board failed recently: answer "no tasks" without asking again.
+        // The office polls every 12 s and each failure was a new request and
+        // a new log line (9 Dec 2026).
+        if (Date.now() < kanbanRetryAt) return resOk(id, { tasks: [] });
         try {
           const includeArchived = p.includeArchived === false ? "false" : "true";
           const board = await kanbanRequest({
@@ -1048,7 +1057,8 @@ function createHermesAgentUpstream(options) {
         } catch (err) {
           // A hidden/disabled kanban plugin or older backend is not an error
           // state for the office — the board just has no hermes tasks.
-          log(`[hermes-agent] kanban board unavailable: ${errorMessage(err)}`);
+          kanbanRetryAt = Date.now() + KANBAN_RETRY_MS;
+          log(`[hermes-agent] kanban board unavailable (next try in 5 min): ${errorMessage(err)}`);
           return resOk(id, { tasks: [] });
         }
       }

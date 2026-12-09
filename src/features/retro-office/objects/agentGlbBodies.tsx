@@ -197,6 +197,19 @@ export function AgentGlbBody({
     }
     return { model, fitted, baseY: fitted.position.y };
   }, [gltf.animations, gltf.scene, spec]);
+  // The tinted body material is this agent's own copy: free it when the
+  // model is rebuilt or the agent leaves (it leaked before, 9 Dec 2026).
+  useEffect(
+    () => () => {
+      model.traverse((child) => {
+        const material = (child as THREE.Mesh).isMesh
+          ? ((child as THREE.Mesh).material as THREE.MeshStandardMaterial)
+          : null;
+        if (spec.tint && material?.name === "crew_body") material.dispose();
+      });
+    },
+    [model, spec.tint],
+  );
   const hat = useAgentHat(spec.hatOwner);
   const outfit = useAgentOutfit(spec.hatOwner);
   useEffect(() => {

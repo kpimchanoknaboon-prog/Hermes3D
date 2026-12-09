@@ -488,9 +488,22 @@ export const syncCardWithLinkedRun = (
         ? "needs_attention"
         : "done";
   const updatedAt = new Date(run.endedAt ?? run.startedAt).toISOString();
+  const assignedAgentId = card.assignedAgentId ?? run.agentId;
+  // Nothing changed: keep the same card object. A new object every time made
+  // the board think every linked card changed on each agent update, so it
+  // re-hydrated, re-serialised all cards and re-rendered the office in a
+  // loop, ~260 times a second (9 Dec 2026).
+  if (
+    card.assignedAgentId === assignedAgentId &&
+    card.status === status &&
+    card.updatedAt === updatedAt &&
+    card.lastActivityAt === updatedAt
+  ) {
+    return card;
+  }
   return {
     ...card,
-    assignedAgentId: card.assignedAgentId ?? run.agentId,
+    assignedAgentId,
     status,
     updatedAt,
     lastActivityAt: updatedAt,
@@ -505,6 +518,11 @@ const syncCardWithAgent = (
   const agent = agents.find((entry) => entry.agentId === card.assignedAgentId);
   if (!agent) return card;
   if (agent.awaitingUserInput && card.status !== "done") {
+    // Already marked: keep the same object (see syncCardWithLinkedRun). Without
+    // a last-activity time this used Date.now(), which differs on every call.
+    if (card.status === "needs_attention" && (agent.lastActivityAt == null || card.lastActivityAt === new Date(agent.lastActivityAt).toISOString())) {
+      return card;
+    }
     return {
       ...card,
       status: "needs_attention",

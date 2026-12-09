@@ -8,6 +8,6 @@ import { SkyStationBackdrop } from "@/features/retro-office/scene/skyStation";
  * scene/skyStation.tsx). The classic office floor, Office Pack carpet and the
  * Loft islands were removed with those looks (Dec 2026).
  */
-export const FloorAndWalls = memo(function FloorAndWalls() {
-  return <SkyStationBackdrop />;
+export const FloorAndWalls = memo(function FloorAndWalls({ lite = false }: { lite?: boolean }) {
+  return <SkyStationBackdrop lite={lite} />;
 });

@@ -995,71 +995,20 @@ function FrameRateCap({ fps = 60, tick }: { fps?: number; tick: () => void }) {
   return null;
 }
 
-// The live DPR, shared with the <Canvas dpr> prop. R3F re-applies the Canvas
-// dpr prop on every parent render, so a fixed range there silently undid
-// every step down this controller made (Balanced stuck at 1.5x, ~10 fps).
-const liveDprRef = { current: 1.5 };
+// The DPR, shared with the <Canvas dpr> prop: the screen's own pixel ratio,
+// capped by the quality preset, set once. The old adaptive controller read
+// the 30 fps cap as "too slow" and stepped the resolution down every 1.5 s,
+// reallocating the GPU buffers each time until the picture was blurry
+// (9 Dec 2026). A hidden window draws nothing anyway, so no step-down there.
+const liveDprRef = { current: 1 };
 
-function AdaptiveDprController({ maxDpr: maxDprCap = 1.5 }: { maxDpr?: number }) {
-  const { gl, setDpr: setThreeDpr } = useThree();
-  const setDpr = useCallback(
-    (value: number) => {
-      liveDprRef.current = value;
-      setThreeDpr(value);
-    },
-    [setThreeDpr],
-  );
-  const currentDprRef = useRef(1.25);
-  const frameCounterRef = useRef(0);
-  const avgDeltaRef = useRef(1 / 60);
-
+function FixedDpr({ maxDpr = 1 }: { maxDpr?: number }) {
+  const setDpr = useThree((state) => state.setDpr);
   useEffect(() => {
-    // Up to 1.5x even on a 1x screen: drawn larger and scaled down, the
-    // ship's thin lines and edges come out smooth (AO, 4 Dec 2026). The
-    // controller below steps back down if the frame rate drops.
-    const initialDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
-    currentDprRef.current = initialDpr;
-    setDpr(initialDpr);
-    const handleVisibilityChange = () => {
-      if (document.visibilityState !== "visible") {
-        currentDprRef.current = 0.85;
-        setDpr(0.85);
-        return;
-      }
-      const restoredDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
-      currentDprRef.current = restoredDpr;
-      setDpr(restoredDpr);
-    };
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () => {
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-    };
-  }, [setDpr, maxDprCap]);
-
-  useFrame((_, delta) => {
-    if (document.visibilityState !== "visible") return;
-    avgDeltaRef.current = avgDeltaRef.current * 0.92 + delta * 0.08;
-    frameCounterRef.current += 1;
-    if (frameCounterRef.current < 45) return;
-    frameCounterRef.current = 0;
-
-    const maxDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1.5), maxDprCap);
-    const minDpr = 0.75;
-    let nextDpr = currentDprRef.current;
-    if (avgDeltaRef.current > 1 / 25) {
-      // Very slow (under 25 fps): step down hard so it recovers in seconds.
-      nextDpr = Math.max(minDpr, currentDprRef.current - 0.25);
-    } else if (avgDeltaRef.current > 1 / 42) {
-      nextDpr = Math.max(minDpr, currentDprRef.current - 0.1);
-    } else if (avgDeltaRef.current < 1 / 57) {
-      nextDpr = Math.min(maxDpr, currentDprRef.current + 0.05);
-    }
-    if (Math.abs(nextDpr - currentDprRef.current) < 0.025) return;
-    currentDprRef.current = nextDpr;
-    setDpr(Number(nextDpr.toFixed(2)));
-    gl.info.reset();
-  });
-
+    const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+    liveDprRef.current = dpr;
+    setDpr(dpr);
+  }, [setDpr, maxDpr]);
   return null;
 }
 
@@ -3515,6 +3464,12 @@ export function RetroOffice3D({
       // canvas — three re-uploads all GPU resources on restore.
       gl.domElement.addEventListener("webglcontextlost", (event) => {
         event.preventDefault();
+        const holder = globalThis as { __glLost?: number };
+        holder.__glLost = (holder.__glLost ?? 0) + 1;
+        console.warn("[office] WebGL context lost", holder.__glLost);
+      });
+      gl.domElement.addEventListener("webglcontextrestored", () => {
+        console.warn("[office] WebGL context restored");
       });
       // Late safety net: if the pre-mount probe missed a software rasterizer
       // (some browsers only reveal it on the real context), drop to low.
@@ -6227,7 +6182,7 @@ export function RetroOffice3D({
               near: 0.3,
               far: 320,
             }}
-            shadows={{ type: THREE.PCFShadowMap }}
+            shadows={graphicsQuality === "low" ? false : { type: THREE.PCFShadowMap }}
             gl={{
               antialias: true,
               powerPreference: "high-performance",
@@ -6244,7 +6199,7 @@ export function RetroOffice3D({
             {/* Ensure camera looks at the active office target after mount. */}
             <CameraRig target={cameraTarget} />
             <FrameRateCap fps={30} tick={tick} />
-            <AdaptiveDprController maxDpr={graphicsQualityConfig.maxDpr} />
+            <FixedDpr maxDpr={graphicsQualityConfig.maxDpr} />
 
             {/* Orbit / pan / zoom controls — disabled while follow cam is active or while editing furniture. */}
             <OrbitControls
@@ -6313,7 +6268,7 @@ export function RetroOffice3D({
             />
 
             {/* The Skeld scene (floor, walls and props in one model). */}
-            <SceneFloorAndWalls />
+            <SceneFloorAndWalls lite={graphicsQuality === "low"} />
 
             {/* Furniture models — each loads its GLB asynchronously. */}
             <Suspense fallback={null}>
