@@ -88,6 +88,7 @@ import {
   WALK_SPEED,
   WALL_THICKNESS,
   WORKING_WALK_SPEED_MULTIPLIER,
+  WALK_PACE,
 } from "@/features/retro-office/core/constants";
 import {
   ensureOfficeAtm,
@@ -2295,7 +2296,8 @@ function useAgentTick(
       }
       const baseSpeed =
         (agent.walkSpeed ?? WALK_SPEED) *
-        (resolveAgentGlbBody(agent.name)?.speedMultiplier ?? 1);
+        (resolveAgentGlbBody(agent.name)?.speedMultiplier ?? 1) *
+        WALK_PACE;
       const speed =
         agent.status === "working" && agent.state !== "sitting"
           ? baseSpeed * WORKING_WALK_SPEED_MULTIPLIER
