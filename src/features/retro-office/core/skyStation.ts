@@ -79,8 +79,13 @@ export function skeldDeskFacing(canvasX: number, canvasY: number): number | null
   return best < 0 ? null : (SKY_DESK_YAW[best] ?? 0);
 }
 
-/** The Skeld: how far the seated body is drawn from the seat at canvas (x, y). */
-export function skeldDeskSitShift(canvasX: number, canvasY: number): readonly [number, number] {
+/**
+ * The Skeld: where a body seated near (x, y) is drawn, in world units: the
+ * chair's own seat plus its cushion shift, wherever the walk stopped (it may
+ * stop up to 15 canvas units short and still sit) (AO, 10 Dec 2026: Claude
+ * sat off its chair). Null when no chair is near.
+ */
+export function skeldDeskSitPoint(canvasX: number, canvasY: number): readonly [number, number] | null {
   let best = -1;
   let bestDistance = 20;
   SKY_DESK_SEATS.forEach(([seatX, seatZ], index) => {
@@ -91,7 +96,10 @@ export function skeldDeskSitShift(canvasX: number, canvasY: number): readonly [n
       best = index;
     }
   });
-  return (best >= 0 ? AU.SKELD_DESK_SIT_SHIFT[best] : undefined) ?? [0, 0];
+  if (best < 0 || AU.SKELD_DESK_STANDING[best]) return null;
+  const [seatX, seatZ] = SKY_DESK_SEATS[best];
+  const [shiftX, shiftZ] = AU.SKELD_DESK_SIT_SHIFT[best] ?? [0, 0];
+  return [seatX + shiftX, seatZ + shiftZ];
 }
 
 /** The Skeld: true when (x, y) is a station worked standing (no chair). */

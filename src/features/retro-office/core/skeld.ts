@@ -66,10 +66,11 @@ export const SKELD_DESK_STANDING = [false, false, false, false, false, true];
 /**
  * Where the seated body is drawn, from its seat (world units). The seat
  * itself must stay on its nav cell (canvas y mod 25 >= 20), so a chair whose
- * cushion is off that line is fixed here: Navigation's cushion is centred at
- * z -0.575, measured from skeld-hd.glb (AO, 10 Dec 2026: Claude sat crooked).
+ * cushion is off that line is fixed here: Navigation's cushion spans x
+ * 13.59-13.83, z -0.85 to -0.55, so its centre is (13.71, -0.70), measured
+ * from skeld.glb, the model in use (AO, 10 Dec 2026: Claude sat off it).
  */
-export const SKELD_DESK_SIT_SHIFT: World[] = [[0, 0], [0, 0], [0, 0], [0.08, -0.044], [0, 0], [0, 0]];
+export const SKELD_DESK_SIT_SHIFT: World[] = [[0, 0], [0, 0], [0, 0], [0.09, -0.169], [0, 0], [0, 0]];
 
 /**
  * Each bot's own station by its job (AO, 9 Dec 2026), matched on the agent's

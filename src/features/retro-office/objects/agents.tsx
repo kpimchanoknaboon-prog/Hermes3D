@@ -24,7 +24,7 @@ import * as THREE from "three";
 import { createDefaultAgentAvatarProfile } from "@/lib/avatars/profile";
 import { AGENT_SCALE, WALK_ANIM_SPEED } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
-import { skeldDeskSitShift, skeldDeskStandingAt } from "@/features/retro-office/core/skyStation";
+import { skeldDeskSitPoint, skeldDeskStandingAt } from "@/features/retro-office/core/skyStation";
 import { agentMenuAnchor } from "@/features/retro-office/state/agentMenuAnchor";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import {
@@ -288,9 +288,9 @@ export const AgentModel = memo(function AgentModel({
     if (!agent || !groupRef.current) return;
 
     const [wx, , wz] = toWorld(agent.x, agent.y);
-    const [sitDx, sitDz] =
-      agent.state === "sitting" ? skeldDeskSitShift(agent.x, agent.y) : [0, 0];
-    pos.current.set(wx + sitDx, 0, wz + sitDz);
+    // Seated: on the chair's own cushion, not where the walk stopped.
+    const sitPoint = agent.state === "sitting" ? skeldDeskSitPoint(agent.x, agent.y) : null;
+    pos.current.set(sitPoint ? sitPoint[0] : wx, 0, sitPoint ? sitPoint[1] : wz);
     // 0.15 per frame was tuned on a 240 Hz screen; scale by real time so the
     // body trails its sim position the same way at the 60 fps render cap.
     groupRef.current.position.lerp(pos.current, 1 - Math.pow(0.85, Math.min(delta, 0.1) * 240));
@@ -668,14 +668,9 @@ export const AgentModel = memo(function AgentModel({
       }
     }
 
-    const ambientBubbleVisible =
-      (!suppressSpeechBubble && isError) ||
-      (!isAway &&
-        !suppressSpeechBubble &&
-        !working &&
-        !isError &&
-        agent.state === "standing" &&
-        (agent.frame + blinkSeed * 11) % 320 < 42);
+    // Only a problem still shows a bubble without a reply (the random idle
+    // chatter bubble is gone, AO 10 Dec 2026).
+    const errorBubbleVisible = !suppressSpeechBubble && isError;
     const bumpTalking = (agent.bumpTalkUntil ?? 0) > Date.now();
     // In a huddle the bubbles are close enough to overlap into an unreadable
     // stack, so the rotating talk pulse owns the ambient "..." bubble. The
@@ -707,7 +702,9 @@ export const AgentModel = memo(function AgentModel({
       replyShown;
     cue.walking = walkingNow;
     cue.error = isError;
-    cue.talking = showSpeech || bumpTalking;
+    // Speech only for a real chat reply (AO, 10 Dec 2026): no chatter
+    // bubble when bots pass or stop by each other.
+    cue.talking = showSpeech;
     cue.working = working;
 
     if (speechBubbleRef.current) {
@@ -715,7 +712,7 @@ export const AgentModel = memo(function AgentModel({
         !suppressSpeechBubble &&
         !waitingForTurnInHuddle &&
         !walkingNow &&
-        (replyText ? replyShown : showSpeech || bumpTalking || ambientBubbleVisible);
+        (replyText ? replyShown : showSpeech || errorBubbleVisible);
       speechBubbleRef.current.visible = bubbleVisible;
       if (bubbleVisible) {
         if (showSpeech && speechText?.trim()) {
