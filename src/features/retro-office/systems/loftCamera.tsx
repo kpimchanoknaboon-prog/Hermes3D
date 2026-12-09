@@ -19,7 +19,8 @@ import { SKY_CAMERA_TARGET, SKY_OVERVIEW_ZOOM } from "@/features/retro-office/co
  *  3 Islands    the four cloud-station hills
  *  4 Orbit      a slow turn round the whole scene; any click or key stops it
  * Clicking an agent (or its chip in the top bar) eases the camera onto that
- * agent and keeps it in view as it walks, until the mouse or wheel is used.
+ * agent and keeps it in view as it walks; the wheel zooms the close-up, a
+ * click or drag lets go.
  */
 
 export type LoftShot = "overview" | "work" | "islands" | "right" | "orbit" | "agent" | "place" | "view";
@@ -33,6 +34,8 @@ type Command = {
   /** For "view": the camera position to go back to (world). */
   position?: [number, number, number];
   settled?: boolean;
+  /** For "agent": the side the camera looks from, kept while it follows. */
+  azimuth?: number;
 } | null;
 
 type Shot = { target: [number, number, number]; zoom: number };
@@ -52,18 +55,36 @@ const SHOTS = SKELD_SHOTS;
 /**
  * A clicked agent gets a close-up that follows it (AO, 5 Dec 2026): the
  * camera stands AGENT_DISTANCE from its visor (AGENT_LOOK_Y above its feet;
- * a crewmate is ~0.53 tall), AGENT_PITCH above level and AGENT_SIDE round
- * from straight ahead, so the face shows three-quarter on and turns with it.
+ * a crewmate is ~0.53 tall), AGENT_PITCH above level, from the side the
+ * camera was already on.
  */
 // AO 9 Dec 2026: 2.6 / 0.55 was so close the reply bubble ran off the
 // screen; this far back the whole bubble over the head fits.
 const AGENT_DISTANCE = 4.2;
 const AGENT_LOOK_Y = 0.8;
 const AGENT_PITCH = 0.6;
-const AGENT_SIDE = 0.6;
 /** OrbitControls' usual nearest zoom; the close-up may come nearer. */
 const ORBIT_MIN_DISTANCE = 4;
 const AGENT_MIN_DISTANCE = 2.4;
+/** The farthest the wheel takes the agent close-up. */
+const AGENT_MAX_DISTANCE = 12;
+/**
+ * Smooth wheel zoom (AO, 9 Dec 2026: the zoom jumped in steps and the view
+ * changed too suddenly to follow). Each wheel notch (~100) moves the distance
+ * about 10%, and the camera glides there instead of jumping.
+ */
+const WHEEL_ZOOM_PER_UNIT = 0.001;
+const WHEEL_MAX_STEP = 150;
+const ZOOM_GLIDE = 8;
+/** Camera moves (shots, following) glide at this rate (per second). */
+const SHOT_GLIDE = 1.7;
+/** After the mouse or wheel was used, a reply waits this long before taking the camera. */
+const HANDS_OFF_MS = 8000;
+let agentDistance = AGENT_DISTANCE;
+let zoomGoal: number | null = null;
+let lastUserCameraInput = 0;
+/** True when AO moved the camera herself just now: leave it where it is. */
+export const userIsMovingLoftCamera = () => Date.now() - lastUserCameraInput < HANDS_OFF_MS;
 /** Distance (world) of the camera from a clicked place. */
 const PLACE_DISTANCE = 9;
 /** Orbit speed (radians per second). */
@@ -227,11 +248,16 @@ export function LoftCameraDirector({
     goalPosition: new THREE.Vector3(),
     offset: new THREE.Vector3(),
   });
+  const disabledRef = useRef(disabled);
+  useEffect(() => {
+    disabledRef.current = disabled;
+  }, [disabled]);
 
   useEffect(() => {
     // Using the mouse or wheel on the scene hands the camera back.
     const element = gl.domElement;
     const stop = () => {
+      lastUserCameraInput = Date.now();
       if (
         command &&
         (command.shot === "orbit" ||
@@ -252,15 +278,33 @@ export function LoftCameraDirector({
       }
       if (command?.shot === "orbit") clearShot();
     };
+    const onWheel = (event: WheelEvent) => {
+      if (disabledRef.current) return;
+      event.preventDefault();
+      lastUserCameraInput = Date.now();
+      const unit = event.deltaMode === 1 ? 33 : event.deltaMode === 2 ? 100 : 1;
+      const step = Math.max(-WHEEL_MAX_STEP, Math.min(WHEEL_MAX_STEP, event.deltaY * unit));
+      const factor = Math.exp(step * WHEEL_ZOOM_PER_UNIT);
+      if (command?.shot === "agent") {
+        // Zooming while following changes how close it follows, without letting go.
+        agentDistance = Math.max(AGENT_MIN_DISTANCE, Math.min(AGENT_MAX_DISTANCE, agentDistance * factor));
+        return;
+      }
+      if (command) clearShot();
+      const orbit = orbitRef.current as (OrbitLike & { maxDistance?: number }) | null;
+      if (!orbit) return;
+      const from = zoomGoal ?? camera.position.distanceTo(orbit.target);
+      zoomGoal = Math.max(orbit.minDistance, Math.min(orbit.maxDistance ?? 65, from * factor));
+    };
     element.addEventListener("pointerdown", stop);
-    element.addEventListener("wheel", stop, { passive: true });
+    element.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKey);
     return () => {
       element.removeEventListener("pointerdown", stop);
-      element.removeEventListener("wheel", stop);
+      element.removeEventListener("wheel", onWheel);
       window.removeEventListener("keydown", onKey);
     };
-  }, [gl]);
+  }, [gl, camera, orbitRef]);
 
   useEffect(() => {
     if (disabled) clearShot();
@@ -299,8 +343,20 @@ export function LoftCameraDirector({
       orbit.minDistance =
         nearest < orbit.minDistance ? nearest : Math.min(nearest, Math.max(orbit.minDistance, camera.position.distanceTo(orbit.target)));
     }
+    if (orbit && zoomGoal !== null) {
+      if (current || disabled) {
+        zoomGoal = null;
+      } else {
+        const now = camera.position.distanceTo(orbit.target);
+        const next = now + (zoomGoal - now) * (1 - Math.exp(-Math.min(delta, 0.1) * ZOOM_GLIDE));
+        offset.copy(camera.position).sub(orbit.target).setLength(next);
+        camera.position.copy(orbit.target).add(offset);
+        orbit.update();
+        if (Math.abs(zoomGoal - next) < 0.02) zoomGoal = null;
+      }
+    }
     if (!current || !orbit || disabled) return;
-    const ease = 1 - Math.exp(-Math.min(delta, 0.1) * 2.6);
+    const ease = 1 - Math.exp(-Math.min(delta, 0.1) * SHOT_GLIDE);
     const fov = camera instanceof THREE.PerspectiveCamera ? camera.fov : 42;
 
     if (current.shot === "agent") {
@@ -311,9 +367,15 @@ export function LoftCameraDirector({
       }
       const [x, , z] = toWorld(agent.x, agent.y);
       goalTarget.set(x, getLoftGroundY(agent.x, agent.y) + AGENT_LOOK_Y, z);
-      const around = agent.facing + AGENT_SIDE;
-      const level = Math.cos(AGENT_PITCH) * AGENT_DISTANCE;
-      offset.set(Math.sin(around) * level, Math.sin(AGENT_PITCH) * AGENT_DISTANCE, Math.cos(around) * level);
+      // Look from the side the camera already was on, and keep that side
+      // (AO, 9 Dec 2026): turning with the crewmate as it walked swung the
+      // whole view round every few steps.
+      if (current.azimuth === undefined) {
+        current.azimuth = Math.atan2(camera.position.x - orbit.target.x, camera.position.z - orbit.target.z);
+      }
+      const around = current.azimuth;
+      const level = Math.cos(AGENT_PITCH) * agentDistance;
+      offset.set(Math.sin(around) * level, Math.sin(AGENT_PITCH) * agentDistance, Math.cos(around) * level);
       goalPosition.copy(goalTarget).add(offset);
     } else if (current.shot === "view") {
       if (!current.point || !current.position) {

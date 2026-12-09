@@ -214,6 +214,7 @@ import {
   getLoftFollowedAgentId,
   followLoftAgentFromView,
   returnToSavedLoftView,
+  userIsMovingLoftCamera,
 } from "@/features/retro-office/systems/loftCamera";
 import { ConversationChatterAudio } from "@/features/retro-office/systems/conversationChatterAudio";
 import {
@@ -3224,10 +3225,20 @@ export function RetroOffice3D({
   // (AO, 3 Dec 2026), and back to the overview a few seconds after their
   // bubble goes, unless the camera was moved to something else meanwhile.
   const autoFocusAgentRef = useRef<string | null>(null);
+  const speechAgentIdsRef = useRef<Set<string>>(new Set());
+  speechAgentIdsRef.current = new Set([...speechAgentIds, ...streamingAgentIds]);
   useEffect(() => {
     
     if (activeSpeechAgentId) {
+      // Stay on the one being read until its bubble goes (AO, 9 Dec 2026:
+      // jumping from bot to bot was too sudden), and leave the camera alone
+      // while she is moving it herself.
+      const held = autoFocusAgentRef.current;
+      if (held && held !== activeSpeechAgentId && getLoftFollowedAgentId() === held && speechAgentIdsRef.current.has(held)) {
+        return undefined;
+      }
       if (getLoftFollowedAgentId() !== activeSpeechAgentId) {
+        if (userIsMovingLoftCamera()) return undefined;
         followLoftAgentFromView(activeSpeechAgentId);
       }
       autoFocusAgentRef.current = activeSpeechAgentId;
@@ -6211,7 +6222,7 @@ export function RetroOffice3D({
               enableDamping
               dampingFactor={0.08}
               rotateSpeed={0.6}
-              zoomSpeed={0.8}
+              enableZoom={false}
               panSpeed={0.6}
               minDistance={4}
               maxDistance={65}
