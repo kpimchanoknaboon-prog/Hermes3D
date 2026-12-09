@@ -19,6 +19,7 @@ const { randomUUID } = require("node:crypto");
 
 const { HermesAgentJsonRpcClient, redactUrl } = require("./jsonrpc-client");
 const { createOfficeSpeechSubscriber } = require("./office-speech");
+const { watchClientChats } = require("./client-chats");
 const {
   KANBAN_TASK_ID_PREFIX,
   toHermes3dKanbanTaskRecord,
@@ -322,9 +323,13 @@ function createHermesAgentUpstream(options) {
   officeWork.bus.on("change", onOfficeWork);
   const onOfficeTalk = (change) => emitEvent("office.thinking", change);
   officeTalk.bus.on("change", onOfficeTalk);
+  // Customers waiting for AO's reply in Telegram (Q_AObot), polled read-only.
+  let stopClientChats = null;
   const leaveOfficeWork = () => {
     officeWork.bus.off("change", onOfficeWork);
     officeTalk.bus.off("change", onOfficeTalk);
+    stopClientChats?.();
+    stopClientChats = null;
     for (const runId of activeRuns.keys()) {
       officeRunEnded(runId);
       officeTalkEnded(runId);
@@ -1194,6 +1199,9 @@ function createHermesAgentUpstream(options) {
         }
         for (const agentId of new Set(officeTalk.runs.values())) {
           emitEvent("office.thinking", { agentId, thinking: true });
+        }
+        if (!stopClientChats) {
+          stopClientChats = watchClientChats(({ chats }) => emitEvent("office.clients", { chats }));
         }
       }, (err) =>
         respond(resErr(id, "hermes_agent.connect_failed", errorMessage(err)))

@@ -185,7 +185,11 @@ import {
 } from "@/features/retro-office/objects/agentGlbBodies";
 import { RETIRED_DECOR_TYPES } from "@/features/retro-office/core/officeStyle";
 import { SKELD_ROLE_SEATS } from "@/features/retro-office/core/skeld";
-import { useOfficeThinkingKey, useOfficeWorkingKey } from "@/features/retro-office/state/officeSignals";
+import {
+  useOfficeClientChats,
+  useOfficeThinkingKey,
+  useOfficeWorkingKey,
+} from "@/features/retro-office/state/officeSignals";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
 import {
   buildSkyDeskFurniture,
@@ -3133,9 +3137,18 @@ export function RetroOffice3D({
   // A bot replying from any window with no tool yet thinks where it stands
   // (AO, 10 Dec 2026); a tool makes it work (above).
   const thinkingElsewhereKey = useOfficeThinkingKey();
+  // A customer waiting for AO's reply in Telegram (Q_AObot): admin, who
+  // takes clients' jobs in, goes to its radio console (AO, 10 Dec 2026).
+  const clientChats = useOfficeClientChats();
   const agents = useMemo(() => {
-    if (!workingElsewhereKey && !thinkingElsewhereKey) return officeAgents;
+    if (!workingElsewhereKey && !thinkingElsewhereKey && clientChats.length === 0) return officeAgents;
     const working = new Set(workingElsewhereKey.split("|"));
+    if (clientChats.length > 0) {
+      const admin = officeAgents.find(
+        (agent) => agent.id === "intake" || agent.name.trim().toLowerCase() === "admin",
+      );
+      if (admin) working.add(admin.id);
+    }
     const thinking = new Set(thinkingElsewhereKey.split("|"));
     return officeAgents.map((agent) =>
       working.has(agent.id) && agent.status === "idle"
@@ -3144,7 +3157,7 @@ export function RetroOffice3D({
           ? { ...agent, thinking: true }
           : agent,
     );
-  }, [officeAgents, workingElsewhereKey, thinkingElsewhereKey]);
+  }, [officeAgents, workingElsewhereKey, thinkingElsewhereKey, clientChats]);
   const resolvedCleaningCues = animationState?.cleaningCues ?? cleaningCues;
   const resolvedDanceUntilByAgentId =
     animationState?.danceUntilByAgentId ?? EMPTY_NUMBER_RECORD;
@@ -8008,6 +8021,34 @@ export function RetroOffice3D({
                     งาน {taskListOpen ? "▴" : "▾"}
                   </button>
                 </div>
+                ) : null}
+                {clientChats.length > 0 ? (
+                  // Customers waiting for AO's reply in Telegram (Q_AObot),
+                  // longest wait first; gone once AO replies (AO, 10 Dec 2026).
+                  <div className="mt-1.5 w-[min(320px,80vw)] rounded-md bg-black/55 px-2.5 py-1.5 backdrop-blur-[2px]">
+                    <div className="ship-text text-[14px] font-medium [-webkit-text-stroke:3px_#101216]">
+                      💬 ลูกค้ารอตอบ {clientChats.length}
+                    </div>
+                    {clientChats.slice(0, 3).map((chat) => {
+                      const mins = Math.max(0, Math.floor((Date.now() / 1000 - chat.since) / 60));
+                      const wait =
+                        mins < 60 ? `${mins} นาที` : mins < 48 * 60 ? `${Math.floor(mins / 60)} ชม.` : `${Math.floor(mins / 1440)} วัน`;
+                      return (
+                        <div
+                          key={chat.id}
+                          title={chat.lastMessage}
+                          className="ship-text mt-0.5 truncate text-[13px] text-white/90 [-webkit-text-stroke:2.5px_#101216]"
+                        >
+                          {chat.name} · รอ {wait}
+                        </div>
+                      );
+                    })}
+                    {clientChats.length > 3 ? (
+                      <div className="ship-text mt-0.5 text-[12px] text-white/70 [-webkit-text-stroke:2px_#101216]">
+                        อีก {clientChats.length - 3} แชท
+                      </div>
+                    ) : null}
+                  </div>
                 ) : null}
                 {hasWork && taskListOpen ? (
                   <div className="mt-2 w-[min(320px,80vw)] rounded-md bg-black/55 p-2.5 backdrop-blur-[2px]">

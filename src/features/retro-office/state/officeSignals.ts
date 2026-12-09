@@ -11,6 +11,14 @@ import { useSyncExternalStore } from "react";
 
 export type OfficeTodo = { content: string; status: string };
 export type OfficeNotice = { text: string; level: string; until: number };
+/** A customer waiting for AO's reply in Telegram (bridge "office.clients"). */
+export type OfficeClientChat = {
+  id: string;
+  name: string;
+  since: number;
+  waitingSecs: number;
+  lastMessage: string;
+};
 
 /** A finished checklist stays this long, then goes. */
 const DONE_LINGER_MS = 5000;
@@ -26,6 +34,9 @@ let workingKey = "";
 /** Agents with a run going from any window (bridge "office.thinking"). */
 const thinkingElsewhere = new Set<string>();
 let thinkingKey = "";
+let clientChats: OfficeClientChat[] = [];
+let clientKey = "";
+const NO_CLIENTS: OfficeClientChat[] = [];
 const timers = new Map<string, number>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -54,6 +65,17 @@ type Frame = { event?: string; payload?: unknown };
 /** Feed every gateway event frame here; anything else is ignored. */
 export function handleOfficeSignal(frame: Frame) {
   const payload = (frame.payload ?? {}) as Record<string, unknown>;
+  if (frame.event === "office.clients") {
+    // Re-sent every 30 s: redraw only when the list itself changes.
+    const next = (Array.isArray(payload.chats) ? payload.chats : []) as OfficeClientChat[];
+    const key = next.map((chat) => `${chat.id}:${chat.since}`).join("|");
+    if (key !== clientKey) {
+      clientKey = key;
+      clientChats = next;
+      emit();
+    }
+    return;
+  }
   const agentId = typeof payload.agentId === "string" ? payload.agentId : "";
   if (!agentId) return;
   if (frame.event === "office.todo") {
@@ -119,6 +141,10 @@ export const useOfficeWorkingKey = () => useSyncExternalStore(subscribe, () => w
 
 /** The agents with a run going (talk or work) from any window, "|"-joined. */
 export const useOfficeThinkingKey = () => useSyncExternalStore(subscribe, () => thinkingKey, () => "");
+
+/** Customers waiting for AO's reply in Telegram, longest wait first. */
+export const useOfficeClientChats = () =>
+  useSyncExternalStore(subscribe, () => clientChats, () => NO_CLIENTS);
 
 export const useOfficeNotice = (agentId: string) =>
   useSyncExternalStore(subscribe, () => notices.get(agentId) ?? null, () => null);
