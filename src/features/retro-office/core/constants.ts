@@ -1,4 +1,8 @@
-export const DESK_STICKY_MS = 10_000;
+/**
+ * How long a bot stays at its station after its work ends (AO, 10 Dec 2026):
+ * was 10 s, so it got up the moment it answered, like it only came to reply.
+ */
+export const DESK_STICKY_MS = 180_000;
 export const SNAP_GRID = 10;
 export const STORAGE_KEY = "hermes-office-furniture-v9";
 export const ATM_MIGRATION_KEY = "hermes-office-atm-migration-v1";

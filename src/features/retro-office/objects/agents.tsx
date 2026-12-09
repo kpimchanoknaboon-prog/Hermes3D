@@ -24,6 +24,7 @@ import * as THREE from "three";
 import { createDefaultAgentAvatarProfile } from "@/lib/avatars/profile";
 import { AGENT_SCALE, WALK_ANIM_SPEED } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
+import { skeldDeskSitShift } from "@/features/retro-office/core/skyStation";
 import { agentMenuAnchor } from "@/features/retro-office/state/agentMenuAnchor";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import {
@@ -277,7 +278,9 @@ export const AgentModel = memo(function AgentModel({
     if (!agent || !groupRef.current) return;
 
     const [wx, , wz] = toWorld(agent.x, agent.y);
-    pos.current.set(wx, 0, wz);
+    const [sitDx, sitDz] =
+      agent.state === "sitting" ? skeldDeskSitShift(agent.x, agent.y) : [0, 0];
+    pos.current.set(wx + sitDx, 0, wz + sitDz);
     // 0.15 per frame was tuned on a 240 Hz screen; scale by real time so the
     // body trails its sim position the same way at the 60 fps render cap.
     groupRef.current.position.lerp(pos.current, 1 - Math.pow(0.85, Math.min(delta, 0.1) * 240));

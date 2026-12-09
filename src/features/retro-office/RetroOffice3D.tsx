@@ -1427,7 +1427,7 @@ function useAgentTick(
           (item) => item.type === "phone_booth",
         ) ?? null;
 
-      if (agent.status === "working" && !explicitDeskHold && deskPos)
+      if ((agent.status === "working" || explicitDeskHold) && deskPos)
         stickyUntilRef.current.set(agent.id, now + DESK_STICKY_MS);
       const stickyUntil = stickyUntilRef.current.get(agent.id) ?? 0;
       const effectiveStatus: OfficeAgent["status"] =
@@ -3427,7 +3427,10 @@ export function RetroOffice3D({
         samples: [...conversationSamplesRef.current.values()],
         agentNamesById: conversationAgentNamesById,
         nowMs: now,
-        suppressed: suppressSceneSpeechBubbles,
+        // Off (AO, 10 Dec 2026): a reply naming another bot pulled the
+        // speaker off its chair to run to that bot, which read as the bot
+        // walking out on the chat. Real hand-offs gather at the briefing.
+        suppressed: true,
       });
       const known = conversationKnownGroupsRef.current;
       if (suppressSceneSpeechBubbles) known.clear();
@@ -3893,11 +3896,10 @@ export function RetroOffice3D({
           acc[agent.id] = {
             isError:
               renderAgent?.status === "error" || agent.status === "error",
-            working:
-              renderAgent?.state === "sitting" ||
-              renderAgent?.state === "dancing" ||
-              renderAgent?.status === "working" ||
-              agent.status === "working",
+            // Real work only (AO, 10 Dec 2026): a bot sitting at its station
+            // waiting for AO's next message, or staying on after its work, is
+            // not working.
+            working: agent.status === "working",
           };
           return acc;
         },

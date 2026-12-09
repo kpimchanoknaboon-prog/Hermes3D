@@ -2936,6 +2936,10 @@ export function OfficeScreen({
       deskHoldByAgentId: {
         ...base.deskHoldByAgentId,
         ...skillTriggerHoldMaps.deskHoldByAgentId,
+        // The bot AO is chatting with stays at its station while the chat is
+        // open, between replies too, as someone at work waits for the next
+        // message (AO, 10 Dec 2026).
+        ...(chatOpen && selectedChatAgentId ? { [selectedChatAgentId]: true } : {}),
       },
       githubHoldByAgentId: {
         ...base.githubHoldByAgentId,
@@ -2960,6 +2964,8 @@ export function OfficeScreen({
     };
   }, [
     animationNowMs,
+    chatOpen,
+    selectedChatAgentId,
     danceUntilByAgentId,
     marketplaceGymHoldByAgentId,
     officeTriggerState,
@@ -3986,7 +3992,11 @@ export function OfficeScreen({
     >();
     const nextOfficeAgents = state.agents.map((agent) => {
       const latchedWorking = (workingUntilByAgentId[agent.agentId] ?? 0) > now;
-      const deskHeld = Boolean(deskHoldByAgentId[agent.agentId]);
+      // Waiting at its station for AO's next chat message is not work: no
+      // "working" status, so no running there and no count in the team bar.
+      const deskHeld =
+        Boolean(deskHoldByAgentId[agent.agentId]) &&
+        !(chatOpen && selectedChatAgentId === agent.agentId);
       const gymHeld = Boolean(gymHoldByAgentId[agent.agentId]);
       const phoneBoothHeld = Boolean(phoneBoothHoldByAgentId[agent.agentId]);
       const qaHeld = Boolean(qaHoldByAgentId[agent.agentId]);
@@ -4057,12 +4067,14 @@ export function OfficeScreen({
     officeAgentsRef.current = nextOfficeAgents;
     return nextOfficeAgents;
   }, [
+    chatOpen,
     clockTick,
     deskHoldByAgentId,
     gymHoldByAgentId,
     phoneBoothHoldByAgentId,
     qaHoldByAgentId,
     smsBoothHoldByAgentId,
+    selectedChatAgentId,
     state.agents,
     workingUntilByAgentId,
   ]);
