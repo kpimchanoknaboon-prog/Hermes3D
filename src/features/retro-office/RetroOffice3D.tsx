@@ -3475,15 +3475,18 @@ export function RetroOffice3D({
     () => ({ pos: CAM_POS, target: cameraTarget, zoom: cameraZoom }),
     [CAM_POS, cameraTarget, cameraZoom]
   );
+  // Changing this key throws the whole WebGL canvas away and builds a new
+  // one. It used to include the gateway status and agent count, so every
+  // reconnect or agent change made a new GPU context; the PC froze with dwm
+  // out of memory while the office was open (AO, 9 Dec 2026). Agents and
+  // status update inside the scene without a remount.
   const canvasResetKey = useMemo(
     () =>
       [
         remoteOfficeEnabled ? "remote" : "local",
-        gatewayStatus ?? "unknown",
-        String(agents.length),
         String(officeCenterSignal),
       ].join(":"),
-    [agents.length, gatewayStatus, officeCenterSignal, remoteOfficeEnabled],
+    [officeCenterSignal, remoteOfficeEnabled],
   );
   // New Idea 7: heatmap mode.
   const [heatmapMode, setHeatmapMode] = useState(false);
@@ -6243,7 +6246,8 @@ export function RetroOffice3D({
           >
             {/* Ensure camera looks at the active office target after mount. */}
             <CameraRig target={cameraTarget} />
-            <FrameRateCap fps={60} tick={tick} />
+            {/* 30 fps: drawing only; the agent sim still ticks 240/s (AO, 9 Dec 2026: PC freezes). */}
+            <FrameRateCap fps={30} tick={tick} />
             <AdaptiveDprController maxDpr={graphicsQualityConfig.maxDpr} />
 
             {/* Orbit / pan / zoom controls — disabled while follow cam is active or while editing furniture. */}
