@@ -55,13 +55,15 @@ const SHOTS = SKELD_SHOTS;
  * a crewmate is ~0.53 tall), AGENT_PITCH above level and AGENT_SIDE round
  * from straight ahead, so the face shows three-quarter on and turns with it.
  */
-const AGENT_DISTANCE = 2.6;
-const AGENT_LOOK_Y = 0.55;
+// AO 9 Dec 2026: 2.6 / 0.55 was so close the reply bubble ran off the
+// screen; this far back the whole bubble over the head fits.
+const AGENT_DISTANCE = 4.2;
+const AGENT_LOOK_Y = 0.8;
 const AGENT_PITCH = 0.6;
 const AGENT_SIDE = 0.6;
 /** OrbitControls' usual nearest zoom; the close-up may come nearer. */
 const ORBIT_MIN_DISTANCE = 4;
-const AGENT_MIN_DISTANCE = 1.2;
+const AGENT_MIN_DISTANCE = 2.4;
 /** Distance (world) of the camera from a clicked place. */
 const PLACE_DISTANCE = 9;
 /** Orbit speed (radians per second). */
