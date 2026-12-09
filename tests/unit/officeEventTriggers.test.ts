@@ -311,7 +311,28 @@ describe("office event triggers", () => {
 
     expect(animationState.streamingByAgentId["agent-1"]).toBe(true);
     expect(animationState.thinkingByAgentId["agent-1"]).toBe(true);
-    expect(animationState.workingUntilByAgentId["agent-1"]).toBeGreaterThan(10_000);
+    // Talk is not work (AO, 10 Dec 2026): a reply and its reasoning latch no
+    // "working"; the first tool does.
+    expect(animationState.workingUntilByAgentId["agent-1"]).toBeUndefined();
+    const afterTool = reduceOfficeAnimationTriggerEvent({
+      state: afterReasoning,
+      agents,
+      nowMs: 10_200,
+      event: {
+        type: "event",
+        event: "agent",
+        payload: {
+          runId: "run-1",
+          sessionKey: "agent:agent-1:web",
+          stream: "tool",
+          data: { phase: "start", name: "terminal" },
+        },
+      },
+    });
+    expect(
+      buildOfficeAnimationState({ state: afterTool, agents, nowMs: 10_250 })
+        .workingUntilByAgentId["agent-1"],
+    ).toBeGreaterThan(10_200);
   });
 
   it("suppresses desk holds while a gym command is active", () => {

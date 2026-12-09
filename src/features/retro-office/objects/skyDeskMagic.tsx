@@ -187,7 +187,9 @@ export function SkyDeskMagic({
       let occupied = false;
       if (agents) {
         for (const agent of agents.values()) {
-          if (agent.state !== "sitting") continue;
+          // Seated, or working standing at a console (Comms).
+          if (agent.state !== "sitting" && !(agent.state === "standing" && agent.status === "working"))
+            continue;
           const [wx, , wz] = toWorld(agent.x, agent.y);
           if (Math.hypot(wx - desk.seat[0], wz - desk.seat[1]) < SEAT_RADIUS) {
             occupied = true;

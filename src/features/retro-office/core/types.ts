@@ -6,6 +6,11 @@ export type OfficeAgent = {
   name: string;
   subtitle?: string | null;
   status: "working" | "idle" | "error";
+  /**
+   * Replying or waiting in a chat, no tool used yet (AO, 10 Dec 2026): the
+   * bot stops where it is and thinks; only real work takes it to its station.
+   */
+  thinking?: boolean;
   color: string;
   item: string;
   avatarProfile?: AgentAvatarProfile | null;

@@ -294,6 +294,8 @@ export function AgentGlbBody({
   // Work bounce (Skeld): a little hop and nod while busy at a place.
   const workAmount = useRef(0);
   const seatAmount = useRef(0);
+  const consoleLean = useRef(0);
+  const thinkTilt = useRef(0);
   useFrame(({ clock }, delta) => {
     if (!getWorking && !spec.seatLift) return;
     const target = getWorking?.() ? 1 : 0;
@@ -306,7 +308,19 @@ export function AgentGlbBody({
       baseY +
       (spec.seatLift ?? 0) * seatAmount.current +
       Math.abs(Math.sin(t * 4.2)) * 0.022 * amount * spec.height;
-    fitted.rotation.x = Math.sin(t * 2.1) * 0.09 * amount;
+    // At a console (standing work): lean in to the screen, as if pressing
+    // its keys; the crewmate has no arms to reach with.
+    consoleLean.current +=
+      ((getState() === "console" ? 1 : 0) - consoleLean.current) * Math.min(1, delta * 3);
+    // Thinking before a reply: head tipped to one side, looking up a little,
+    // swaying slowly, as someone weighing an answer (AO, 10 Dec 2026).
+    thinkTilt.current +=
+      ((getState() === "thinking" ? 1 : 0) - thinkTilt.current) * Math.min(1, delta * 3);
+    fitted.rotation.x =
+      Math.sin(t * 2.1) * 0.09 * amount +
+      consoleLean.current * (0.2 + Math.sin(t * 6.5) * 0.025) -
+      thinkTilt.current * 0.08;
+    fitted.rotation.z = thinkTilt.current * (0.14 + Math.sin(t * 1.3) * 0.04);
   });
 
   // Face: random blinks + mouth moving while speaking. Registered after the

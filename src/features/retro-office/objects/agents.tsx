@@ -24,7 +24,7 @@ import * as THREE from "three";
 import { createDefaultAgentAvatarProfile } from "@/lib/avatars/profile";
 import { AGENT_SCALE, WALK_ANIM_SPEED } from "@/features/retro-office/core/constants";
 import { toWorld } from "@/features/retro-office/core/geometry";
-import { skeldDeskSitShift } from "@/features/retro-office/core/skyStation";
+import { skeldDeskSitShift, skeldDeskStandingAt } from "@/features/retro-office/core/skyStation";
 import { agentMenuAnchor } from "@/features/retro-office/state/agentMenuAnchor";
 import { getLoftGroundY } from "@/features/retro-office/core/loftIsland";
 import {
@@ -247,6 +247,16 @@ export const AgentModel = memo(function AgentModel({
     const agent =
       agentLookupRef?.current?.get(agentId) ??
       agentsRef.current?.find((candidate) => candidate.id === agentId);
+    // Working standing at a console (no chair there): "console", so the
+    // crewmate leans in to its screen (AO, 10 Dec 2026).
+    if (
+      agent?.state === "standing" &&
+      agent.status === "working" &&
+      skeldDeskStandingAt(agent.x, agent.y)
+    )
+      return "console";
+    // Thinking over a chat reply, standing where it stopped (AO, 10 Dec 2026).
+    if (agent?.state === "standing" && (agent as { thinking?: boolean }).thinking) return "thinking";
     return agent?.state;
   }, [agentId, agentLookupRef, agentsRef]);
   const getAgent = useCallback(

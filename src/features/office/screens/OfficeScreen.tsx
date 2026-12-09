@@ -931,6 +931,7 @@ export function OfficeScreen({
         phoneBoothHeld: boolean;
         qaHeld: boolean;
         smsBoothHeld: boolean;
+        thinking: boolean;
       }
     >
   >(new Map());
@@ -2936,10 +2937,6 @@ export function OfficeScreen({
       deskHoldByAgentId: {
         ...base.deskHoldByAgentId,
         ...skillTriggerHoldMaps.deskHoldByAgentId,
-        // The bot AO is chatting with stays at its station while the chat is
-        // open, between replies too, as someone at work waits for the next
-        // message (AO, 10 Dec 2026).
-        ...(chatOpen && selectedChatAgentId ? { [selectedChatAgentId]: true } : {}),
       },
       githubHoldByAgentId: {
         ...base.githubHoldByAgentId,
@@ -3988,24 +3985,33 @@ export function OfficeScreen({
         phoneBoothHeld: boolean;
         qaHeld: boolean;
         smsBoothHeld: boolean;
+        thinking: boolean;
       }
     >();
     const nextOfficeAgents = state.agents.map((agent) => {
       const latchedWorking = (workingUntilByAgentId[agent.agentId] ?? 0) > now;
-      // Waiting at its station for AO's next chat message is not work: no
-      // "working" status, so no running there and no count in the team bar.
-      const deskHeld =
-        Boolean(deskHoldByAgentId[agent.agentId]) &&
-        !(chatOpen && selectedChatAgentId === agent.agentId);
+      const deskHeld = Boolean(deskHoldByAgentId[agent.agentId]);
       const gymHeld = Boolean(gymHoldByAgentId[agent.agentId]);
       const phoneBoothHeld = Boolean(phoneBoothHoldByAgentId[agent.agentId]);
       const qaHeld = Boolean(qaHoldByAgentId[agent.agentId]);
       const smsBoothHeld = Boolean(smsBoothHoldByAgentId[agent.agentId]);
+      // Talk is not work (AO, 10 Dec 2026): a bot replying with no tool yet,
+      // or whose chat AO has open, stops where it is and thinks. Work (a
+      // tool, latched above, or "office.activity" from the bridge) is what
+      // sends it to its station.
+      const thinking =
+        agent.status !== "error" &&
+        !latchedWorking &&
+        !(deskHeld || gymHeld || qaHeld || phoneBoothHeld || smsBoothHeld) &&
+        (agent.status === "running" ||
+          Boolean(agent.runId) ||
+          (chatOpen && selectedChatAgentId === agent.agentId));
       const cached = officeAgentCacheRef.current.get(agent.agentId);
       if (
         cached &&
         cached.agent === agent &&
         cached.latchedWorking === latchedWorking &&
+        cached.thinking === thinking &&
         cached.deskHeld === deskHeld &&
         cached.gymHeld === gymHeld &&
         cached.phoneBoothHeld === phoneBoothHeld &&
@@ -4039,8 +4045,12 @@ export function OfficeScreen({
                       ? `gym-hold-${agent.agentId}`
                       : `desk-hold-${agent.agentId}`),
               }
-            : agent;
-      const officeAgent = mapAgentToOffice(effectiveAgent);
+            : thinking
+              ? { ...agent, status: "idle", runId: null }
+              : agent;
+      const officeAgent: OfficeAgent = thinking
+        ? { ...mapAgentToOffice(effectiveAgent), thinking: true }
+        : mapAgentToOffice(effectiveAgent);
       nextCache.set(agent.agentId, {
         agent,
         deskHeld,
@@ -4050,6 +4060,7 @@ export function OfficeScreen({
         phoneBoothHeld,
         qaHeld,
         smsBoothHeld,
+        thinking,
       });
       return officeAgent;
     });

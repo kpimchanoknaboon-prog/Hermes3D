@@ -23,6 +23,9 @@ const helpersByAgent = new Map<string, number>();
 /** Agents at work on a job sent from another window (bridge "office.activity"). */
 const workingElsewhere = new Set<string>();
 let workingKey = "";
+/** Agents with a run going from any window (bridge "office.thinking"). */
+const thinkingElsewhere = new Set<string>();
+let thinkingKey = "";
 const timers = new Map<string, number>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -79,6 +82,11 @@ export function handleOfficeSignal(frame: Frame) {
     else workingElsewhere.delete(agentId);
     workingKey = [...workingElsewhere].sort().join("|");
     emit();
+  } else if (frame.event === "office.thinking") {
+    if (payload.thinking === true) thinkingElsewhere.add(agentId);
+    else thinkingElsewhere.delete(agentId);
+    thinkingKey = [...thinkingElsewhere].sort().join("|");
+    emit();
   } else if (frame.event === "office.notice") {
     const ttl = typeof payload.ttlMs === "number" ? payload.ttlMs : 8000;
     notices.set(agentId, {
@@ -108,6 +116,9 @@ export const useOfficeHelpers = (agentId: string) =>
 
 /** The agents at work from any window, "|"-joined (a stable string). */
 export const useOfficeWorkingKey = () => useSyncExternalStore(subscribe, () => workingKey, () => "");
+
+/** The agents with a run going (talk or work) from any window, "|"-joined. */
+export const useOfficeThinkingKey = () => useSyncExternalStore(subscribe, () => thinkingKey, () => "");
 
 export const useOfficeNotice = (agentId: string) =>
   useSyncExternalStore(subscribe, () => notices.get(agentId) ?? null, () => null);

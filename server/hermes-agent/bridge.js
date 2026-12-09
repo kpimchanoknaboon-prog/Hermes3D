@@ -51,6 +51,24 @@ const officeRunEnded = (runId) => {
   if (!officeAgentWorking(agentId)) officeWork.bus.emit("change", { agentId, working: false });
 };
 
+// Every run from any window, work or talk (AO, 10 Dec 2026): a bot with a
+// run but no tool yet is thinking over its reply ("office.thinking"), so the
+// office stops it where it is instead of letting it roam.
+const officeTalk = { runs: new Map(), bus: new EventEmitter() };
+officeTalk.bus.setMaxListeners(0);
+const officeAgentTalking = (agentId) => [...officeTalk.runs.values()].includes(agentId);
+const officeTalkStarted = (runId, agentId) => {
+  const was = officeAgentTalking(agentId);
+  officeTalk.runs.set(runId, agentId);
+  if (!was) officeTalk.bus.emit("change", { agentId, thinking: true });
+};
+const officeTalkEnded = (runId) => {
+  const agentId = officeTalk.runs.get(runId);
+  if (agentId === undefined) return;
+  officeTalk.runs.delete(runId);
+  if (!officeAgentTalking(agentId)) officeTalk.bus.emit("change", { agentId, thinking: false });
+};
+
 const CONNECTING = 0;
 const OPEN = 1;
 const CLOSED = 3;
@@ -288,20 +306,29 @@ function createHermesAgentUpstream(options) {
   /** runId -> { sessionKey, runtimeId, buffer, aborted }; also told to officeWork. */
   const activeRuns = new (class extends Map {
     set(runId, run) {
+      // Not work yet: a chat reply is thinking, not work. The run counts as
+      // work from its first tool (tool.start below) (AO, 10 Dec 2026).
       super.set(runId, run);
-      officeRunStarted(runId, parseSessionKey(run?.sessionKey).agentId);
+      officeTalkStarted(runId, parseSessionKey(run?.sessionKey).agentId);
       return this;
     }
     delete(runId) {
       officeRunEnded(runId);
+      officeTalkEnded(runId);
       return super.delete(runId);
     }
   })();
   const onOfficeWork = (change) => emitEvent("office.activity", change);
   officeWork.bus.on("change", onOfficeWork);
+  const onOfficeTalk = (change) => emitEvent("office.thinking", change);
+  officeTalk.bus.on("change", onOfficeTalk);
   const leaveOfficeWork = () => {
     officeWork.bus.off("change", onOfficeWork);
-    for (const runId of activeRuns.keys()) officeRunEnded(runId);
+    officeTalk.bus.off("change", onOfficeTalk);
+    for (const runId of activeRuns.keys()) {
+      officeRunEnded(runId);
+      officeTalkEnded(runId);
+    }
   };
   // Office signals: tokens per reply, and helpers (subagents) at work.
   const usageTotalBySession = new Map();
@@ -555,6 +582,9 @@ function createHermesAgentUpstream(options) {
       }
 
       case "tool.start":
+        // Real work starts with the first tool: the office sends the bot to
+        // its station only then (AO, 10 Dec 2026).
+        if (run) officeRunStarted(runId, parseSessionKey(sessionKey).agentId);
         if (asString(payload?.name) === "delegate_task") {
           syncDelegationsBySession.set(sessionKey, (syncDelegationsBySession.get(sessionKey) ?? 0) + 1);
           emitHelpers(sessionKey);
@@ -1161,6 +1191,9 @@ function createHermesAgentUpstream(options) {
         // Who is already working, for a window that opens mid-job.
         for (const agentId of new Set(officeWork.runs.values())) {
           emitEvent("office.activity", { agentId, working: true });
+        }
+        for (const agentId of new Set(officeTalk.runs.values())) {
+          emitEvent("office.thinking", { agentId, thinking: true });
         }
       }, (err) =>
         respond(resErr(id, "hermes_agent.connect_failed", errorMessage(err)))

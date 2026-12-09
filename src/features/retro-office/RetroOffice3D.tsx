@@ -185,7 +185,7 @@ import {
 } from "@/features/retro-office/objects/agentGlbBodies";
 import { RETIRED_DECOR_TYPES } from "@/features/retro-office/core/officeStyle";
 import { SKELD_ROLE_SEATS } from "@/features/retro-office/core/skeld";
-import { useOfficeWorkingKey } from "@/features/retro-office/state/officeSignals";
+import { useOfficeThinkingKey, useOfficeWorkingKey } from "@/features/retro-office/state/officeSignals";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
 import {
   buildSkyDeskFurniture,
@@ -1848,6 +1848,16 @@ function useAgentTick(
           ns.targetY = existing.y;
           ns.path = [];
           ns.state = "standing";
+        } else if ((agent as OfficeAgent).thinking && effectiveStatus === "idle") {
+          // Talking, not working (AO, 10 Dec 2026): stop where it is and
+          // think; no walk to a computer for a question or a chat. Already
+          // at its station (just finished work), it stays put there.
+          ns.interactionTarget =
+            existing.interactionTarget === "desk" ? "desk" : undefined;
+          ns.targetX = existing.x;
+          ns.targetY = existing.y;
+          ns.path = [];
+          if (existing.state === "walking") ns.state = "standing";
         } else if (effectiveStatus === "error") {
           ns.pingPongUntil = undefined;
           ns.pingPongTargetX = undefined;
@@ -2015,7 +2025,7 @@ function useAgentTick(
             ns.targetY = existing.y;
             ns.path = [];
             ns.state = "standing";
-          } else if (existing.status === "working") {
+          } else if (existing.status === "working" && !(agent as OfficeAgent).thinking) {
             ns.interactionTarget = undefined;
             ns.smsBoothStage = undefined;
             ns.phoneBoothStage = undefined;
@@ -2650,6 +2660,9 @@ function useAgentTick(
             }
           } else if (agent.status === "error") {
             ns = "standing";
+          } else if ((agent as OfficeAgent).thinking) {
+            // Thinking over a chat reply: stays still, no roaming.
+            ns = agent.state === "sitting" ? "sitting" : "standing";
           } else {
             // New Idea 9: away state — if idle for > AWAY_THRESHOLD_MS, send to nearest couch.
             const lastSeen = lastSeenByAgentId[agent.id] ?? 0;
@@ -3117,13 +3130,21 @@ export function RetroOffice3D({
   // A bot at work on a job sent from another window (Claude's ao_team.cjs)
   // counts as working too, so it walks to its station (AO, 9 Dec 2026).
   const workingElsewhereKey = useOfficeWorkingKey();
+  // A bot replying from any window with no tool yet thinks where it stands
+  // (AO, 10 Dec 2026); a tool makes it work (above).
+  const thinkingElsewhereKey = useOfficeThinkingKey();
   const agents = useMemo(() => {
-    if (!workingElsewhereKey) return officeAgents;
+    if (!workingElsewhereKey && !thinkingElsewhereKey) return officeAgents;
     const working = new Set(workingElsewhereKey.split("|"));
+    const thinking = new Set(thinkingElsewhereKey.split("|"));
     return officeAgents.map((agent) =>
-      working.has(agent.id) && agent.status === "idle" ? { ...agent, status: "working" as const } : agent,
+      working.has(agent.id) && agent.status === "idle"
+        ? { ...agent, status: "working" as const, thinking: false }
+        : thinking.has(agent.id) && agent.status === "idle" && !agent.thinking
+          ? { ...agent, thinking: true }
+          : agent,
     );
-  }, [officeAgents, workingElsewhereKey]);
+  }, [officeAgents, workingElsewhereKey, thinkingElsewhereKey]);
   const resolvedCleaningCues = animationState?.cleaningCues ?? cleaningCues;
   const resolvedDanceUntilByAgentId =
     animationState?.danceUntilByAgentId ?? EMPTY_NUMBER_RECORD;

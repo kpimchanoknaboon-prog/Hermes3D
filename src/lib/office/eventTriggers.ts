@@ -948,16 +948,8 @@ export const reduceOfficeAnimationTriggerEvent = (params: {
     const thinkingText =
       extractThinking(payload.message ?? payload)?.trim() ?? "";
     const role = resolveChatPayloadRole(payload);
-    if (payload.runId) {
-      next = {
-        ...next,
-        workingUntilByAgentId: recordWorkingActivity(
-          next.workingUntilByAgentId,
-          agentId,
-          nowMs,
-        ),
-      };
-    }
+    // A chat reply alone is talk, not work (AO, 10 Dec 2026): only tool
+    // events (below) latch "working".
     if (isUserLikeChatRole(role, payload.state) && messageText) {
       next = applyUserMessageTriggers({
         state: next,
@@ -993,7 +985,7 @@ export const reduceOfficeAnimationTriggerEvent = (params: {
       payload?.sessionKey,
     );
     if (!payload || !agentId) return next;
-    if (payload.runId) {
+    if (payload.runId && payload.stream === "tool") {
       next = {
         ...next,
         workingUntilByAgentId: recordWorkingActivity(

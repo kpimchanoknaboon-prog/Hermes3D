@@ -207,8 +207,12 @@ export const SKY_MEETING_SEATS: FacingPoint[] = [0, 1, 2, 3, 4, 5].map((index) =
   return stand(at, STANDUP_CENTRE);
 });
 
-/** Outside the benches round the blue table: everyone stands, not sits. */
-const BRIEFING_RADIUS = 1.15;
+/**
+ * Close round the blue table, just outside its low benches (table top 0.6,
+ * benches 0.7-0.8, measured from skeld.glb): a tight ring like crewmates at
+ * the emergency button (AO, 10 Dec 2026; was 1.15, too far out).
+ */
+const BRIEFING_RADIUS = 0.88;
 /**
  * A briefing (AO, 9 Dec 2026): those present stand evenly round the blue
  * round table, facing its middle. The first (Claude, giving the job) stands
