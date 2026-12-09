@@ -3428,11 +3428,11 @@ export function RetroOffice3D({
     () =>
       [
         remoteOfficeEnabled ? "remote" : "local",
-        gatewayStatus ?? "unknown",
-        String(agents.length),
         String(officeCenterSignal),
       ].join(":"),
-    [agents.length, gatewayStatus, officeCenterSignal, remoteOfficeEnabled],
+    // Not gatewayStatus / agents.length: each change threw the WebGL canvas
+    // away and built a new GPU context (AO, 9 Dec 2026: PC froze).
+    [officeCenterSignal, remoteOfficeEnabled],
   );
   // New Idea 7: heatmap mode.
   const [heatmapMode, setHeatmapMode] = useState(false);
