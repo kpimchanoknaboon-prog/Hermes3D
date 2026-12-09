@@ -79,6 +79,21 @@ export function skeldDeskFacing(canvasX: number, canvasY: number): number | null
   return best < 0 ? null : (SKY_DESK_YAW[best] ?? 0);
 }
 
+/** The Skeld: true when the station at canvas (x, y) has a chair to sit on. */
+export function skeldDeskSits(canvasX: number, canvasY: number): boolean {
+  let best = -1;
+  let bestDistance = 20;
+  SKY_DESK_SEATS.forEach(([seatX, seatZ], index) => {
+    const seat = toCanvas(seatX, seatZ);
+    const distance = Math.hypot(seat.x - canvasX, seat.y - canvasY);
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = index;
+    }
+  });
+  return best >= 0 && !AU.SKELD_DESK_STANDING[best];
+}
+
 /**
  * The desks the agents' logic sees in Sky Station (drawn by the model, not
  * by the office renderer). Reuses the saved layout's desk ids so the desk

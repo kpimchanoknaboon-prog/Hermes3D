@@ -183,11 +183,14 @@ import {
   resolveAgentGlbBody,
 } from "@/features/retro-office/objects/agentGlbBodies";
 import { RETIRED_DECOR_TYPES } from "@/features/retro-office/core/officeStyle";
+import { SKELD_ROLE_SEATS } from "@/features/retro-office/core/skeld";
+import { useOfficeWorkingKey } from "@/features/retro-office/state/officeSignals";
 import { setSkyMode, useSkyMode } from "@/features/retro-office/core/skyMode";
 import {
   buildSkyDeskFurniture,
   pickSkyLandmarkPoint,
   skeldDeskFacing,
+  skeldDeskSits,
   SKY_CAMERA_TARGET,
   SKY_OVERVIEW_ZOOM,
 } from "@/features/retro-office/core/skyStation";
@@ -325,7 +328,7 @@ const HUD_ICON = "shrink-0 text-white/55";
 const HUD_PILL =
   "flex h-8 items-center rounded-lg border border-white/10 bg-[#15171b]/85 px-3 text-[12px] text-white/80 backdrop-blur-sm hover:text-white";
 // Names of the Skeld's computers, in SKELD_DESK_SEATS order.
-const SKELD_COMPUTER_NAMES = ["Admin จอซ้าย", "Admin จอกลาง", "Admin จอขวา", "Navigation", "Security"];
+const SKELD_COMPUTER_NAMES = ["Admin จอซ้าย", "Admin จอกลาง", "Admin จอขวา", "Navigation", "Security", "Comms"];
 function HudSwitch({ on }: { on: boolean }) {
   return (
     <span
@@ -1020,6 +1023,10 @@ function FixedDpr({ maxDpr = 1 }: { maxDpr?: number }) {
 // AGENT TICK HOOK — pure-ref, zero React re-renders per frame
 // ============================================================
 
+/** A briefing at the meeting table: how long both stand there, and the most it can take. */
+const BRIEFING_STAY_MS = 6000;
+const BRIEFING_MAX_MS = 60000;
+
 // `useAgentTick()` is the scene-side consumer of derived office state. Upstream modules decide
 // which room an agent should prefer; this hook turns those holds plus authored furniture into
 // concrete targets, paths, and per-frame actor motion.
@@ -1116,10 +1123,44 @@ function useAgentTick(
   const standupActive =
     standupMeeting?.phase === "gathering" ||
     standupMeeting?.phase === "in_progress";
+  // Briefings (AO, 9 Dec 2026): when Claude hands a bot a job, the bot and
+  // Claude meet at the emergency-button table first; the bot then goes to
+  // its own station. Spotted as a bot starting work while Claude is working
+  // (Claude only works while it runs one of AO's requests).
+  const [briefingIds, setBriefingIds] = useState<string[]>([]);
+  const briefingRef = useRef(new Map<string, { startedAt: number; arrivedAt?: number }>());
+  const previousStatusRef = useRef(new Map<string, string>());
+  const claudeId =
+    agents.find((agent) => agent.id.toLowerCase() === "claude" || agent.name.trim().toLowerCase() === "claude")?.id ??
+    null;
+  const publishBriefing = useCallback(() => {
+    const ids = [...briefingRef.current.keys()];
+    const list = ids.length > 0 && claudeId ? [claudeId, ...ids] : ids;
+    setBriefingIds((previous) => (previous.join("|") === list.join("|") ? previous : list));
+  }, [claudeId]);
+  useEffect(() => {
+    const previous = previousStatusRef.current;
+    const claudeWorking = Boolean(claudeId && agents.find((agent) => agent.id === claudeId)?.status === "working");
+    const now = Date.now();
+    let changed = false;
+    for (const agent of agents) {
+      // Bots can carry a role too (their job title): only janitors are skipped.
+      if ("role" in agent && agent.role === "janitor") continue;
+      const before = previous.get(agent.id);
+      previous.set(agent.id, agent.status);
+      if (agent.id === claudeId || !claudeWorking) continue;
+      if (agent.status === "working" && before !== undefined && before !== "working" && !briefingRef.current.has(agent.id)) {
+        briefingRef.current.set(agent.id, { startedAt: now });
+        changed = true;
+      }
+    }
+    // Not cancelled on re-run: the next run would not see the change again.
+    if (changed) window.setTimeout(publishBriefing, 0);
+  }, [agents, claudeId, publishBriefing]);
   const meetingParticipants = useMemo(
     () =>
-      new Set(standupActive ? (standupMeeting?.participantOrder ?? []) : []),
-    [standupActive, standupMeeting?.participantOrder],
+      new Set(standupActive ? (standupMeeting?.participantOrder ?? []) : briefingIds),
+    [standupActive, standupMeeting?.participantOrder, briefingIds],
   );
 
   // Conversation huddles: each group gets its circle laid out once (keyed by
@@ -1144,15 +1185,45 @@ function useAgentTick(
   const placedConversationGroupIdsRef = useRef<Set<string>>(new Set());
   const resolveMeetingTarget = useCallback(
     (agentId: string) => {
-      const participantOrder = standupMeeting?.participantOrder ?? [];
+      const participantOrder = standupActive ? (standupMeeting?.participantOrder ?? []) : briefingIds;
       const targetIndex = participantOrder.indexOf(agentId);
       const seats = meetingSeatLocations;
       const fallbackSeat = seats[0] ?? { x: 145, y: 118, facing: Math.PI };
       if (targetIndex < 0) return fallbackSeat;
       return seats[targetIndex] ?? fallbackSeat;
     },
-    [meetingSeatLocations, standupMeeting?.participantOrder],
+    [meetingSeatLocations, standupActive, standupMeeting?.participantOrder, briefingIds],
   );
+  // Each second: a bot leaves the table once it and Claude have both stood
+  // there BRIEFING_STAY_MS (or after BRIEFING_MAX_MS whatever happens);
+  // Claude goes back to Navigation when the last one leaves.
+  useEffect(() => {
+    if (briefingIds.length === 0) return undefined;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      const near = (agentId: string | null) => {
+        if (!agentId) return true;
+        const agent = renderAgentLookupRef.current.get(agentId);
+        if (!agent) return true;
+        const seat = resolveMeetingTarget(agentId);
+        return Math.hypot(agent.x - seat.x, agent.y - seat.y) < 30;
+      };
+      const claudeThere = near(claudeId);
+      let changed = false;
+      for (const [agentId, entry] of briefingRef.current) {
+        if (entry.arrivedAt === undefined && claudeThere && near(agentId)) entry.arrivedAt = now;
+        if (
+          now - entry.startedAt > BRIEFING_MAX_MS ||
+          (entry.arrivedAt !== undefined && now - entry.arrivedAt > BRIEFING_STAY_MS)
+        ) {
+          briefingRef.current.delete(agentId);
+          changed = true;
+        }
+      }
+      if (changed) publishBriefing();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [briefingIds, claudeId, publishBriefing, resolveMeetingTarget]);
 
   useEffect(() => {
     const activeIds = new Set(agents.map((a) => a.id));
@@ -1338,7 +1409,7 @@ function useAgentTick(
         stationType: "console" as const,
       };
       const explicitMeetingHold =
-        standupActive && meetingParticipants.has(agent.id);
+        meetingParticipants.has(agent.id);
       const meetingTarget = explicitMeetingHold
         ? resolveMeetingTarget(agent.id)
         : null;
@@ -1431,9 +1502,9 @@ function useAgentTick(
               existing.x - meetingTarget.x,
               existing.y - meetingTarget.y,
             ) < 15
-              ? skeldDeskFacing(existing.x, existing.y) === null
-                ? "standing"
-                : "sitting"
+              ? skeldDeskSits(existing.x, existing.y)
+                ? "sitting"
+                : "standing"
               : "walking";
           ns.facing = meetingTarget.facing;
         } else if (conversationMembership && conversationSlot) {
@@ -1746,9 +1817,9 @@ function useAgentTick(
             ns.path = planPath(existing.x, existing.y, deskPos.x, deskPos.y);
           ns.state =
             Math.hypot(existing.x - deskPos.x, existing.y - deskPos.y) < 15
-              ? skeldDeskFacing(existing.x, existing.y) === null
-                ? "standing"
-                : "sitting"
+              ? skeldDeskSits(existing.x, existing.y)
+                ? "sitting"
+                : "standing"
               : "walking";
         } else if (effectiveStatus === "working") {
           ns.pingPongUntil = undefined;
@@ -2567,7 +2638,8 @@ function useAgentTick(
               // from a chair (stopped short, or a target with no seat) the
               // crewmate stands, never sits on the floor (AO, 3 Dec 2026).
               const facing = skeldDeskFacing(nx, ny);
-              if (facing === null) ns = "standing";
+              // A station with no chair (Comms' console): stand facing it.
+              if (facing === null || !skeldDeskSits(nx, ny)) ns = "standing";
               nf = facing ?? agent.facing;
             }
           } else if (agent.status === "error") {
@@ -2810,7 +2882,7 @@ const buildInitialFurnitureLayout = (
   );
 
 export function RetroOffice3D({
-  agents,
+  agents: officeAgents,
   officeCenterSignal = 0,
   animationState = null,
   readOnly = false,
@@ -3036,6 +3108,16 @@ export function RetroOffice3D({
   onTaskBoardDeleteCard?: (cardId: string) => void;
   onTaskBoardRefreshCronJobs?: () => void;
 }) {
+  // A bot at work on a job sent from another window (Claude's ao_team.cjs)
+  // counts as working too, so it walks to its station (AO, 9 Dec 2026).
+  const workingElsewhereKey = useOfficeWorkingKey();
+  const agents = useMemo(() => {
+    if (!workingElsewhereKey) return officeAgents;
+    const working = new Set(workingElsewhereKey.split("|"));
+    return officeAgents.map((agent) =>
+      working.has(agent.id) && agent.status === "idle" ? { ...agent, status: "working" as const } : agent,
+    );
+  }, [officeAgents, workingElsewhereKey]);
   const resolvedCleaningCues = animationState?.cleaningCues ?? cleaningCues;
   const resolvedDanceUntilByAgentId =
     animationState?.danceUntilByAgentId ?? EMPTY_NUMBER_RECORD;
@@ -3620,9 +3702,18 @@ export function RetroOffice3D({
   const deskLocations = useMemo(() => getDeskLocations(logicFurniture), [logicFurniture]);
   const assignedDeskIndexByAgentId = useMemo(() => {
     const next: Record<string, number> = {};
+    // Each bot's own station by its job first (core/skeld.ts SKELD_ROLE_SEATS).
+    const roleTaken = new Set<number>();
+    for (const agent of agents) {
+      const seat =
+        SKELD_ROLE_SEATS[agent.id.toLowerCase()] ?? SKELD_ROLE_SEATS[agent.name.trim().toLowerCase()];
+      if (seat === undefined || seat >= deskItems.length || roleTaken.has(seat)) continue;
+      next[agent.id] = seat;
+      roleTaken.add(seat);
+    }
     deskItems.forEach((item, index) => {
       const agentId = deskAssignmentByDeskUid[item._uid];
-      if (!agentId) return;
+      if (!agentId || next[agentId] !== undefined || roleTaken.has(index)) return;
       next[agentId] = index;
     });
     // Loft: every agent without an assigned desk gets the next free one on

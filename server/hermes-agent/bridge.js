@@ -28,6 +28,29 @@ const {
 } = require("./kanban");
 
 /** Mirrors the numeric WebSocket readyState constants the proxy compares against. */
+/**
+ * Who is working, shared by every gateway connection in this server (AO,
+ * 9 Dec 2026). hermes-agent sends a run's events only to the connection that
+ * started it, so a job sent from another window (Claude's ao_team.cjs, a
+ * script) never showed in the office: the bots stood idle while they worked.
+ * Every bridge records its runs here, and each one tells its own client
+ * "office.activity" {agentId, working} when an agent starts or stops.
+ */
+const officeWork = { runs: new Map(), bus: new EventEmitter() };
+officeWork.bus.setMaxListeners(0);
+const officeAgentWorking = (agentId) => [...officeWork.runs.values()].includes(agentId);
+const officeRunStarted = (runId, agentId) => {
+  const was = officeAgentWorking(agentId);
+  officeWork.runs.set(runId, agentId);
+  if (!was) officeWork.bus.emit("change", { agentId, working: true });
+};
+const officeRunEnded = (runId) => {
+  const agentId = officeWork.runs.get(runId);
+  if (agentId === undefined) return;
+  officeWork.runs.delete(runId);
+  if (!officeAgentWorking(agentId)) officeWork.bus.emit("change", { agentId, working: false });
+};
+
 const CONNECTING = 0;
 const OPEN = 1;
 const CLOSED = 3;
@@ -262,8 +285,24 @@ function createHermesAgentUpstream(options) {
   let defaultAgentId = AGENT_ID;
   /** Optional feed of turns driven from other clients; see ./office-speech.js. */
   let officeSpeech = null;
-  /** runId -> { sessionKey, runtimeId, buffer, aborted } */
-  const activeRuns = new Map();
+  /** runId -> { sessionKey, runtimeId, buffer, aborted }; also told to officeWork. */
+  const activeRuns = new (class extends Map {
+    set(runId, run) {
+      super.set(runId, run);
+      officeRunStarted(runId, parseSessionKey(run?.sessionKey).agentId);
+      return this;
+    }
+    delete(runId) {
+      officeRunEnded(runId);
+      return super.delete(runId);
+    }
+  })();
+  const onOfficeWork = (change) => emitEvent("office.activity", change);
+  officeWork.bus.on("change", onOfficeWork);
+  const leaveOfficeWork = () => {
+    officeWork.bus.off("change", onOfficeWork);
+    for (const runId of activeRuns.keys()) officeRunEnded(runId);
+  };
   // Office signals: tokens per reply, and helpers (subagents) at work.
   const usageTotalBySession = new Map();
   const turnStartTotalBySession = new Map();
@@ -1117,7 +1156,13 @@ function createHermesAgentUpstream(options) {
     const respond = (result) => emitFrame(result);
 
     if (method === "connect") {
-      handleConnect(id).then(respond, (err) =>
+      handleConnect(id).then((result) => {
+        respond(result);
+        // Who is already working, for a window that opens mid-job.
+        for (const agentId of new Set(officeWork.runs.values())) {
+          emitEvent("office.activity", { agentId, working: true });
+        }
+      }, (err) =>
         respond(resErr(id, "hermes_agent.connect_failed", errorMessage(err)))
       );
       return;
@@ -1132,6 +1177,7 @@ function createHermesAgentUpstream(options) {
   const stopOfficeSpeech = () => {
     officeSpeech?.close();
     officeSpeech = null;
+    leaveOfficeWork();
   };
 
   upstream.close = (code, reason) => {

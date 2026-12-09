@@ -20,6 +20,9 @@ const hearts = new Map<string, number>();
 const notices = new Map<string, OfficeNotice>();
 const tokensByAgent = new Map<string, number>();
 const helpersByAgent = new Map<string, number>();
+/** Agents at work on a job sent from another window (bridge "office.activity"). */
+const workingElsewhere = new Set<string>();
+let workingKey = "";
 const timers = new Map<string, number>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((listener) => listener());
@@ -71,6 +74,11 @@ export function handleOfficeSignal(frame: Frame) {
     if (count > 0) helpersByAgent.set(agentId, count);
     else helpersByAgent.delete(agentId);
     emit();
+  } else if (frame.event === "office.activity") {
+    if (payload.working === true) workingElsewhere.add(agentId);
+    else workingElsewhere.delete(agentId);
+    workingKey = [...workingElsewhere].sort().join("|");
+    emit();
   } else if (frame.event === "office.notice") {
     const ttl = typeof payload.ttlMs === "number" ? payload.ttlMs : 8000;
     notices.set(agentId, {
@@ -97,6 +105,9 @@ export const useOfficeReplyTokens = (agentId: string) =>
 /** How many helpers (subagents) the agent has at work. */
 export const useOfficeHelpers = (agentId: string) =>
   useSyncExternalStore(subscribe, () => helpersByAgent.get(agentId) ?? 0, () => 0);
+
+/** The agents at work from any window, "|"-joined (a stable string). */
+export const useOfficeWorkingKey = () => useSyncExternalStore(subscribe, () => workingKey, () => "");
 
 export const useOfficeNotice = (agentId: string) =>
   useSyncExternalStore(subscribe, () => notices.get(agentId) ?? null, () => null);

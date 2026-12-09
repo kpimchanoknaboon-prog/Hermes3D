@@ -54,9 +54,38 @@ export const SKELD_DESK_SEATS: World[] = [
   [5.18, 0.819],
   [13.62, -0.531],
   [-7.5, -1.86],
+  // Communications (AO, 9 Dec 2026): admin takes clients' jobs in, so it
+  // stands at the computer in the room's back-left corner, as crewmates do
+  // their tasks. Canvas y mod 25 >= 20, like the chairs.
+  [2.95, 6.7],
 ];
 /** Which way each agent faces at its computer (radians about +y, 0 = +z). */
-export const SKELD_DESK_YAW = [Math.PI, Math.PI, Math.PI, Math.PI / 2, Math.PI];
+export const SKELD_DESK_YAW = [Math.PI, Math.PI, Math.PI, Math.PI / 2, Math.PI, -1.95];
+/** Stations with no chair: the agent works standing up. */
+export const SKELD_DESK_STANDING = [false, false, false, false, false, true];
+
+/**
+ * Each bot's own station by its job (AO, 9 Dec 2026), matched on the agent's
+ * id or name (lower case). Seat numbers are SKELD_DESK_SEATS indexes.
+ *  Claude  Navigation: the pilot's seat; it gives the orders
+ *  Lead    Admin, middle screen: hands work out, beside the ship's map table
+ *  Memo    Admin, left screen: the board, notes and summaries, next to Lead
+ *  Pixel   Admin, right screen: pictures, on the big screens
+ *  dev     Security: watches the cameras and fixes what breaks
+ *  admin   Communications: clients' jobs come in over the radio
+ */
+export const SKELD_ROLE_SEATS: Record<string, number> = {
+  claude: 3,
+  lead: 1,
+  default: 1,
+  main: 1,
+  memo: 0,
+  pixel: 2,
+  dev: 4,
+  fixer: 4,
+  admin: 5,
+  intake: 5,
+};
 
 export const SKELD_LANDMARKS: Array<{ name: string; at: World }> = [
   { name: "navigation", at: [13.0, -0.7] },
