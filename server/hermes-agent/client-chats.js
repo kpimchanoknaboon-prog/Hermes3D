@@ -14,9 +14,10 @@ const { execFile } = require("node:child_process");
 const { EventEmitter } = require("node:events");
 
 const POLL_MS = 30_000;
-// A chat left unanswered this long is not "a customer waiting now" (AO 10 Dec 2026: admin sat at
-// the radio for a "hi" from 55 h ago). It stays in Q_AObot's own list; the office lets it go.
-const STALE_SECS = 24 * 3600;
+// A chat left unanswered this long is not "a customer waiting now": admin goes to the radio when a
+// message comes in and walks back after an hour (AO 11 Dec 2026: admin stood there all day for a
+// 9 h old message). It stays in Q_AObot's own list and hourly Telegram reminders; the office lets it go.
+const STALE_SECS = 1 * 3600;
 const ADMIN_USER_ID = "8176623971";
 const HERMES_BOT_ID = "8654994712";
 const TEST_IDS = new Set(["5555555", "7777777", "12345", "67890", "555111222"]);
