@@ -121,11 +121,6 @@ import {
   pruneExpiredJanitorActors,
 } from "@/features/retro-office/core/janitors";
 import {
-  buildLuffyActor,
-  checkLuffy,
-  pickLuffyStop,
-} from "@/features/retro-office/core/luffy";
-import {
   createWallItem,
   getItemBaseSize,
   getItemRotationRadians,
@@ -1335,8 +1330,6 @@ function useAgentTick(
           state: initialRouteIndex === 0 ? "standing" : "walking",
           facing: spawn.facing,
           janitorRouteIndex: initialRouteIndex,
-          // A roamer (Luffy) looks round a moment, then sets off.
-          janitorPauseUntil: agent.roamer ? now + 2_000 : undefined,
         } as RenderAgent);
         return;
       }
@@ -2255,27 +2248,7 @@ function useAgentTick(
         if (now < agent.janitorPauseUntil) {
           return {
             ...agent,
-            state: agent.janitorPauseState ?? ("standing" as const),
-            frame: agent.frame + 1,
-          };
-        }
-        if (agent.roamer) {
-          const stop = pickLuffyStop(() => pickRoamPoint(agent.id, agent.x, agent.y));
-          if (!stop) {
-            // The map's floor is not loaded yet: wait a little longer.
-            return { ...agent, janitorPauseUntil: now + 1_000, frame: agent.frame + 1 };
-          }
-          return {
-            ...agent,
-            janitorPauseUntil: undefined,
-            janitorPauseState: stop.pauseState,
-            janitorPauseMs: stop.pauseMs,
-            janitorRoute: [stop.target],
-            janitorRouteIndex: 0,
-            targetX: stop.target.x,
-            targetY: stop.target.y,
-            path: astar(agent.x, agent.y, stop.target.x, stop.target.y, grid),
-            state: "walking" as const,
+            state: "standing" as const,
             frame: agent.frame + 1,
           };
         }
@@ -2461,14 +2434,12 @@ function useAgentTick(
               x: nx,
               y: ny,
               facing: currentStop?.facing ?? nf,
+              state: "standing" as const,
               path: [],
               janitorPauseUntil:
-                agent.roamer || routeIndex < agent.janitorRoute.length - 1
+                routeIndex < agent.janitorRoute.length - 1
                   ? now + agent.janitorPauseMs
                   : undefined,
-              state: agent.roamer
-                ? (agent.janitorPauseState ?? ("standing" as const))
-                : ("standing" as const),
               frame: agent.frame + 1,
             };
           }
@@ -3837,20 +3808,6 @@ export function RetroOffice3D({
     }, 1000);
     return () => {
       window.clearInterval(intervalId);
-    };
-  }, []);
-
-  // Luffy wanders the ship for good, when this server has his model (core/luffy.ts).
-  useEffect(() => {
-    let cancelled = false;
-    void checkLuffy().then((ok) => {
-      if (!ok || cancelled) return;
-      setJanitorActors((previous) =>
-        previous.some((actor) => actor.roamer) ? previous : [...previous, buildLuffyActor()],
-      );
-    });
-    return () => {
-      cancelled = true;
     };
   }, []);
 

@@ -227,19 +227,6 @@ export const skyBriefingSpot = (index: number, count: number): FacingPoint => {
   return stand(at, STANDUP_CENTRE);
 };
 
-/**
- * A seat on the low benches round the blue table (0.7-0.8 out, see above),
- * facing the table: where the roaming Luffy sits down (core/luffy.ts).
- */
-export const skyBenchSeat = (index: number): FacingPoint => {
-  const angle = 0.5 + (index / 6) * Math.PI * 2;
-  const at: World = [
-    STANDUP_CENTRE[0] + Math.sin(angle) * 0.75,
-    STANDUP_CENTRE[1] + Math.cos(angle) * 0.75,
-  ];
-  return stand(at, STANDUP_CENTRE);
-};
-
 // Routes: one stage, straight to the stand point (no doors on the islands).
 export const skyServerRoute = (): ServerRoomRoute => ({
   stage: "terminal",
