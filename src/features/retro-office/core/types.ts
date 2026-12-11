@@ -16,7 +16,8 @@ export type OfficeAgent = {
   avatarProfile?: AgentAvatarProfile | null;
 };
 
-export type JanitorTool = "broom" | "vacuum" | "floor_scrubber";
+// "none": a walker that carries nothing (the roaming Luffy, core/luffy.ts).
+export type JanitorTool = "broom" | "vacuum" | "floor_scrubber" | "none";
 
 export type JanitorActor = {
   id: string;
@@ -29,6 +30,8 @@ export type JanitorActor = {
   janitorRoute: FacingPoint[];
   janitorPauseMs: number;
   janitorDespawnAt: number;
+  /** Wanders the map for good instead of following janitorRoute once (core/luffy.ts). */
+  roamer?: boolean;
 };
 
 export type SceneActor = OfficeAgent | JanitorActor;
@@ -77,6 +80,8 @@ export type RenderAgent = SceneActor & {
   workoutStyle?: "run" | "lift" | "bike" | "box" | "row" | "stretch";
   janitorRouteIndex?: number;
   janitorPauseUntil?: number;
+  /** What a roamer does while paused at a stop. */
+  janitorPauseState?: "standing" | "dancing" | "sitting";
 };
 
 export type FurnitureItem = {

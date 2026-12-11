@@ -106,10 +106,25 @@ const crewmateSpec = (name: string): AgentGlbBodySpec => {
   return spec;
 };
 
+/** The roaming Luffy (core/luffy.ts): Mixamo-rigged, faces +z, clips idle/walk/sit/dance. */
+const LUFFY_SPEC: AgentGlbBodySpec = {
+  file: "luffy.glb",
+  // A little taller than the crewmates (0.4): he is a person, they are beans.
+  height: 0.46,
+  rotY: 0,
+  // Mixamo "Walking" covers ~1.4 m/s at 1.7 m tall.
+  strideSpeed: 0.38,
+  fitClip: "idle",
+  // The sit clip is for a chair; lift him to the bench top.
+  seatLift: 0.06,
+};
+
 export const resolveAgentGlbBody = (
   name: string | null | undefined,
 ): AgentGlbBodySpec | null => {
-  return crewmateSpec((name ?? "").trim().toLowerCase());
+  const key = (name ?? "").trim().toLowerCase();
+  if (key === "luffy") return LUFFY_SPEC;
+  return crewmateSpec(key);
 };
 
 /**
