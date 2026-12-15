@@ -974,6 +974,11 @@ export const useTaskBoardController = ({
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
+      // ยิงเฉพาะตอนแท็บอยู่หน้า: ย่อหน้าต่าง/สลับแท็บแล้วฉาก 3D หยุดวาดอยู่แล้ว
+      // ข้อมูลไม่ต้องสด พอกลับมาก็ดึงใหม่ในรอบถัดไป (เหมือน loadAgents)
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") {
+        return;
+      }
       void refreshSharedTasks();
     }, 4_000);
     return () => {
